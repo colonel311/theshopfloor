@@ -37,7 +37,7 @@ These do not change without an explicit design decision recorded in the log.
 
 ## Hard constraints
 
-- Static browser game. No server, account, login, third-party API, or scraping.
+- Static browser game, **mobile-first**: portrait, one-handed thumb play, large touch targets, bottom-anchored primary actions, glanceable HUD. Desktop works as a centered phone-width column. No server, account, login, third-party API, or scraping.
 - No borrowed IP. Generic armored sci-fi trooper miniatures only — no existing franchise names, factions, iconography, or trade dress.
 - No layout/belt building, no multiplayer, no content treadmill, no daily manual logging.
 - Deterministic seeded RNG; runs reproducible and shareable by seed. Save to localStorage.
@@ -172,7 +172,7 @@ Out of scope: months 2–12, advisors, prestige, verticalization.
 
 In scope:
 - [ ] Playtest fixes; balance pass on cycle/changeover/scrap/order economics
-- [ ] Visual polish: floor readability, juice on shipping/scrap/changeover, responsive layout (desktop first, usable on phone)
+- [ ] Visual polish: floor readability, juice on shipping/scrap/changeover, mobile-first portrait layout verified at phone viewport; desktop as centered column
 - [ ] README with screenshot/GIF, how to play, design pillars, live demo link
 - [ ] Accessibility basics: colorblind-safe red/green alternatives (icons/labels, not color alone), keyboard-accessible panels
 - [ ] Optional simple sound cues with mute; no audio dependency for comprehension
@@ -356,3 +356,4 @@ Not scheduled. Revisit only through a design decision in the log.
 | 2026-12-25 | Advisors/corporate politics parked for later builds; politics scales with tier |
 | 2026-12-25 | Working title: **The Shop Floor** — *Embrace the reds* |
 | 2026-12-25 | First build target: playable first month (v0.5), via PRs 1–5 with review stops |
+| 2026-12-25 | Mobile game: mobile-first portrait design, one-handed thumb play; desktop secondary |
