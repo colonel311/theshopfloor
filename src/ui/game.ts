@@ -16,6 +16,7 @@ import { mountMonthCompletePanel } from "./monthComplete";
 import { mountPlaybackBar } from "./playback";
 import { mountPopover } from "./popover";
 import { mountWeekReviewPanel } from "./review";
+import { mountEventPanel } from "./eventPanel";
 import { mountScheduleStrip } from "./schedule";
 import { mountShell } from "./shell";
 
@@ -32,12 +33,14 @@ export function mountGame(root: HTMLElement): void {
 
   const shell = mountShell(root);
   const schedule = mountScheduleStrip();
+  const eventPanel = mountEventPanel();
   const review = mountWeekReviewPanel();
   const monthComplete = mountMonthCompletePanel();
   const playback = mountPlaybackBar();
   const popover = mountPopover(shell.stage, shell.canvas);
 
   shell.stage.insertBefore(schedule.root, shell.canvas);
+  shell.stage.insertBefore(eventPanel.root, shell.canvas);
   shell.stage.append(review.root, monthComplete.root);
   shell.footer.append(playback.root);
 
@@ -51,11 +54,13 @@ export function mountGame(root: HTMLElement): void {
     state = next;
     if (phase === "week-plan") {
       schedule.setPlanState(state);
+      eventPanel.sync(state, true);
     }
     paint();
   }
 
   schedule.onPlanChange(apply);
+  eventPanel.onChange(apply);
 
   schedule.onRunWeek(() => {
     if (phase !== "week-plan") {
@@ -219,6 +224,7 @@ export function mountGame(root: HTMLElement): void {
     if (phase === "week-plan") {
       schedule.setPlanState(state);
     }
+    eventPanel.sync(state, phase === "week-plan");
 
     const dpr = window.devicePixelRatio || 1;
     const rect = shell.canvas.getBoundingClientRect();

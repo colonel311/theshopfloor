@@ -64,6 +64,45 @@ body {
   padding: 8px 10px 4px;
 }
 
+.event-panel {
+  flex: 0 0 auto;
+  padding: 0 10px 6px;
+  font-size: 13px;
+}
+
+.event-title {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.event-body {
+  margin: 0 0 4px;
+}
+
+.event-hint {
+  margin: 0 0 6px;
+  color: #b8bdc4;
+}
+
+.event-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.event-choices button {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid #3c434b;
+  background: #2b3036;
+  color: inherit;
+  text-align: left;
+}
+
+.event-choices button.selected {
+  border-color: #d7dbe0;
+}
+
 .schedule-weeks {
   display: flex;
   gap: 8px;

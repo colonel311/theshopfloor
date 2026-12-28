@@ -302,6 +302,8 @@ Ship as lettered slices **v0.4a → v0.4d** (one slice per PR).
 
 Event system and actor-driven assignments; retailer packaging path playable end-to-end.
 
+**Base for this slice:** `main` at `8adf076` (weekly OT blocks + morale, PR #5). **v0.3c** is still open (readable-floor polish; Kiln).
+
 **Slice acceptance gate:** Packaging path playable; plain-hint first time; choice never locked. Stop for review.
 
 #### v0.4b — Second kit + changeovers

@@ -1,4 +1,5 @@
 import { unitsToCents, type Cents } from "./money";
+import { packPressureRatio } from "./events";
 import { paceSnapshot } from "./player";
 import type { SimState, WeekResult } from "./types";
 
@@ -29,6 +30,9 @@ export interface FloorView {
   readonly paceRatio: number;
   readonly bankedKits: number;
   readonly weekResults: readonly WeekResult[];
+  readonly packagingArrived: boolean;
+  readonly packagingResponse: SimState["packaging"]["response"];
+  readonly packPressure: number;
 }
 
 export interface DebugView {
@@ -73,6 +77,9 @@ export function projectFloor(state: SimState): FloorView {
     paceRatio: pace.paceRatio,
     bankedKits: state.inventory.finishedKits,
     weekResults: state.weekResults,
+    packagingArrived: state.packaging.arrived,
+    packagingResponse: state.packaging.response,
+    packPressure: packPressureRatio(state, state.inventory.wipKits),
   };
 }
 
