@@ -1,5 +1,5 @@
 import type { IndustryDef, KitDef, MaterialDef } from "../data/miniatures";
-import { laborUnits, materialUnits, roundUnitsFromCents } from "./money";
+import { asUnits, laborUnits, materialUnits, roundUnitsFromCents, type Units } from "./money";
 import type { PeriodActuals } from "./types";
 
 export interface StandardCostCard {
@@ -8,11 +8,11 @@ export interface StandardCostCard {
   readonly resinGrams: number;
   readonly laborMinutes: number;
   readonly machineMinutes: number;
-  readonly materialUnits: number;
-  readonly laborUnits: number;
-  readonly variableOhUnits: number;
-  readonly fixedOhUnits: number;
-  readonly totalUnits: number;
+  readonly materialUnits: Units;
+  readonly laborUnits: Units;
+  readonly variableOhUnits: Units;
+  readonly fixedOhUnits: Units;
+  readonly totalUnits: Units;
 }
 
 export function kitById(industry: IndustryDef, kitId: string): KitDef {
@@ -64,7 +64,7 @@ export function standardCostCard(industry: IndustryDef, kitId: string): Standard
     laborUnits: labor,
     variableOhUnits,
     fixedOhUnits,
-    totalUnits: material + labor + variableOhUnits + fixedOhUnits,
+    totalUnits: asUnits(material + labor + variableOhUnits + fixedOhUnits),
   };
 }
 
@@ -76,12 +76,14 @@ export function accumulateStandardLabor(
   industry: IndustryDef,
   actuals: PeriodActuals,
   minutes: number,
-): Pick<PeriodActuals, "laborAtStandardRateCents" | "vohStandardOnActualCents"> {
+): Pick<PeriodActuals, "laborAtStandardRateUnits" | "vohStandardOnActualUnits"> {
   return {
-    laborAtStandardRateCents:
-      actuals.laborAtStandardRateCents + laborUnits(minutes, industry.standards.laborRateCentsPerHour),
-    vohStandardOnActualCents:
-      actuals.vohStandardOnActualCents +
-      laborUnits(minutes, industry.standards.variableOhCentsPerLaborHour),
+    laborAtStandardRateUnits: asUnits(
+      actuals.laborAtStandardRateUnits + laborUnits(minutes, industry.standards.laborRateCentsPerHour),
+    ),
+    vohStandardOnActualUnits: asUnits(
+      actuals.vohStandardOnActualUnits +
+        laborUnits(minutes, industry.standards.variableOhCentsPerLaborHour),
+    ),
   };
 }

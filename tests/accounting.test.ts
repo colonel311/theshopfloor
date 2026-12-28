@@ -13,7 +13,7 @@ import {
   type StrategyId,
 } from "../src/sim";
 import { signedBalance } from "../src/sim/ledger";
-import { unitsToCents } from "../src/sim/money";
+import { laborUnits, unitsToCents } from "../src/sim/money";
 
 const SEEDS = [1, 11, 21, 42] as const;
 const STRATEGIES: readonly StrategyId[] = ["schedule-true", "greedy-build-ahead", "scrap-overtime"];
@@ -80,7 +80,6 @@ describe("accounting tie-out", () => {
       { id: "variableOhEfficiency", amountCents: 95_840 },
       { id: "fixedOhSpending", amountCents: 0 },
       { id: "fixedOhVolume", amountCents: 79_600 },
-      { id: "rounding", amountCents: 0 },
     ]);
     expect(close.inventory.closingInventoryCents).toBe(71_130);
     expect(close.bridge.cashFromOperationsCents).toBe(376_000);
@@ -94,20 +93,46 @@ describe("accounting tie-out", () => {
       const industry = withMaterialPrice(price);
       for (const strategy of STRATEGIES) {
         const month = simulateMonth(21, strategy, industry);
-        const rounding = variance(month, "rounding");
-        expect(Math.abs(rounding)).toBeLessThanOrEqual(2);
+        const card = standardCostCard(month.industry, month.industry.kits[0].id);
+        const standardCogs = unitsToCents(month.actuals.shippedKits * card.totalUnits);
+        const roundingFolded = (month.monthClose?.pnl.cogsStandardCents ?? 0) - standardCogs;
+        expect(Math.abs(roundingFolded)).toBeLessThanOrEqual(2);
         const scrapGrams = month.actuals.scrapKits * industry.kits[0].bom[0].grams;
         const independentUsage = unitsToCents(
           Math.round((scrapGrams * price * 100) / 1000),
         );
         expect(Math.abs(variance(month, "materialUsage") - independentUsage)).toBeLessThanOrEqual(1);
-        const pnl = month.monthClose!.pnl;
-        const varianceSum = pnl.variances.reduce((sum, line) => sum + line.amountCents, 0);
-        expect(pnl.revenueCents - pnl.cogsStandardCents - varianceSum - pnl.operatingExpenseCents).toBe(
-          pnl.operatingProfitCents,
-        );
+        expectVisiblePnlAddsUp(month);
       }
     }
+  });
+
+  it("keeps kit-cost rounding out of labor efficiency", () => {
+    const industry = withLaborMinutes(withLaborRate(1667), 7);
+    const month = simulateMonth(21, "schedule-true", industry);
+    const card = standardCostCard(industry, industry.kits[0].id);
+    const applied = month.actuals.goodKits * card.laborUnits;
+    const exact = laborUnits(month.actuals.goodKits * card.laborMinutes, 1667);
+    expect(applied).not.toBe(exact);
+    const standardOnActual = month.actuals.laborAtStandardRateUnits;
+    const expectedEfficiency = unitsToCents(standardOnActual - exact);
+    expect(variance(month, "laborEfficiency")).toBe(expectedEfficiency);
+    expectVisiblePnlAddsUp(month);
+  });
+
+  it("adds up the P&L lines that the debug readout shows", () => {
+    const seeds = [1, 11, 21, 42] as const;
+    const prices = [400, 333, 401, 1] as const;
+    for (const seed of seeds) {
+      for (const price of prices) {
+        for (const strategy of STRATEGIES) {
+          expectVisiblePnlAddsUp(simulateMonth(seed, strategy, withMaterialPrice(price)));
+        }
+      }
+    }
+    const example = simulateMonth(21, "schedule-true", withMaterialPrice(333));
+    expectVisiblePnlAddsUp(example);
+    expect(example.monthClose?.pnl.variances.some((line) => line.id === "rounding")).toBe(false);
   });
 
   it("matches finished goods to kits on hand when kits remain", () => {
@@ -130,16 +155,14 @@ function assertTiedOut(month: ReturnType<typeof simulateMonth>, label: string): 
   }
 
   const trial = trialBalanceTotals(month.ledger);
-  expect(trial.debitCents, label).toBe(trial.creditCents);
+  expect(trial.debitUnits, label).toBe(trial.creditUnits);
   expect(() => assertLedgerTies(month), label).not.toThrow();
 
   const bals = balances(month.ledger);
   expect(unitsToCents(bals.cash), label).toBe(month.cashCents);
   expect(unitsToCents(bals.receivables), label).toBe(remaining(month.receivables));
   expect(unitsToCents(signedBalance("payables", bals.payables)), label).toBe(remaining(month.payables));
-  expect(bals.accruedPayroll === 0 ? 0 : signedBalance("accruedPayroll", bals.accruedPayroll), label).toBe(
-    month.accruedPayrollCents,
-  );
+  expect(signedBalance("accruedPayroll", bals.accruedPayroll), label).toBe(month.accruedPayrollUnits);
   expect(bals.rawInventory, label).toBe(rawInventoryUnits(month.industry, month.inventory.resinGrams));
   expect(bals.wipInventory, label).toBe(0);
   expect(month.inventory.wipKits, label).toBe(0);
@@ -197,6 +220,21 @@ function withLaborRate(rate: number): IndustryDef {
   return { ...industry, standards: { ...industry.standards, laborRateCentsPerHour: rate } };
 }
 
+function withLaborMinutes(industry: IndustryDef, minutes: number): IndustryDef {
+  const kit = industry.kits[0];
+  return {
+    ...industry,
+    kits: [
+      {
+        ...kit,
+        routing: kit.routing.map((step, index) =>
+          index === 0 ? { ...step, laborMinutes: minutes } : { ...step, laborMinutes: 0 },
+        ),
+      },
+    ],
+  };
+}
+
 function withVariableOh(rate: number): IndustryDef {
   const industry = cloneIndustry();
   return { ...industry, standards: { ...industry.standards, variableOhCentsPerLaborHour: rate } };
@@ -231,4 +269,18 @@ function priceVariance(month: ReturnType<typeof simulateMonth>): number {
 
 function variance(month: ReturnType<typeof simulateMonth>, id: string): number {
   return month.monthClose?.pnl.variances.find((line) => line.id === id)?.amountCents ?? 0;
+}
+
+function expectVisiblePnlAddsUp(month: ReturnType<typeof simulateMonth>): void {
+  const pnl = month.monthClose?.pnl;
+  expect(pnl).toBeDefined();
+  if (!pnl) {
+    return;
+  }
+  const visibleVariances = pnl.variances
+    .filter((line) => line.id !== "rounding")
+    .reduce((sum, line) => sum + line.amountCents, 0);
+  expect(pnl.variances.some((line) => line.id === "rounding")).toBe(false);
+  expect(pnl.revenueCents - pnl.cogsStandardCents - visibleVariances).toBe(pnl.grossMarginCents);
+  expect(pnl.grossMarginCents - pnl.operatingExpenseCents).toBe(pnl.operatingProfitCents);
 }

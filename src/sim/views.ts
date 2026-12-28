@@ -1,3 +1,4 @@
+import { unitsToCents, type Cents } from "./money";
 import type { SimState } from "./types";
 
 export interface FloorView {
@@ -20,10 +21,10 @@ export interface FloorView {
 
 export interface DebugView {
   readonly floor: FloorView;
-  readonly cashCents: number;
-  readonly receivablesCents: number;
-  readonly payablesCents: number;
-  readonly accruedPayrollCents: number;
+  readonly cashCents: Cents;
+  readonly receivablesCents: Cents;
+  readonly payablesCents: Cents;
+  readonly accruedPayrollCents: Cents;
   readonly starvationLevel: SimState["starvation"]["level"];
   readonly monthClose: SimState["monthClose"];
   readonly log: SimState["log"];
@@ -55,13 +56,13 @@ export function projectDebug(state: SimState): DebugView {
     cashCents: state.cashCents,
     receivablesCents: remaining(state.receivables),
     payablesCents: remaining(state.payables),
-    accruedPayrollCents: state.accruedPayrollCents,
+    accruedPayrollCents: unitsToCents(state.accruedPayrollUnits),
     starvationLevel: state.starvation.level,
     monthClose: state.monthClose,
     log: state.log,
   };
 }
 
-function remaining(invoices: SimState["receivables"]): number {
-  return invoices.reduce((sum, invoice) => sum + invoice.remainingCents, 0);
+function remaining(invoices: SimState["receivables"]): Cents {
+  return invoices.reduce((sum, invoice) => sum + invoice.remainingCents, 0) as Cents;
 }

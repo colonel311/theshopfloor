@@ -1,4 +1,5 @@
 import type { ActorId, IndustryDef } from "../data/miniatures";
+import type { Cents, Units } from "./money";
 import type { RngState } from "./rng";
 
 export type StrategyId = "schedule-true" | "greedy-build-ahead" | "scrap-overtime";
@@ -44,8 +45,8 @@ export type VarianceId =
 
 export interface JournalLine {
   readonly account: AccountId;
-  readonly debitCents: number;
-  readonly creditCents: number;
+  readonly debitUnits: Units;
+  readonly creditUnits: Units;
 }
 
 export interface JournalEntry {
@@ -59,8 +60,8 @@ export interface JournalEntry {
 export interface Invoice {
   readonly id: string;
   readonly dueDay: number;
-  readonly amountCents: number;
-  readonly remainingCents: number;
+  readonly amountCents: Cents;
+  readonly remainingCents: Cents;
 }
 
 export interface Delivery {
@@ -126,8 +127,8 @@ export interface DecisionEvent {
 
 export interface PeriodActuals {
   readonly resinReceivedGrams: number;
-  readonly resinPurchaseCents: number;
-  readonly resinStandardReceiptCents: number;
+  readonly resinPurchaseCents: Cents;
+  readonly resinStandardReceiptUnits: Units;
   readonly resinIssuedGrams: number;
   readonly resinScrappedGrams: number;
   readonly goodKits: number;
@@ -137,53 +138,53 @@ export interface PeriodActuals {
   readonly laborMinutesOvertime: number;
   readonly laborMinutesIdle: number;
   readonly laborMinutesChangeover: number;
-  readonly laborAtStandardRateCents: number;
-  readonly vohStandardOnActualCents: number;
+  readonly laborAtStandardRateUnits: Units;
+  readonly vohStandardOnActualUnits: Units;
   readonly machineMinutes: number;
-  readonly variableOhCents: number;
-  readonly fixedOhCents: number;
-  readonly preventiveOhCents: number;
-  readonly revenueCents: number;
-  readonly collectionsCents: number;
-  readonly supplierPaymentsCents: number;
-  readonly payrollCents: number;
-  readonly fixedOhPaidCents: number;
+  readonly variableOhUnits: Units;
+  readonly fixedOhCents: Cents;
+  readonly preventiveOhCents: Cents;
+  readonly revenueCents: Cents;
+  readonly collectionsCents: Cents;
+  readonly supplierPaymentsCents: Cents;
+  readonly payrollCents: Cents;
+  readonly fixedOhPaidCents: Cents;
 }
 
 export interface VarianceLine {
   readonly id: VarianceId;
-  readonly amountCents: number;
+  readonly amountCents: Cents;
 }
 
 export interface ProfitAndLoss {
-  readonly revenueCents: number;
-  readonly cogsStandardCents: number;
+  readonly revenueCents: Cents;
+  readonly cogsStandardCents: Cents;
   readonly variances: readonly VarianceLine[];
-  readonly varianceTotalCents: number;
-  readonly grossMarginCents: number;
-  readonly operatingExpenseCents: number;
-  readonly operatingProfitCents: number;
+  readonly varianceTotalCents: Cents;
+  readonly grossMarginCents: Cents;
+  readonly operatingExpenseCents: Cents;
+  readonly operatingProfitCents: Cents;
   readonly kitsSold: number;
   readonly kitsMade: number;
 }
 
 export interface CashFlow {
-  readonly openingCashCents: number;
-  readonly collectionsCents: number;
-  readonly supplierPaymentsCents: number;
-  readonly payrollCents: number;
-  readonly overheadCents: number;
-  readonly closingCashCents: number;
-  readonly changeCents: number;
+  readonly openingCashCents: Cents;
+  readonly collectionsCents: Cents;
+  readonly supplierPaymentsCents: Cents;
+  readonly payrollCents: Cents;
+  readonly overheadCents: Cents;
+  readonly closingCashCents: Cents;
+  readonly changeCents: Cents;
 }
 
 export interface ProfitToCashBridge {
-  readonly operatingProfitCents: number;
-  readonly receivablesIncreaseCents: number;
-  readonly inventoryIncreaseCents: number;
-  readonly payablesIncreaseCents: number;
-  readonly accruedPayrollIncreaseCents: number;
-  readonly cashFromOperationsCents: number;
+  readonly operatingProfitCents: Cents;
+  readonly receivablesIncreaseCents: Cents;
+  readonly inventoryIncreaseCents: Cents;
+  readonly payablesIncreaseCents: Cents;
+  readonly accruedPayrollIncreaseCents: Cents;
+  readonly cashFromOperationsCents: Cents;
 }
 
 export interface InventoryRollforward {
@@ -199,8 +200,8 @@ export interface InventoryRollforward {
   readonly openingFinishedKits: number;
   readonly shippedKits: number;
   readonly closingFinishedKits: number;
-  readonly openingInventoryCents: number;
-  readonly closingInventoryCents: number;
+  readonly openingInventoryCents: Cents;
+  readonly closingInventoryCents: Cents;
 }
 
 export interface WeekResult {
@@ -223,11 +224,11 @@ export interface MonthClose {
 }
 
 export interface OpeningSnapshot {
-  readonly cashCents: number;
-  readonly receivablesCents: number;
-  readonly payablesCents: number;
-  readonly accruedPayrollCents: number;
-  readonly inventoryCents: number;
+  readonly cashCents: Cents;
+  readonly receivablesCents: Cents;
+  readonly payablesCents: Cents;
+  readonly accruedPayrollUnits: Units;
+  readonly inventoryCents: Cents;
   readonly resinGrams: number;
   readonly wipKits: number;
   readonly finishedKits: number;
@@ -253,10 +254,10 @@ export interface SimState {
   readonly inventory: InventoryQty;
   readonly crew: CrewState;
   readonly machine: MachineState;
-  readonly cashCents: number;
+  readonly cashCents: Cents;
   readonly receivables: readonly Invoice[];
   readonly payables: readonly Invoice[];
-  readonly accruedPayrollCents: number;
+  readonly accruedPayrollUnits: Units;
   readonly inbound: readonly Delivery[];
   readonly actors: readonly ActorState[];
   readonly log: readonly DecisionEvent[];

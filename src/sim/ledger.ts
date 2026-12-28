@@ -1,3 +1,4 @@
+import { asUnits, type Units } from "./money";
 import type { AccountId, JournalEntry, JournalLine, LedgerState } from "./types";
 
 export const ACCOUNT_IDS: readonly AccountId[] = [
@@ -51,7 +52,7 @@ export function post(
   causeId: string,
   lines: readonly JournalLine[],
 ): LedgerState {
-  const cleaned = lines.filter((line) => line.debitCents !== 0 || line.creditCents !== 0);
+  const cleaned = lines.filter((line) => line.debitUnits !== 0 || line.creditUnits !== 0);
   if (cleaned.length === 0) {
     return ledger;
   }
@@ -69,77 +70,79 @@ export function post(
   };
 }
 
-export function debit(account: AccountId, cents: number): JournalLine {
-  if (cents < 0) {
-    return { account, debitCents: 0, creditCents: -cents };
+export function debit(account: AccountId, units: Units | number): JournalLine {
+  const amount = asUnits(units);
+  if (amount < 0) {
+    return { account, debitUnits: asUnits(0), creditUnits: asUnits(-amount) };
   }
-  return { account, debitCents: cents, creditCents: 0 };
+  return { account, debitUnits: amount, creditUnits: asUnits(0) };
 }
 
-export function credit(account: AccountId, cents: number): JournalLine {
-  if (cents < 0) {
-    return { account, debitCents: -cents, creditCents: 0 };
+export function credit(account: AccountId, units: Units | number): JournalLine {
+  const amount = asUnits(units);
+  if (amount < 0) {
+    return { account, debitUnits: asUnits(-amount), creditUnits: asUnits(0) };
   }
-  return { account, debitCents: 0, creditCents: cents };
+  return { account, debitUnits: asUnits(0), creditUnits: amount };
 }
 
-export function balances(ledger: LedgerState): Record<AccountId, number> {
-  const result = {} as Record<AccountId, number>;
+export function balances(ledger: LedgerState): Record<AccountId, Units> {
+  const result = {} as Record<AccountId, Units>;
   for (const account of ACCOUNT_IDS) {
-    result[account] = 0;
+    result[account] = asUnits(0);
   }
   for (const journal of ledger.journals) {
     for (const line of journal.lines) {
-      result[line.account] += line.debitCents - line.creditCents;
+      result[line.account] = asUnits(result[line.account] + line.debitUnits - line.creditUnits);
     }
   }
   return result;
 }
 
-export function signedBalance(account: AccountId, debitMinusCredit: number): number {
+export function signedBalance(account: AccountId, debitMinusCredit: Units | number): Units {
   const signed = CREDIT_NORMAL.has(account) ? -debitMinusCredit : debitMinusCredit;
-  return signed === 0 ? 0 : signed;
+  return asUnits(signed === 0 ? 0 : signed);
 }
 
-export function trialBalanceTotals(ledger: LedgerState): { debitCents: number; creditCents: number } {
+export function trialBalanceTotals(ledger: LedgerState): { debitUnits: Units; creditUnits: Units } {
   const bals = balances(ledger);
-  let debitCents = 0;
-  let creditCents = 0;
+  let debitUnits = 0;
+  let creditUnits = 0;
   for (const account of ACCOUNT_IDS) {
     const value = bals[account];
     if (value > 0) {
-      debitCents += value;
+      debitUnits += value;
     } else if (value < 0) {
-      creditCents += -value;
+      creditUnits += -value;
     }
   }
-  return { debitCents, creditCents };
+  return { debitUnits: asUnits(debitUnits), creditUnits: asUnits(creditUnits) };
 }
 
-export function journalImbalance(entry: JournalEntry): number {
-  let debitCents = 0;
-  let creditCents = 0;
+export function journalImbalance(entry: JournalEntry): Units {
+  let debitUnits = 0;
+  let creditUnits = 0;
   for (const line of entry.lines) {
-    debitCents += line.debitCents;
-    creditCents += line.creditCents;
+    debitUnits += line.debitUnits;
+    creditUnits += line.creditUnits;
   }
-  return debitCents - creditCents;
+  return asUnits(debitUnits - creditUnits);
 }
 
 function assertBalanced(lines: readonly JournalLine[], memo: string): void {
-  let debitCents = 0;
-  let creditCents = 0;
+  let debitUnits = 0;
+  let creditUnits = 0;
   for (const line of lines) {
-    if (line.debitCents < 0 || line.creditCents < 0) {
+    if (line.debitUnits < 0 || line.creditUnits < 0) {
       throw new Error(`Negative journal amount in ${memo}`);
     }
-    if (line.debitCents > 0 && line.creditCents > 0) {
+    if (line.debitUnits > 0 && line.creditUnits > 0) {
       throw new Error(`Two-sided journal line in ${memo}`);
     }
-    debitCents += line.debitCents;
-    creditCents += line.creditCents;
+    debitUnits += line.debitUnits;
+    creditUnits += line.creditUnits;
   }
-  if (debitCents !== creditCents) {
-    throw new Error(`Unbalanced journal ${memo}: ${debitCents} vs ${creditCents}`);
+  if (debitUnits !== creditUnits) {
+    throw new Error(`Unbalanced journal ${memo}: ${debitUnits} vs ${creditUnits}`);
   }
 }
