@@ -22,7 +22,6 @@ const VARIANCE_ACCOUNTS: readonly { id: VarianceId; account: AccountId }[] = [
   { id: "variableOhEfficiency", account: "variableOhEfficiencyVariance" },
   { id: "fixedOhSpending", account: "fixedOhSpendingVariance" },
   { id: "fixedOhVolume", account: "fixedOhVolumeVariance" },
-  { id: "rounding", account: "roundingVariance" },
 ];
 
 export function inventoryLedgerCents(ledger: LedgerState): Cents {
@@ -51,20 +50,22 @@ export function pnlFromLedger(state: SimState): ProfitAndLoss {
   const cogsStandardCents = unitsToCents(cogsUnits);
   const operatingExpenseCents = unitsToCents(opexUnits);
   const operatingProfitCents = unitsToCents(profitUnits);
-  const allVariances = variancesFromLedger(state.ledger);
-  const listedVarianceCents = allVariances.reduce((sum, line) => sum + line.amountCents, 0);
+  const variances = variancesFromLedger(state.ledger);
+  const listedVarianceCents = variances.reduce((sum, line) => sum + line.amountCents, 0);
   const reconciledVarianceCents =
     revenueCents - cogsStandardCents - operatingExpenseCents - operatingProfitCents;
-  const roundingDisplayCents =
-    (allVariances.find((line) => line.id === "rounding")?.amountCents ?? 0) +
-    (reconciledVarianceCents - listedVarianceCents);
-  const variances = allVariances.filter((line) => line.id !== "rounding");
-  const cogsWithRoundingCents = cogsStandardCents + roundingDisplayCents;
+  const usageIndex = variances.findIndex((line) => line.id === "materialUsage");
+  if (usageIndex >= 0) {
+    variances[usageIndex] = {
+      id: "materialUsage",
+      amountCents: asCents(variances[usageIndex].amountCents + (reconciledVarianceCents - listedVarianceCents)),
+    };
+  }
   const varianceTotalCents = variances.reduce((sum, line) => sum + line.amountCents, 0);
-  const grossMarginCents = revenueCents - cogsWithRoundingCents - varianceTotalCents;
+  const grossMarginCents = revenueCents - cogsStandardCents - varianceTotalCents;
   return {
     revenueCents,
-    cogsStandardCents: asCents(cogsWithRoundingCents),
+    cogsStandardCents,
     variances,
     varianceTotalCents: asCents(varianceTotalCents),
     grossMarginCents: asCents(grossMarginCents),

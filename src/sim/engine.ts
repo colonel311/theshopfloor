@@ -9,15 +9,7 @@ import {
   standardCostCard,
 } from "./costing";
 import { balances, credit, debit, emptyLedger, post, signedBalance } from "./ledger";
-import {
-  asCents,
-  asUnits,
-  centsToUnits,
-  laborUnits,
-  materialUnits,
-  roundUnitsFromCents,
-  unitsToCents,
-} from "./money";
+import { asCents, asUnits, centsToUnits, laborUnits, materialUnits, unitsToCents } from "./money";
 import { createRng, nextFloat } from "./rng";
 import { changeoverMinutes, closeWeek, weekDue } from "./schedule";
 import { deriveStarvation } from "./starvation";
@@ -274,7 +266,14 @@ function receiveDeliveries(state: SimState): SimState {
       debit("materialPriceVariance", priceVar),
       credit("payables", actualUnits),
     ]);
-    ledger = trueUpRawInventory(ledger, next.clock.dayNumber, next.industry, nextGrams);
+    ledger = trueUpRawInventory(
+      ledger,
+      next.clock.dayNumber,
+      next.industry,
+      nextGrams,
+      "materialPriceVariance",
+      "Raw inventory receipt rounding",
+    );
     next = {
       ...next,
       inventory: { ...next.inventory, resinGrams: nextGrams },
@@ -404,7 +403,14 @@ function produceDay(state: SimState): SimState {
       debit("wipInventory", issuedMaterialUnits),
       credit("rawInventory", issuedMaterialUnits),
     ]);
-    ledger = trueUpRawInventory(ledger, day, state.industry, remainingGrams);
+    ledger = trueUpRawInventory(
+      ledger,
+      day,
+      state.industry,
+      remainingGrams,
+      "materialUsageVariance",
+      "Raw inventory issue rounding",
+    );
   }
   if (scrapMaterialUnits > 0) {
     ledger = post(ledger, day, "Scrap resin", "scrap", [
@@ -419,7 +425,7 @@ function produceDay(state: SimState): SimState {
     if (wipDelta !== 0) {
       ledger = post(ledger, day, "WIP material rounding", "round", [
         debit("wipInventory", wipDelta),
-        credit("roundingVariance", wipDelta),
+        credit("materialUsageVariance", wipDelta),
       ]);
     }
   }
@@ -433,7 +439,7 @@ function produceDay(state: SimState): SimState {
     ledger = post(ledger, day, "Variable overhead incurred", "voh", [
       debit("variableOhSpendingVariance", vohUnits),
       credit("cash", vohCashUnits),
-      debit("roundingVariance", vohCashUnits - vohUnits),
+      debit("variableOhSpendingVariance", vohCashUnits - vohUnits),
     ]);
   }
   if (good > 0) {
@@ -571,7 +577,7 @@ function payPayroll(state: SimState): SimState {
     ledger: post(state.ledger, state.clock.dayNumber, "Pay payroll", "payroll", [
       debit("accruedPayroll", accruedUnits),
       credit("cash", cashUnits),
-      debit("roundingVariance", cashUnits - accruedUnits),
+      debit("laborRateVariance", cashUnits - accruedUnits),
     ]),
   };
 }
@@ -753,26 +759,6 @@ function postCloseAdjustments(state: SimState): SimState {
     credit("fixedOhControl", actualFoh),
   ]);
 
-  const card = standardCostCard(state.industry, state.industry.kits[0].id);
-  const exactLabor = laborUnits(
-    state.actuals.goodKits * card.laborMinutes,
-    state.industry.standards.laborRateCentsPerHour,
-  );
-  const exactVoh = laborUnits(
-    state.actuals.goodKits * card.laborMinutes,
-    state.industry.standards.variableOhCentsPerLaborHour,
-  );
-  const exactFoh = roundUnitsFromCents(
-    (state.actuals.goodKits * state.industry.standards.monthlyFixedOhCents) /
-      state.industry.standards.monthlyNormalCapacityKits,
-  );
-  ledger = post(ledger, day, "Move kit-cost rounding out of efficiency and volume", "close", [
-    debit("laborEfficiencyVariance", appliedLabor - exactLabor),
-    debit("variableOhEfficiencyVariance", appliedVoh - exactVoh),
-    debit("fixedOhVolumeVariance", absorbed - exactFoh),
-    credit("roundingVariance", appliedLabor - exactLabor + (appliedVoh - exactVoh) + (absorbed - exactFoh)),
-  ]);
-
   return { ...state, ledger };
 }
 
@@ -788,7 +774,6 @@ function closeVariancesToCogs(state: SimState): SimState {
     "variableOhEfficiencyVariance",
     "fixedOhSpendingVariance",
     "fixedOhVolumeVariance",
-    "roundingVariance",
   ] as const;
   const bals = balances(state.ledger);
   for (const account of accounts) {
@@ -846,6 +831,8 @@ function trueUpRawInventory(
   day: number,
   industry: SimState["industry"],
   grams: number,
+  varianceAccount: "materialPriceVariance" | "materialUsageVariance",
+  memo: string,
 ): SimState["ledger"] {
   const target = rawInventoryUnits(industry, grams);
   const current = balances(ledger).rawInventory;
@@ -853,9 +840,9 @@ function trueUpRawInventory(
   if (delta === 0) {
     return ledger;
   }
-  return post(ledger, day, "Raw inventory rounding", "round", [
+  return post(ledger, day, memo, "round", [
     debit("rawInventory", delta),
-    credit("roundingVariance", delta),
+    credit(varianceAccount, delta),
   ]);
 }
 

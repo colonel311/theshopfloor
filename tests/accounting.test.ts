@@ -88,26 +88,21 @@ describe("accounting tie-out", () => {
     );
   });
 
-  it("keeps rounding residue small and matches independent usage amounts", () => {
+  it("keeps COGS at standard equal to kits sold times standard cost", () => {
     for (const price of [333, 401, 1]) {
       const industry = withMaterialPrice(price);
       for (const strategy of STRATEGIES) {
         const month = simulateMonth(21, strategy, industry);
         const card = standardCostCard(month.industry, month.industry.kits[0].id);
-        const standardCogs = unitsToCents(month.actuals.shippedKits * card.totalUnits);
-        const roundingFolded = (month.monthClose?.pnl.cogsStandardCents ?? 0) - standardCogs;
-        expect(Math.abs(roundingFolded)).toBeLessThanOrEqual(2);
-        const scrapGrams = month.actuals.scrapKits * industry.kits[0].bom[0].grams;
-        const independentUsage = unitsToCents(
-          Math.round((scrapGrams * price * 100) / 1000),
+        expect(month.monthClose?.pnl.cogsStandardCents).toBe(
+          unitsToCents(month.actuals.shippedKits * card.totalUnits),
         );
-        expect(Math.abs(variance(month, "materialUsage") - independentUsage)).toBeLessThanOrEqual(1);
         expectVisiblePnlAddsUp(month);
       }
     }
   });
 
-  it("keeps kit-cost rounding out of labor efficiency", () => {
+  it("keeps kit-cost rounding in labor efficiency", () => {
     const industry = withLaborMinutes(withLaborRate(1667), 7);
     const month = simulateMonth(21, "schedule-true", industry);
     const card = standardCostCard(industry, industry.kits[0].id);
@@ -115,9 +110,42 @@ describe("accounting tie-out", () => {
     const exact = laborUnits(month.actuals.goodKits * card.laborMinutes, 1667);
     expect(applied).not.toBe(exact);
     const standardOnActual = month.actuals.laborAtStandardRateUnits;
-    const expectedEfficiency = unitsToCents(standardOnActual - exact);
-    expect(variance(month, "laborEfficiency")).toBe(expectedEfficiency);
+    expect(variance(month, "laborEfficiency")).toBe(unitsToCents(standardOnActual - applied));
     expectVisiblePnlAddsUp(month);
+  });
+
+  it("routes each rounding piece to the variance it came from", () => {
+    const material = {
+      ...withGrams(201),
+      materials: [{ ...miniaturesIndustry.materials[0], standardPriceCentsPerKg: 333 }],
+    };
+    const materialMonth = simulateMonth(21, "schedule-true", material);
+    expect(accountsForMemo(materialMonth, "Raw inventory receipt rounding")).toContain("materialPriceVariance");
+    expect(accountsForMemo(materialMonth, "Raw inventory issue rounding")).toContain("materialUsageVariance");
+    expect(accountsForMemo(materialMonth, "WIP material rounding")).toContain("materialUsageVariance");
+
+    const payrollIndustry = withLaborRate(2001);
+    const payrollMonth = simulateMonth(21, "scrap-overtime", {
+      ...payrollIndustry,
+      standards: { ...payrollIndustry.standards, overtimeRateCentsPerHour: 3002 },
+    });
+    expect(accountsForMemo(payrollMonth, "Pay payroll")).toContain("laborRateVariance");
+
+    const vohMonth = simulateMonth(21, "scrap-overtime", withVariableOh(801));
+    expect(
+      vohMonth.ledger.journals.some(
+        (journal) =>
+          journal.memo === "Variable overhead incurred" &&
+          journal.lines.length > 2 &&
+          journal.lines.some((line) => line.account === "variableOhSpendingVariance"),
+      ),
+    ).toBe(true);
+
+    const example = simulateMonth(21, "schedule-true", withMaterialPrice(333));
+    expect(example.monthClose?.pnl.cogsStandardCents).toBe(1_847_880);
+    expect(example.monthClose?.pnl.grossMarginCents).toBe(3_493_150);
+    expect(example.monthClose?.pnl.operatingProfitCents).toBe(3_293_150);
+    expectVisiblePnlAddsUp(example);
   });
 
   it("adds up the P&L lines that the debug readout shows", () => {
@@ -132,7 +160,6 @@ describe("accounting tie-out", () => {
     }
     const example = simulateMonth(21, "schedule-true", withMaterialPrice(333));
     expectVisiblePnlAddsUp(example);
-    expect(example.monthClose?.pnl.variances.some((line) => line.id === "rounding")).toBe(false);
   });
 
   it("matches finished goods to kits on hand when kits remain", () => {
@@ -271,16 +298,21 @@ function variance(month: ReturnType<typeof simulateMonth>, id: string): number {
   return month.monthClose?.pnl.variances.find((line) => line.id === id)?.amountCents ?? 0;
 }
 
+function accountsForMemo(month: ReturnType<typeof simulateMonth>, memo: string): string[] {
+  return month.ledger.journals
+    .filter((journal) => journal.memo === memo)
+    .flatMap((journal) => journal.lines.map((line) => line.account));
+}
+
 function expectVisiblePnlAddsUp(month: ReturnType<typeof simulateMonth>): void {
   const pnl = month.monthClose?.pnl;
   expect(pnl).toBeDefined();
   if (!pnl) {
     return;
   }
-  const visibleVariances = pnl.variances
-    .filter((line) => line.id !== "rounding")
-    .reduce((sum, line) => sum + line.amountCents, 0);
-  expect(pnl.variances.some((line) => line.id === "rounding")).toBe(false);
+  const card = standardCostCard(month.industry, month.industry.kits[0].id);
+  expect(pnl.cogsStandardCents).toBe(unitsToCents(month.actuals.shippedKits * card.totalUnits));
+  const visibleVariances = pnl.variances.reduce((sum, line) => sum + line.amountCents, 0);
   expect(pnl.revenueCents - pnl.cogsStandardCents - visibleVariances).toBe(pnl.grossMarginCents);
   expect(pnl.grossMarginCents - pnl.operatingExpenseCents).toBe(pnl.operatingProfitCents);
 }

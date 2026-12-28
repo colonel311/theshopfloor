@@ -24,7 +24,6 @@ export type AccountId =
   | "variableOhEfficiencyVariance"
   | "fixedOhSpendingVariance"
   | "fixedOhVolumeVariance"
-  | "roundingVariance"
   | "fixedOhControl"
   | "fixedOhAbsorbed"
   | "laborApplied"
@@ -40,8 +39,7 @@ export type VarianceId =
   | "variableOhSpending"
   | "variableOhEfficiency"
   | "fixedOhSpending"
-  | "fixedOhVolume"
-  | "rounding";
+  | "fixedOhVolume";
 
 export interface JournalLine {
   readonly account: AccountId;

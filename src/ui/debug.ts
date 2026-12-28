@@ -85,9 +85,7 @@ function formatMonth(strategy: StrategyId, month: ReturnType<typeof simulateMont
     "Profit and loss",
     `Revenue ${money(close.pnl.revenueCents)}`,
     `COGS at standard ${money(close.pnl.cogsStandardCents)}`,
-    ...close.pnl.variances
-      .filter((line) => line.id !== "rounding")
-      .map((line) => `${varianceLabel(line.id)} ${money(line.amountCents)}`),
+    ...close.pnl.variances.map((line) => `${varianceLabel(line.id)} ${money(line.amountCents)}`),
     `Gross margin ${money(close.pnl.grossMarginCents)}`,
     `Operating expense ${money(close.pnl.operatingExpenseCents)}`,
     `Operating profit ${money(close.pnl.operatingProfitCents)}`,
@@ -136,8 +134,6 @@ function varianceLabel(id: string): string {
       return "Fixed overhead spending";
     case "fixedOhVolume":
       return "Fixed overhead volume";
-    case "rounding":
-      return "Rounding";
     default:
       return id;
   }
