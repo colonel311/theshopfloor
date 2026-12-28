@@ -1,4 +1,5 @@
-import type { PackagingResponseId } from "../data/events";
+import type { PackagingResponseId, SecondKitResponseId } from "../data/events";
+import type { KitInventory } from "./kitInventory";
 import type { ActorId, IndustryDef } from "../data/miniatures";
 import type { Cents, Units } from "./money";
 import type { RngState } from "./rng";
@@ -71,12 +72,17 @@ export interface Delivery {
   readonly priceCentsPerKg: number;
 }
 
+export type RunOrder = "trooper-first" | "captain-first" | "alternate";
+
 export interface WeekPlan {
   readonly makeTarget: number | "capacity";
   readonly overtimeMinutes: number;
   readonly pace: number;
   readonly scrapBias: number;
   readonly materialRefillGrams: number;
+  /** Kits to mold before switching when two kits are live. */
+  readonly batchKits: number;
+  readonly runOrder: RunOrder;
 }
 
 export interface Clock {
@@ -90,6 +96,7 @@ export interface InventoryQty {
   readonly resinGrams: number;
   readonly wipKits: number;
   readonly finishedKits: number;
+  readonly kits: KitInventory;
 }
 
 export interface CrewState {
@@ -158,6 +165,18 @@ export interface PackagingEventState {
   readonly arrived: boolean;
   readonly response: PackagingResponseId | null;
   readonly hintSeen: boolean;
+}
+
+export interface SecondKitEventState {
+  readonly arrived: boolean;
+  readonly response: SecondKitResponseId | null;
+  readonly hintSeen: boolean;
+}
+
+export interface ProductionRunState {
+  readonly kitId: string;
+  readonly nextKitId: string;
+  readonly batchRemaining: number;
 }
 
 export interface VarianceLine {
@@ -290,6 +309,9 @@ export interface SimState {
   readonly weekResinOrderPlaced: boolean;
   readonly weekScrapAtStart: number;
   readonly packaging: PackagingEventState;
+  readonly secondKit: SecondKitEventState;
+  readonly productionRun: ProductionRunState;
   readonly autoEventDefaults: boolean;
   readonly packagingResponseOverride: PackagingResponseId | null;
+  readonly secondKitResponseOverride: SecondKitResponseId | null;
 }

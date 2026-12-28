@@ -108,6 +108,16 @@ export const miniaturesIndustry: IndustryDef = {
       ],
       sellPriceCents: 3200,
     },
+    {
+      id: "captain",
+      name: "Captain",
+      bom: [{ materialId: "resin", grams: 280 }],
+      routing: [
+        { stationId: "mold", laborMinutes: 10, machineMinutes: 5 },
+        { stationId: "pack", laborMinutes: 5, machineMinutes: 0 },
+      ],
+      sellPriceCents: 4800,
+    },
   ],
   materials: [{ id: "resin", name: "Resin", standardPriceCentsPerKg: 400 }],
   standards: {

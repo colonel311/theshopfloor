@@ -1,6 +1,6 @@
 import { balances, signedBalance, trialBalanceTotals } from "./ledger";
 import { rawInventoryUnits, standardCostCard } from "./costing";
-import { addUnits, asCents, asUnits, centsToUnits, subUnits, unitsToCents, type Cents } from "./money";
+import { addUnits, asCents, asUnits, centsToUnits, scaleUnits, subUnits, unitsToCents, type Cents } from "./money";
 import type {
   AccountId,
   CashFlow,
@@ -198,8 +198,15 @@ export function assertLedgerTies(state: SimState): void {
   if (state.inventory.wipKits === 0 && bals.wipInventory !== 0) {
     throw new Error("WIP ledger is not zero when no kits are in progress");
   }
-  const card = standardCostCard(state.industry, state.industry.kits[0].id);
-  if (bals.finishedInventory !== state.inventory.finishedKits * card.totalUnits) {
+  let finishedUnits = asUnits(0);
+  for (const kit of state.industry.kits) {
+    const onHand = state.inventory.kits[kit.id]?.finished ?? 0;
+    if (onHand > 0) {
+      const card = standardCostCard(state.industry, kit.id);
+      finishedUnits = addUnits(finishedUnits, scaleUnits(card.totalUnits, onHand));
+    }
+  }
+  if (bals.finishedInventory !== finishedUnits) {
     throw new Error("Finished goods do not match kits on hand at standard");
   }
   if (!state.finished) {

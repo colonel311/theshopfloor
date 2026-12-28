@@ -1,15 +1,23 @@
 import {
+  distributorSecondKitEvent,
   inlinePackLaborMultiplier,
   monthOneEvents,
   outsourcePackFeeCentsPerKit,
   retailerPackagingEvent,
   type PackagingResponseId,
+  type SecondKitResponseId,
 } from "../data/events";
 import type { KitDef } from "../data/miniatures";
+import { kitById } from "./costing";
 import { log } from "./actors";
 import { credit, debit, post } from "./ledger";
 import { asCents, centsToUnits } from "./money";
 import { shiftCrewToMold } from "./player";
+import {
+  defaultSecondKitResponse,
+  setSecondKitResponse,
+  TROOPER_KIT_ID,
+} from "./secondKit";
 import type { SimState, StrategyId } from "./types";
 
 export type { PackagingResponseId };
@@ -18,6 +26,7 @@ export interface SimCreateOptions {
   /** Headless month sims auto-pick event responses when an event arrives. */
   readonly autoEventDefaults?: boolean;
   readonly packagingResponseOverride?: PackagingResponseId;
+  readonly secondKitResponseOverride?: SecondKitResponseId;
 }
 
 export function packagingResponseActive(state: SimState): boolean {
@@ -46,7 +55,7 @@ export function dailyPackCapacity(state: SimState): number {
   if (state.packaging.response === "outsource-pack") {
     return Number.MAX_SAFE_INTEGER;
   }
-  const kit = state.industry.kits[0];
+  const kit = kitById(state.industry, TROOPER_KIT_ID);
   const perKit = packLaborMinutesPerKit(state, kit);
   if (perKit <= 0) {
     return Number.MAX_SAFE_INTEGER;
@@ -149,6 +158,19 @@ export function processWeekStartEvents(state: SimState): SimState {
         event.description,
       );
     }
+    if (event.id === distributorSecondKitEvent.id && !next.secondKit.arrived) {
+      next = {
+        ...next,
+        secondKit: { ...next.secondKit, arrived: true },
+      };
+      next = log(
+        next,
+        event.actor,
+        "event-arrival",
+        next.actors.find((a) => a.id === event.actor)?.lastDecisionId ?? null,
+        event.description,
+      );
+    }
   }
   if (
     next.autoEventDefaults &&
@@ -163,6 +185,20 @@ export function processWeekStartEvents(state: SimState): SimState {
     next.packaging.response === null
   ) {
     next = setPackagingResponse(next, defaultPackagingResponse(next.strategy));
+  }
+  if (
+    next.autoEventDefaults &&
+    next.secondKit.arrived &&
+    next.secondKit.response === null &&
+    next.secondKitResponseOverride
+  ) {
+    next = setSecondKitResponse(next, next.secondKitResponseOverride);
+  } else if (
+    next.autoEventDefaults &&
+    next.secondKit.arrived &&
+    next.secondKit.response === null
+  ) {
+    next = setSecondKitResponse(next, defaultSecondKitResponse(next.strategy));
   }
   return next;
 }

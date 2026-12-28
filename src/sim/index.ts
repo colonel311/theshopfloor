@@ -9,7 +9,14 @@ export {
   packPressureRatio,
 } from "./events";
 export type { PackagingResponseId } from "./events";
-export { retailerPackagingEvent } from "../data/events";
+export type { SecondKitResponseId } from "../data/events";
+export { retailerPackagingEvent, distributorSecondKitEvent } from "../data/events";
+export {
+  setSecondKitResponse,
+  shouldShowSecondKitPanel,
+  captainLineActive,
+  kitCountForChangeover,
+} from "./secondKit";
 export {
   applyWeekPlan,
   defaultWeekPlan,

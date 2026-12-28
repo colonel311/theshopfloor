@@ -1,13 +1,25 @@
 import { miniaturesIndustry, type ActorId, type IndustryDef } from "../data/miniatures";
 import { log, runWeeklyActors } from "./actors";
 import {
-  dailyPackCapacity,
+  packagingResponseActive,
+  packLaborMinutesPerKit,
   postOutsourcePackFee,
   processWeekStartEvents,
   type SimCreateOptions,
 } from "./events";
+import { kitInventoryFromLegacy, patchKitQty, totalFinishedKits, totalWipKits } from "./kitInventory";
+import {
+  adjustedShipDue,
+  advanceRunPlan,
+  captainShipTarget,
+  CAPTAIN_KIT_ID,
+  initRunPlan,
+  kitCountForChangeover,
+  TROOPER_KIT_ID,
+} from "./secondKit";
 import {
   accumulateStandardLabor,
+  kitById,
   laborMinutesPerKit,
   purchasePriceCentsPerKg,
   rawInventoryUnits,
@@ -107,6 +119,12 @@ export function createSim(
       resinGrams: industry.starting.resinGrams,
       wipKits: 0,
       finishedKits: industry.starting.finishedKits,
+      kits: kitInventoryFromLegacy(
+        industry,
+        0,
+        industry.starting.finishedKits,
+        industry.kits[0].id,
+      ),
     },
     crew: defaultCrew(industry.crewHeadcount),
     machine: { wear: 0, currentKitId: industry.kits[0].id },
@@ -145,8 +163,15 @@ export function createSim(
     weekResinOrderPlaced: false,
     weekScrapAtStart: 0,
     packaging: { arrived: false, response: null, hintSeen: false },
+    secondKit: { arrived: false, response: null, hintSeen: false },
+    productionRun: {
+      kitId: industry.kits[0].id,
+      nextKitId: industry.kits[0].id,
+      batchRemaining: 9999,
+    },
     autoEventDefaults: options.autoEventDefaults ?? false,
     packagingResponseOverride: options.packagingResponseOverride ?? null,
+    secondKitResponseOverride: options.secondKitResponseOverride ?? null,
   };
   return startWeek(state);
 }
@@ -194,7 +219,15 @@ export function advanceDay(state: SimState): SimState {
 export function planFor(strategy: StrategyId, dueKits: number, finishedKits: number): WeekPlan {
   const refill = 0;
   if (strategy === "greedy-build-ahead") {
-    return { makeTarget: "capacity", overtimeMinutes: 0, pace: 1, scrapBias: 0, materialRefillGrams: refill };
+    return {
+      makeTarget: "capacity",
+      overtimeMinutes: 0,
+      pace: 1,
+      scrapBias: 0,
+      materialRefillGrams: refill,
+      batchKits: 9999,
+      runOrder: "trooper-first",
+    };
   }
   if (strategy === "scrap-overtime") {
     return {
@@ -203,6 +236,8 @@ export function planFor(strategy: StrategyId, dueKits: number, finishedKits: num
       pace: 1.2,
       scrapBias: 0.12,
       materialRefillGrams: refill,
+      batchKits: 9999,
+      runOrder: "trooper-first",
     };
   }
   return {
@@ -211,6 +246,8 @@ export function planFor(strategy: StrategyId, dueKits: number, finishedKits: num
     pace: 1,
     scrapBias: 0,
     materialRefillGrams: refill,
+    batchKits: 9999,
+    runOrder: "trooper-first",
   };
 }
 
@@ -244,7 +281,12 @@ function startWeek(state: SimState): SimState {
   };
   const turned = runWeeklyActors(planned);
   const withEvents = processWeekStartEvents({ ...turned.state, weekResinOrderPlaced: false });
-  return withEvents;
+  const run = initRunPlan(withEvents);
+  return {
+    ...withEvents,
+    productionRun: run,
+    machine: { ...withEvents.machine, currentKitId: run.kitId },
+  };
 }
 
 function startNextDay(state: SimState): SimState {
@@ -267,7 +309,8 @@ function startNextDay(state: SimState): SimState {
 }
 
 function placeResinOrder(state: SimState, fillRate: number): SimState {
-  const card = standardCostCard(state.industry, state.machine.currentKitId);
+  const planKit = state.productionRun.kitId;
+  const card = standardCostCard(state.industry, planKit);
   const plannedKits =
     state.weekPlan.makeTarget === "capacity"
       ? dailyCapacity(state) * state.industry.calendar.daysPerWeek
@@ -370,12 +413,13 @@ function receiveDeliveries(state: SimState): SimState {
 }
 
 function produceDay(state: SimState): SimState {
-  const kit = state.industry.kits[0];
+  const run = state.productionRun;
+  const kit = kitById(state.industry, run.kitId);
   const card = standardCostCard(state.industry, kit.id);
   const gramsEach = resinGramsPerKit(kit);
   const laborEach = laborMinutesPerKit(kit);
   const changeover = changeoverMinutes(
-    state.industry.kits.length,
+    kitCountForChangeover(state),
     state.machine.currentKitId,
     kit.id,
     state.industry.changeoverMinutes,
@@ -504,45 +548,81 @@ function produceDay(state: SimState): SimState {
       debit("variableOhSpendingVariance", subUnits(vohCashUnits, vohUnits)),
     ]);
   }
-  const wipBefore = state.inventory.wipKits;
   const moldedGood = good;
-  const queue = wipBefore + moldedGood;
-  const packCapacity = dailyPackCapacity(state);
-  const packed = Math.min(queue, packCapacity);
-  const wipAfter = queue - packed;
+  let kitsInv = state.inventory.kits;
+  kitsInv = patchKitQty(kitsInv, kit.id, { wip: (kitsInv[kit.id]?.wip ?? 0) + moldedGood });
 
-  const packedLabor = scaleUnits(card.laborUnits, packed);
-  const packedVoh = scaleUnits(card.variableOhUnits, packed);
-  const packedFoh = scaleUnits(card.fixedOhUnits, packed);
-  const packedTotal = scaleUnits(card.totalUnits, packed);
+  let packed = 0;
+  let packMinutesLeft = Number.MAX_SAFE_INTEGER;
+  if (packagingResponseActive(state) && state.packaging.response !== "outsource-pack") {
+    packMinutesLeft = Math.floor(
+      state.industry.calendar.regularMinutesPerDay *
+        (state.crew.atPack / Math.max(1, state.crew.headcount)) *
+        state.crew.availability,
+    );
+  }
 
-  if (packed > 0) {
-    ledger = post(ledger, day, "Apply conversion and complete", "complete", [
+  const packOrder = [...state.industry.kits].sort((a, b) => {
+    const aw = kitsInv[a.id]?.wip ?? 0;
+    const bw = kitsInv[b.id]?.wip ?? 0;
+    return bw - aw;
+  });
+
+  for (const packKit of packOrder) {
+    const wipHere = kitsInv[packKit.id]?.wip ?? 0;
+    if (wipHere <= 0 || packMinutesLeft <= 0) {
+      continue;
+    }
+    const packCard = standardCostCard(state.industry, packKit.id);
+    const perKitMin = packLaborMinutesPerKit(state, packKit);
+    const cap =
+      perKitMin <= 0 ? wipHere : Math.min(wipHere, Math.floor(packMinutesLeft / perKitMin));
+    if (cap <= 0) {
+      continue;
+    }
+    packMinutesLeft -= cap * Math.max(1, perKitMin);
+    const packedLabor = scaleUnits(packCard.laborUnits, cap);
+    const packedVoh = scaleUnits(packCard.variableOhUnits, cap);
+    const packedFoh = scaleUnits(packCard.fixedOhUnits, cap);
+    const packedTotal = scaleUnits(packCard.totalUnits, cap);
+    ledger = post(ledger, day, `Apply conversion ${packKit.id}`, "complete", [
       debit("wipInventory", addUnits(addUnits(packedLabor, packedVoh), packedFoh)),
       credit("laborApplied", packedLabor),
       credit("variableOhApplied", packedVoh),
       credit("fixedOhAbsorbed", packedFoh),
     ]);
-    ledger = post(ledger, day, "Complete to finished goods", "complete", [
+    ledger = post(ledger, day, `Complete FG ${packKit.id}`, "complete", [
       debit("finishedInventory", packedTotal),
       credit("wipInventory", packedTotal),
     ]);
+    kitsInv = patchKitQty(kitsInv, packKit.id, {
+      wip: wipHere - cap,
+      finished: (kitsInv[packKit.id]?.finished ?? 0) + cap,
+    });
+    packed += cap;
   }
+
+  const wipAfter = totalWipKits(kitsInv);
+  const finishedTotal = totalFinishedKits(kitsInv);
+  const queue = wipAfter + packed;
 
   const maintenanceDeferred =
     state.playerMaintenanceDefer || state.starvation.maintenanceDeferred;
   const wearDelta = maintenanceDeferred ? 2 : 0;
+  const nextRun = advanceRunPlan(state, run, moldedGood);
   let next: SimState = {
     ...state,
     rng,
     inventory: {
       resinGrams: state.inventory.resinGrams - issuedGrams,
       wipKits: wipAfter,
-      finishedKits: state.inventory.finishedKits + packed,
+      finishedKits: finishedTotal,
+      kits: kitsInv,
     },
     cashCents: subCents(state.cashCents, vohCashCents),
     accruedPayrollUnits: addUnits(state.accruedPayrollUnits, payroll),
     machine: { ...state.machine, wear: state.machine.wear + wearDelta, currentKitId: kit.id },
+    productionRun: nextRun,
     weekMade: state.weekMade + packed,
     ledger,
     actuals: {
@@ -564,7 +644,16 @@ function produceDay(state: SimState): SimState {
   if (scrap > 0) {
     next = log(next, "floor", "scrap", lastCause(next, "maintenance"), `Scrapped ${scrap} kits`);
   }
-  if (wipAfter > 0 && packCapacity < queue) {
+  if (changeover > 0) {
+    next = log(
+      next,
+      "floor",
+      "changeover",
+      lastCause(next, "sales"),
+      `Changeover ${changeover}m to ${kit.id}`,
+    );
+  }
+  if (wipAfter > 0 && packed < queue) {
     next = log(
       next,
       "floor",
@@ -578,25 +667,66 @@ function produceDay(state: SimState): SimState {
 }
 
 function shipDay(state: SimState): SimState {
-  const remainingDue = state.weekDue - state.weekShipped;
-  const shipped = Math.min(state.inventory.finishedKits, remainingDue);
+  const remainingDue = adjustedShipDue(state, state.weekDue - state.weekShipped);
+  if (remainingDue <= 0) {
+    return state;
+  }
+  const captainDue = captainShipTarget(state, remainingDue);
+  const trooperDue = remainingDue - captainDue;
+  let kitsInv = state.inventory.kits;
+  const shipCaptain = Math.min(kitsInv.captain?.finished ?? 0, captainDue);
+  const shipTrooper = Math.min(
+    kitsInv.trooper?.finished ?? 0,
+    trooperDue + Math.max(0, captainDue - shipCaptain),
+  );
+  const shipped = shipCaptain + shipTrooper;
   if (shipped <= 0) {
     return state;
   }
-  const kit = state.industry.kits[0];
-  const card = standardCostCard(state.industry, kit.id);
-  const revenue = asCents(shipped * kit.sellPriceCents);
+
+  let revenue = asCents(0);
+  let cogs = asUnits(0);
+  const day = state.clock.dayNumber;
+
+  const shipLines: Array<{ kitId: string; qty: number }> = [
+    { kitId: TROOPER_KIT_ID, qty: shipTrooper },
+    { kitId: CAPTAIN_KIT_ID, qty: shipCaptain },
+  ];
+  for (const row of shipLines) {
+    if (row.qty <= 0) {
+      continue;
+    }
+    const def = kitById(state.industry, row.kitId);
+    const card = standardCostCard(state.industry, row.kitId);
+    const rev = asCents(row.qty * def.sellPriceCents);
+    revenue = addCents(revenue, rev);
+    cogs = addUnits(cogs, scaleUnits(card.totalUnits, row.qty));
+    kitsInv = patchKitQty(kitsInv, row.kitId, {
+      finished: (kitsInv[row.kitId]?.finished ?? 0) - row.qty,
+    });
+  }
+
   const revenueUnits = centsToUnits(revenue);
-  const cogs = scaleUnits(card.totalUnits, shipped);
+  let ledger = post(state.ledger, day, "Ship and sell", "ship", [
+    debit("receivables", revenueUnits),
+    credit("revenue", revenueUnits),
+    debit("cogs", cogs),
+    credit("finishedInventory", cogs),
+  ]);
+
   const invoice: Invoice = {
     id: `ar${state.clock.dayNumber}`,
     dueDay: state.clock.dayNumber + state.industry.terms.customerDays,
-    amountCents: asCents(revenue),
-    remainingCents: asCents(revenue),
+    amountCents: revenue,
+    remainingCents: revenue,
   };
   let next: SimState = {
     ...state,
-    inventory: { ...state.inventory, finishedKits: state.inventory.finishedKits - shipped },
+    inventory: {
+      ...state.inventory,
+      finishedKits: totalFinishedKits(kitsInv),
+      kits: kitsInv,
+    },
     receivables: [...state.receivables, invoice],
     weekShipped: state.weekShipped + shipped,
     actuals: {
@@ -604,12 +734,7 @@ function shipDay(state: SimState): SimState {
       shippedKits: state.actuals.shippedKits + shipped,
       revenueCents: addCents(state.actuals.revenueCents, revenue),
     },
-    ledger: post(state.ledger, state.clock.dayNumber, "Ship and sell", "ship", [
-      debit("receivables", revenueUnits),
-      credit("revenue", revenueUnits),
-      debit("cogs", cogs),
-      credit("finishedInventory", cogs),
-    ]),
+    ledger,
   };
   next = log(next, "floor", "ship", lastCause(next, "sales"), `Shipped ${shipped} kits`);
   return next;

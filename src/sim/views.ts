@@ -33,6 +33,11 @@ export interface FloorView {
   readonly packagingArrived: boolean;
   readonly packagingResponse: SimState["packaging"]["response"];
   readonly packPressure: number;
+  readonly secondKitArrived: boolean;
+  readonly secondKitResponse: SimState["secondKit"]["response"];
+  readonly moldingKitId: string;
+  readonly batchKits: number;
+  readonly captainFinished: number;
 }
 
 export interface DebugView {
@@ -80,6 +85,11 @@ export function projectFloor(state: SimState): FloorView {
     packagingArrived: state.packaging.arrived,
     packagingResponse: state.packaging.response,
     packPressure: packPressureRatio(state, state.inventory.wipKits),
+    secondKitArrived: state.secondKit.arrived,
+    secondKitResponse: state.secondKit.response,
+    moldingKitId: state.productionRun.kitId,
+    batchKits: state.weekPlan.batchKits,
+    captainFinished: state.inventory.kits.captain?.finished ?? 0,
   };
 }
 
