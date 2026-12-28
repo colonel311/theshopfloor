@@ -19,6 +19,7 @@ import { mountWeekReviewPanel } from "./review";
 import { mountEventPanel } from "./eventPanel";
 import { mountSecondKitPanel } from "./secondKitPanel";
 import { mountScheduleStrip } from "./schedule";
+import { mountGameHeader } from "./header";
 import { mountShell } from "./shell";
 
 type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
@@ -33,6 +34,7 @@ export function mountGame(root: HTMLElement): void {
   let lastReview: WeekResult | null = null;
 
   const shell = mountShell(root);
+  const header = mountGameHeader();
   const schedule = mountScheduleStrip();
   const eventPanel = mountEventPanel();
   const secondKitPanel = mountSecondKitPanel();
@@ -41,6 +43,7 @@ export function mountGame(root: HTMLElement): void {
   const playback = mountPlaybackBar();
   const popover = mountPopover(shell.stage, shell.canvas);
 
+  shell.stage.insertBefore(header.root, shell.canvas);
   shell.stage.insertBefore(schedule.root, shell.canvas);
   shell.stage.insertBefore(secondKitPanel.root, shell.canvas);
   shell.stage.insertBefore(eventPanel.root, shell.canvas);
@@ -225,6 +228,7 @@ export function mountGame(root: HTMLElement): void {
 
   function paint(): void {
     const view = projectFloor(state);
+    header.update(view, phase);
     schedule.update(view, phase);
     if (phase === "week-plan") {
       schedule.setPlanState(state);
@@ -299,6 +303,8 @@ export function mountGame(root: HTMLElement): void {
   resize();
   window.addEventListener("resize", resize);
   schedule.setPlanState(state);
-  paint();
+  void document.fonts.ready.then(() => {
+    paint();
+  });
   requestAnimationFrame(loop);
 }

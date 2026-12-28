@@ -270,10 +270,10 @@ In scope:
 **Goal:** deslop-ui on the floor and choice menus; plain labels.
 
 In scope:
-- [ ] Build-ahead banking readable on next week's ghost stack
-- [ ] Workers do not cover Mold / Pack labels
-- [ ] Plain English labels (no OT, WH, abbreviated make capacity)
-- [ ] No nested borders in floor choice menus
+- [x] Build-ahead banking readable on next week's ghost stack
+- [x] Workers do not cover Mold / Pack labels
+- [x] Plain English labels (no OT, WH, abbreviated make capacity)
+- [x] No nested borders in floor choice menus
 
 **Slice acceptance gate:** [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md) items 6–9 removed; v0.3 milestone gate passes.
 

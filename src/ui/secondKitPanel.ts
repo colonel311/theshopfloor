@@ -34,10 +34,12 @@ export function mountSecondKitPanel(): SecondKitPanel {
 
   const batchDown = document.createElement("button");
   batchDown.type = "button";
+  batchDown.className = "btn-secondary";
   batchDown.textContent = "Smaller batch";
 
   const batchUp = document.createElement("button");
   batchUp.type = "button";
+  batchUp.className = "btn-secondary";
   batchUp.textContent = "Larger batch";
 
   batchRow.append(batchLabel, batchDown, batchUp);
@@ -53,6 +55,7 @@ export function mountSecondKitPanel(): SecondKitPanel {
     for (const response of distributorSecondKitEvent.responses) {
       const btn = document.createElement("button");
       btn.type = "button";
+      btn.className = "btn-secondary event-choice";
       btn.textContent = response.label;
       if (selected === response.id) {
         btn.classList.add("selected");

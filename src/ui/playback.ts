@@ -12,14 +12,17 @@ export function mountPlaybackBar(): PlaybackBar {
 
   const play = document.createElement("button");
   play.type = "button";
+  play.className = "btn-primary playback-play";
   play.textContent = "Pause";
 
   const slow = document.createElement("button");
   slow.type = "button";
+  slow.className = "btn-secondary";
   slow.textContent = "Slow";
 
   const fast = document.createElement("button");
   fast.type = "button";
+  fast.className = "btn-secondary";
   fast.textContent = "Fast";
 
   root.append(play, slow, fast);

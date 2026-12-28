@@ -37,13 +37,13 @@ export function hitTestFloor(
   if (r(2, 1, 0.42)) {
     return "mold";
   }
-  if (r(3, 1, 0.28)) {
+  if (r(1, 1, 0.32)) {
     return "worker-mold";
   }
   if (r(2, 4, 0.42)) {
     return "pack";
   }
-  if (r(3, 4, 0.28)) {
+  if (r(1, 4, 0.32)) {
     return "worker-pack";
   }
   if (r(2, 7, 0.42)) {

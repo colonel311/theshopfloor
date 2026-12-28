@@ -17,7 +17,7 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
 
   const cont = document.createElement("button");
   cont.type = "button";
-  cont.className = "primary";
+  cont.className = "btn-primary";
   cont.textContent = "Next week";
 
   root.append(list, cont);

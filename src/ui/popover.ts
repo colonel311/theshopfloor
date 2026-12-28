@@ -13,7 +13,7 @@ export interface Popover {
 
 export function mountPopover(stage: HTMLElement, ignoreClose?: HTMLElement): Popover {
   const el = document.createElement("div");
-  el.className = "popover";
+  el.className = "popover menu-sheet";
   el.hidden = true;
   stage.append(el);
 
@@ -51,6 +51,7 @@ export function mountPopover(stage: HTMLElement, ignoreClose?: HTMLElement): Pop
       for (const action of actions) {
         const btn = document.createElement("button");
         btn.type = "button";
+        btn.className = "menu-item";
         btn.textContent = action.label;
         btn.disabled = action.disabled === true;
         btn.addEventListener("click", (e) => {

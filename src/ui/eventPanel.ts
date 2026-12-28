@@ -36,6 +36,7 @@ export function mountEventPanel(): EventPanel {
     for (const response of retailerPackagingEvent.responses) {
       const btn = document.createElement("button");
       btn.type = "button";
+      btn.className = "btn-secondary event-choice";
       btn.textContent = response.label;
       if (selected === response.id) {
         btn.classList.add("selected");
