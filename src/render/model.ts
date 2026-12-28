@@ -15,8 +15,11 @@ export interface FloorRenderModel {
 }
 
 export function floorRenderModel(view: FloorView, maxWarehouse = 200): FloorRenderModel {
-  const moldQueue = Math.min(8, Math.max(0, Math.floor(view.weekMade / 2) % 9));
-  const packQueue = Math.min(6, Math.max(0, Math.floor(view.weekMade / 4) % 7));
+  const moldQueue = Math.min(8, Math.max(0, Math.floor(view.wipKits * 0.4) + (view.packPressure > 1 ? 2 : 0)));
+  const packQueue = Math.min(
+    12,
+    Math.max(0, view.wipKits + Math.round(view.packPressure * 3)),
+  );
   const resinCap = 600_000;
   return {
     beltSpeed: view.pace,

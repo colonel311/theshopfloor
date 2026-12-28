@@ -1,0 +1,184 @@
+import {
+  inlinePackLaborMultiplier,
+  monthOneEvents,
+  outsourcePackFeeCentsPerKit,
+  retailerPackagingEvent,
+  type PackagingResponseId,
+} from "../data/events";
+import type { KitDef } from "../data/miniatures";
+import { log } from "./actors";
+import { credit, debit, post } from "./ledger";
+import { asCents, centsToUnits } from "./money";
+import { shiftCrewToMold } from "./player";
+import type { SimState, StrategyId } from "./types";
+
+export type { PackagingResponseId };
+
+export interface SimCreateOptions {
+  /** Headless month sims auto-pick event responses when an event arrives. */
+  readonly autoEventDefaults?: boolean;
+  readonly packagingResponseOverride?: PackagingResponseId;
+}
+
+export function packagingResponseActive(state: SimState): boolean {
+  return state.packaging.response !== null;
+}
+
+export function packLaborMinutesPerKit(state: SimState, kit: KitDef): number {
+  const packStep = kit.routing.find((step) => step.stationId === "pack");
+  const base = packStep?.laborMinutes ?? 0;
+  if (!packagingResponseActive(state)) {
+    return base;
+  }
+  if (state.packaging.response === "inline-pack") {
+    return Math.max(1, Math.round(base * inlinePackLaborMultiplier));
+  }
+  if (state.packaging.response === "outsource-pack") {
+    return 0;
+  }
+  return base;
+}
+
+export function dailyPackCapacity(state: SimState): number {
+  if (!packagingResponseActive(state)) {
+    return Number.MAX_SAFE_INTEGER;
+  }
+  if (state.packaging.response === "outsource-pack") {
+    return Number.MAX_SAFE_INTEGER;
+  }
+  const kit = state.industry.kits[0];
+  const perKit = packLaborMinutesPerKit(state, kit);
+  if (perKit <= 0) {
+    return Number.MAX_SAFE_INTEGER;
+  }
+  const share = state.crew.atPack / Math.max(1, state.crew.headcount);
+  const packMinutes = Math.floor(
+    state.industry.calendar.regularMinutesPerDay * share * state.crew.availability,
+  );
+  return Math.floor(packMinutes / perKit);
+}
+
+export function defaultPackagingResponse(strategy: StrategyId): PackagingResponseId {
+  if (strategy === "scrap-overtime") {
+    return "dedicated-pack";
+  }
+  return "outsource-pack";
+}
+
+export function setPackagingResponse(
+  state: SimState,
+  responseId: PackagingResponseId,
+): SimState {
+  const prior = state.packaging.response;
+  let next: SimState = {
+    ...state,
+    packaging: {
+      ...state.packaging,
+      response: responseId,
+      hintSeen: true,
+    },
+  };
+  if (responseId === "dedicated-pack") {
+    const targetMold = 1;
+    const delta = targetMold - next.crew.atMold;
+    next = shiftCrewToMold(next, delta);
+  }
+  const def = retailerPackagingEvent.responses.find((item) => item.id === responseId);
+  const detail = def?.summary ?? responseId;
+  if (prior === null) {
+    next = log(next, "customers", "event-response", lastCustomerCause(next), detail);
+  } else if (prior !== responseId) {
+    next = log(
+      next,
+      "customers",
+      "event-response-switch",
+      lastCustomerCause(next),
+      `Switched from ${prior} to ${responseId}: ${detail}`,
+    );
+  }
+  return next;
+}
+
+export function postOutsourcePackFee(state: SimState, kits: number): SimState {
+  if (state.packaging.response !== "outsource-pack" || kits <= 0) {
+    return state;
+  }
+  const fee = asCents(kits * outsourcePackFeeCentsPerKit);
+  const feeUnits = centsToUnits(fee);
+  const invoice = {
+    id: `pkg${state.clock.dayNumber}-${state.nextEvent}`,
+    dueDay: state.clock.dayNumber + state.industry.terms.supplierDays,
+    amountCents: fee,
+    remainingCents: fee,
+  };
+  return {
+    ...state,
+    payables: [...state.payables, invoice],
+    actuals: {
+      ...state.actuals,
+      packagingFeeCents: asCents(state.actuals.packagingFeeCents + fee),
+    },
+    ledger: post(
+      state.ledger,
+      state.clock.dayNumber,
+      "Outsourced retail packaging",
+      lastCustomerCause(state) ?? "pack-outsource",
+      [debit("otherOperatingExpense", feeUnits), credit("payables", feeUnits)],
+    ),
+  };
+}
+
+/** Fire due events at week start; apply headless defaults when configured. */
+export function processWeekStartEvents(state: SimState): SimState {
+  const weekIndex = state.clock.weekIndex;
+  let next = state;
+  for (const event of monthOneEvents) {
+    if (weekIndex < event.earliestWeekIndex) {
+      continue;
+    }
+    if (event.id === retailerPackagingEvent.id && !next.packaging.arrived) {
+      next = {
+        ...next,
+        packaging: { ...next.packaging, arrived: true },
+      };
+      next = log(
+        next,
+        event.actor,
+        "event-arrival",
+        next.actors.find((a) => a.id === event.actor)?.lastDecisionId ?? null,
+        event.description,
+      );
+    }
+  }
+  if (
+    next.autoEventDefaults &&
+    next.packaging.arrived &&
+    next.packaging.response === null &&
+    next.packagingResponseOverride
+  ) {
+    next = setPackagingResponse(next, next.packagingResponseOverride);
+  } else if (
+    next.autoEventDefaults &&
+    next.packaging.arrived &&
+    next.packaging.response === null
+  ) {
+    next = setPackagingResponse(next, defaultPackagingResponse(next.strategy));
+  }
+  return next;
+}
+
+export function shouldShowPackagingPanel(state: SimState): boolean {
+  return state.packaging.arrived;
+}
+
+function lastCustomerCause(state: SimState): string | null {
+  return state.actors.find((item) => item.id === "customers")?.lastDecisionId ?? null;
+}
+
+export function packPressureRatio(state: SimState, wipKits: number): number {
+  const cap = dailyPackCapacity(state);
+  if (cap >= Number.MAX_SAFE_INTEGER / 2) {
+    return 0;
+  }
+  return cap > 0 ? wipKits / cap : wipKits > 0 ? 2 : 0;
+}

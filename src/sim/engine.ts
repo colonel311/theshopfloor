@@ -1,6 +1,12 @@
 import { miniaturesIndustry, type ActorId, type IndustryDef } from "../data/miniatures";
 import { log, runWeeklyActors } from "./actors";
 import {
+  dailyPackCapacity,
+  postOutsourcePackFee,
+  processWeekStartEvents,
+  type SimCreateOptions,
+} from "./events";
+import {
   accumulateStandardLabor,
   laborMinutesPerKit,
   purchasePriceCentsPerKg,
@@ -63,6 +69,7 @@ export function createSim(
   seed = 1,
   strategy: StrategyId = "schedule-true",
   industry: IndustryDef = miniaturesIndustry,
+  options: SimCreateOptions = {},
 ): SimState {
   if (industry.starting.wipKits !== 0) {
     throw new Error("Opening WIP is not modeled");
@@ -137,6 +144,9 @@ export function createSim(
     consecutiveOvertimeWeeks: 0,
     weekResinOrderPlaced: false,
     weekScrapAtStart: 0,
+    packaging: { arrived: false, response: null, hintSeen: false },
+    autoEventDefaults: options.autoEventDefaults ?? false,
+    packagingResponseOverride: options.packagingResponseOverride ?? null,
   };
   return startWeek(state);
 }
@@ -145,8 +155,9 @@ export function simulateMonth(
   seed = 1,
   strategy: StrategyId = "schedule-true",
   industry: IndustryDef = miniaturesIndustry,
+  options: SimCreateOptions = {},
 ): SimState {
-  let state = createSim(seed, strategy, industry);
+  let state = createSim(seed, strategy, industry, options);
   const days = industry.calendar.weeksPerMonth * industry.calendar.daysPerWeek;
   for (let i = 0; i < days; i += 1) {
     state = advanceDay(state);
@@ -232,7 +243,8 @@ function startWeek(state: SimState): SimState {
     },
   };
   const turned = runWeeklyActors(planned);
-  return { ...turned.state, weekResinOrderPlaced: false };
+  const withEvents = processWeekStartEvents({ ...turned.state, weekResinOrderPlaced: false });
+  return withEvents;
 }
 
 function startNextDay(state: SimState): SimState {
@@ -446,11 +458,6 @@ function produceDay(state: SimState): SimState {
     scrapGrams,
     state.industry.materials[0].standardPriceCentsPerKg,
   );
-  const completeLabor = scaleUnits(card.laborUnits, good);
-  const completeVoh = scaleUnits(card.variableOhUnits, good);
-  const completeFoh = scaleUnits(card.fixedOhUnits, good);
-  const completeTotal = scaleUnits(card.totalUnits, good);
-
   let ledger = state.ledger;
   const day = state.clock.dayNumber;
   if (issuedGrams > 0) {
@@ -497,16 +504,28 @@ function produceDay(state: SimState): SimState {
       debit("variableOhSpendingVariance", subUnits(vohCashUnits, vohUnits)),
     ]);
   }
-  if (good > 0) {
+  const wipBefore = state.inventory.wipKits;
+  const moldedGood = good;
+  const queue = wipBefore + moldedGood;
+  const packCapacity = dailyPackCapacity(state);
+  const packed = Math.min(queue, packCapacity);
+  const wipAfter = queue - packed;
+
+  const packedLabor = scaleUnits(card.laborUnits, packed);
+  const packedVoh = scaleUnits(card.variableOhUnits, packed);
+  const packedFoh = scaleUnits(card.fixedOhUnits, packed);
+  const packedTotal = scaleUnits(card.totalUnits, packed);
+
+  if (packed > 0) {
     ledger = post(ledger, day, "Apply conversion and complete", "complete", [
-      debit("wipInventory", addUnits(addUnits(completeLabor, completeVoh), completeFoh)),
-      credit("laborApplied", completeLabor),
-      credit("variableOhApplied", completeVoh),
-      credit("fixedOhAbsorbed", completeFoh),
+      debit("wipInventory", addUnits(addUnits(packedLabor, packedVoh), packedFoh)),
+      credit("laborApplied", packedLabor),
+      credit("variableOhApplied", packedVoh),
+      credit("fixedOhAbsorbed", packedFoh),
     ]);
     ledger = post(ledger, day, "Complete to finished goods", "complete", [
-      debit("finishedInventory", completeTotal),
-      credit("wipInventory", completeTotal),
+      debit("finishedInventory", packedTotal),
+      credit("wipInventory", packedTotal),
     ]);
   }
 
@@ -518,19 +537,19 @@ function produceDay(state: SimState): SimState {
     rng,
     inventory: {
       resinGrams: state.inventory.resinGrams - issuedGrams,
-      wipKits: 0,
-      finishedKits: state.inventory.finishedKits + good,
+      wipKits: wipAfter,
+      finishedKits: state.inventory.finishedKits + packed,
     },
     cashCents: subCents(state.cashCents, vohCashCents),
     accruedPayrollUnits: addUnits(state.accruedPayrollUnits, payroll),
     machine: { ...state.machine, wear: state.machine.wear + wearDelta, currentKitId: kit.id },
-    weekMade: state.weekMade + good,
+    weekMade: state.weekMade + packed,
     ledger,
     actuals: {
       ...state.actuals,
       resinIssuedGrams: state.actuals.resinIssuedGrams + issuedGrams,
       resinScrappedGrams: state.actuals.resinScrappedGrams + scrapGrams,
-      goodKits: state.actuals.goodKits + good,
+      goodKits: state.actuals.goodKits + packed,
       scrapKits: state.actuals.scrapKits + scrap,
       laborMinutesRegular: state.actuals.laborMinutesRegular + laborRegular,
       laborMinutesOvertime: state.actuals.laborMinutesOvertime + laborOvertime,
@@ -545,6 +564,16 @@ function produceDay(state: SimState): SimState {
   if (scrap > 0) {
     next = log(next, "floor", "scrap", lastCause(next, "maintenance"), `Scrapped ${scrap} kits`);
   }
+  if (wipAfter > 0 && packCapacity < queue) {
+    next = log(
+      next,
+      "floor",
+      "pack-backlog",
+      lastCause(next, "customers"),
+      `${wipAfter} kits waiting at pack`,
+    );
+  }
+  next = postOutsourcePackFee(next, packed);
   return next;
 }
 
@@ -984,5 +1013,6 @@ function emptyActuals(): PeriodActuals {
     supplierPaymentsCents: asCents(0),
     payrollCents: asCents(0),
     fixedOhPaidCents: asCents(0),
+    packagingFeeCents: asCents(0),
   };
 }

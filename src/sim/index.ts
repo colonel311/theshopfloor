@@ -1,5 +1,15 @@
 export { miniaturesIndustry } from "../data/miniatures";
 export { createSim, simulateMonth, advanceDay, planFor, dailyOvertimeMinutes } from "./engine";
+export type { SimCreateOptions } from "./events";
+export {
+  setPackagingResponse,
+  shouldShowPackagingPanel,
+  defaultPackagingResponse,
+  packagingResponseActive,
+  packPressureRatio,
+} from "./events";
+export type { PackagingResponseId } from "./events";
+export { retailerPackagingEvent } from "../data/events";
 export {
   applyWeekPlan,
   defaultWeekPlan,
@@ -23,6 +33,7 @@ export { deriveStarvation } from "./starvation";
 export { projectDebug, projectFloor } from "./views";
 export { balances, journalImbalance, trialBalanceTotals } from "./ledger";
 export { assertLedgerTies, inventoryLedgerCents } from "./statements";
+export { packLaborMinutesPerKit, dailyPackCapacity } from "./events";
 export { rawInventoryUnits } from "./costing";
 export { unitsToCents } from "./money";
 export type { FloorView, DebugView } from "./views";

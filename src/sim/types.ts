@@ -1,3 +1,4 @@
+import type { PackagingResponseId } from "../data/events";
 import type { ActorId, IndustryDef } from "../data/miniatures";
 import type { Cents, Units } from "./money";
 import type { RngState } from "./rng";
@@ -150,6 +151,13 @@ export interface PeriodActuals {
   readonly supplierPaymentsCents: Cents;
   readonly payrollCents: Cents;
   readonly fixedOhPaidCents: Cents;
+  readonly packagingFeeCents: Cents;
+}
+
+export interface PackagingEventState {
+  readonly arrived: boolean;
+  readonly response: PackagingResponseId | null;
+  readonly hintSeen: boolean;
 }
 
 export interface VarianceLine {
@@ -281,4 +289,7 @@ export interface SimState {
   readonly consecutiveOvertimeWeeks: number;
   readonly weekResinOrderPlaced: boolean;
   readonly weekScrapAtStart: number;
+  readonly packaging: PackagingEventState;
+  readonly autoEventDefaults: boolean;
+  readonly packagingResponseOverride: PackagingResponseId | null;
 }
