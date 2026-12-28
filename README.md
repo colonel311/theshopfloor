@@ -4,7 +4,7 @@
 
 A mobile-first factory simulation. You run a small plant that makes generic armored sci-fi trooper kits. The floor job is to meet the build schedule. Later zooms show what "just make more" cost.
 
-This repo is at v0.2: a pure simulation and standard-costing core under the v0.1 floor. The default screen is still the placeholder floor and shows no money. Open `?debug=1` for the debug readout, which may show cash, variances, P&L, and cash flow.
+This repo is at **v0.3a** (floor visual management baseline, PR #3): drawn floor, pace, floor-tap choices, four-week playthrough — no money on the default screen. Remaining v0.3 playtest items are in [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md). Open `?debug=1` for the debug readout, which may show cash, variances, P&L, and cash flow.
 
 ## Run
 
@@ -42,4 +42,4 @@ npm run preview
 15. Always a locally optimal response, never a perfect one.
 16. Agency and pacing. Decisions are not forced early.
 
-Hard constraints, the zoom ladder, and the decision log are in [ROADMAP.md](ROADMAP.md). Builder rules are in [AGENTS.md](AGENTS.md).
+Hard constraints, the zoom ladder, slices, and the decision log are in [docs/ROADMAP.md](docs/ROADMAP.md) (mirrored at repo root). Open bugs mapped to slices: [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md). Builder rules are in [AGENTS.md](AGENTS.md).

@@ -19,8 +19,9 @@ The shop floor does not prioritize orders and does not see money. It sees a buil
 
 ## How to read this roadmap
 
-- Milestones are sequential. **Do not start a milestone until the previous milestone's acceptance gate passes.**
-- Each milestone is built in small PRs, one at a time, with a review stop between PRs. AI builder usage is limited; scope discipline is a feature.
+- Milestones (**v0.1** … **v2.0**) stay sequential. **Do not start a milestone until the previous milestone's acceptance gate passes.**
+- Within each milestone, work ships as **lettered slices** (**v0.3a**, **v0.3b**, …): **one small PR**, **one goal**, **short acceptance gate**, then a review stop. See [KNOWN_BUGS.md](./KNOWN_BUGS.md) for open playtest/ledger items mapped to slices.
+- **Review rule:** One slice per PR. If a slice gate fails, **one fix pass** on that slice. Leftover minor issues **log into a later slice** in [KNOWN_BUGS.md](./KNOWN_BUGS.md), not repeated rework on the same slice. **Ledger/accounting identity breaks are never deferred.** Any bug deferred to a later slice is logged in `docs/KNOWN_BUGS.md`; the slice that fixes it **removes** the entry.
 - "In scope" is a commitment. "Out of scope" and "Parked" are equally binding — parked ideas go here, not in code.
 - Design decisions are recorded in the Decision Log at the bottom. If a decision changes, update the log and the affected milestone in the same PR.
 - Numbers in this roadmap are starting targets for balancing, not promises. Playtesting tunes them.
@@ -54,7 +55,7 @@ The core design table. Every screen and control must justify itself against the 
 
 | Zoom | You are (scene) | You see | You choose | You do NOT see/choose |
 |---|---|---|---|---|
-| **Day** | On the floor (factory floor) | Belts, queues, pace vs. schedule, people, hopper, scrap, machine state | Move people, machine pace, maintenance, overtime tonight, rework vs. scrap | Orders, customers, money, pricing |
+| **Day** | On the floor (factory floor) | Belts, queues, pace vs. schedule, people, hopper, scrap, machine state | Move people, machine pace, maintenance, overtime tonight | Orders, customers, money, pricing; rework vs. scrap (**v0.4c** visible routing) |
 | **Week** | Shift lead / scheduler (scheduling board overlooking the floor) | This week's build schedule, month backlog stacks, backlog carried in, stock piles, warehouse space | How much to make vs. schedule (build ahead or not), sequence/run length (2+ kits), material refill quantity, overtime plan, system/shift-lead investment | Order priority, allocation, prices, costs, cash |
 | **Month** | Plant manager (manager's office) | **The reveal — only upon reaching this zoom:** P&L, variances to standard, absorption, balance sheet, cash flow statement, scorecard, board target | Countermeasure plan, staffing levels, purchasing policy, product emphasis begins | Daily station detail (your managers hold it) |
 | **Quarter** | Operations leadership (boardroom) | Scorecard trend, capacity, customer/channel picture, capital options | Pricing, product mix, capital, capacity, vertical moves | Weekly scheduling detail |
@@ -213,162 +214,352 @@ Out of scope: floor rendering polish, events, zoom tiers.
 
 *Education focus: game state, simulation tick, seeded randomness, testable design.*
 
-### v0.3 — The floor: visual management (PR 3)
+### v0.3 — The floor: visual management
 
 **Goal:** Pace you can read at a glance, in one frame, with no words doing the work.
 
+Ship as slices **v0.3a → v0.3b → v0.3c**. Open playtest items: [KNOWN_BUGS.md](./KNOWN_BUGS.md).
+
+Out of scope for the v0.3 milestone: external-factor events, managers/zoom, scorecard, any financial reveal, **visible rework-vs-scrap routing** (slice **v0.4c**; a placeholder bias control may remain until then).
+
+**Milestone acceptance gate:** All v0.3 slices pass their gates. Screenshot explains ahead/behind pace; new player runs a week without instructions or scrolling; nothing clips at 390×844 and 390×758.
+
+#### v0.3a — Floor baseline (PR #3 slice) — delivered `838cb45`
+
+**Goal:** Drawn floor, pace, backlog, floor-tap choices, people, playback, four-week playthrough, physical weekly review.
+
 In scope:
-- [ ] Canvas factory floor on a clean grid: stations in clear lanes, animated belts with evenly spaced kits, queues/WIP piles, scrap bin, shipping stack, warehouse space
-- [ ] Build-schedule target stack with pace marker (ahead green / behind red); month backlog horizon strip (four week-stacks, future weeks ghosted, backlog as red segment, build-ahead visibly filling next week)
-- [ ] Daily choices by touching the floor: move people, machine pace, maintenance, overtime, rework vs. scrap — each visibly changes pace within seconds
-- [ ] Weekly choices: make-quantity vs. schedule, material refill quantity (no prices), overtime plan; sequence/run length only when a second kit exists
-- [ ] No money, orders, or higher-zoom choices anywhere on these screens
-- [ ] Watch-the-week playback with pause/speed; weekly review in physical terms only (schedule met/missed, backlog, scrap, people)
+- [x] Canvas factory floor on a clean grid: stations, animated belts, queues/WIP, scrap bin, shipping, warehouse
+- [x] Build-schedule target stack with pace marker; month backlog horizon (ghost weeks, backlog red, build-ahead into next week)
+- [x] Daily choices by tapping the floor: move people, machine pace, maintenance, overtime tonight
+- [x] Weekly choices: make quantity vs schedule, resin refill quantity, overtime plan
+- [x] No money, orders, or higher-zoom choices on these screens
+- [x] Watch-the-week playback; weekly review in physical terms only
 
-Out of scope: external-factor events, managers/zoom, scorecard, any financial reveal.
+**Acceptance gate:** Slice gate from playtest pass 2 at `838cb45`. Stop for review before **v0.3b**.
 
-**Acceptance gate:** A screenshot explains the game and shows ahead/behind pace. A new player runs a week without instructions or scrolling. Nothing clips at 390×844 and 390×758. Stop for review.
+#### v0.3b — Working choices
+
+**Goal:** Floor and weekly choices behave consistently; menus dismiss; week 3 review copy correct.
+
+In scope:
+- [ ] Overtime tonight respects weekly OT plan off
+- [ ] Resin-only or OT-only changes do not carry a stale make target
+- [ ] Make target adjusts down and up; current-week schedule stack shows tap affordance
+- [ ] Choice menu closes on week end and empty-floor tap
+- [ ] Week 3 review continue label reads Next week until month-end flow
+
+**Acceptance gate:** [KNOWN_BUGS.md](./KNOWN_BUGS.md) items 1–5 removed. Stop for review.
+
+#### v0.3c — Readable floor
+
+**Goal:** deslop-ui on the floor and choice menus; plain labels.
+
+In scope:
+- [ ] Build-ahead banking readable on next week's ghost stack
+- [ ] Workers do not cover Mold / Pack labels
+- [ ] Plain English labels (no OT, WH, abbreviated make capacity)
+- [ ] No nested borders in floor choice menus
+
+**Acceptance gate:** [KNOWN_BUGS.md](./KNOWN_BUGS.md) items 6–9 removed. v0.3 milestone gate passes.
 
 *Education focus: Canvas animation, rendering state without owning it, game feel.*
 
-### v0.4 — External factor + agency (PR 4)
+### v0.4 — External factor + agency
 
 **Goal:** The outside world complicates the plant; the player chooses the response.
 
+Ship as slices **v0.4a → v0.4d**.
+
+#### v0.4a — Event system + packaging requirement
+
+**Goal:** Data-driven events and actor decisions; first curated event path (pack station splits).
+
 In scope:
-- [ ] Event system driven by data definitions and actor decisions (external factors are things the persistent business does to the floor, not scripted spawns); random assignment by seed
-- [ ] Curated first-month pool of three events, arriving after the player has had weeks to learn the floor:
-  - Retailer packaging requirement (pack station splits out)
-  - Distributor wants a second kit (changeovers/sequencing switch on — batch control appears)
-  - Quality returns crisis (QC/rework loop appears)
-- [ ] Multiple viable responses per event, each billing a different scorecard lens; plain-hint recommendation first time; choice never locked
-- [ ] Consequences appear physically on the floor; silent-starvation symptoms wired to cash position
+- [ ] Event system driven by data and persistent actors; seed-random assignment
+- [ ] Retailer packaging requirement playable end-to-end; multiple viable responses; consequences on the floor
 
-Out of scope: larger event pool, advisors/politics.
+**Acceptance gate:** Packaging path playable; plain-hint first time; choice never locked. Stop for review.
 
-**Acceptance gate:** Each event path is playable end-to-end and produces a visibly different plant. Starvation symptoms appear under greedy play and lift under schedule-true play. Stop for review.
+#### v0.4b — Second kit + changeovers
+
+**Goal:** Distributor second-kit event; sequencing and batch control appear.
+
+In scope:
+- [ ] Second kit in data; changeover loss live; weekly sequence/run length choices
+
+**Acceptance gate:** Second-kit path playable; visible changeover impact. Stop for review.
+
+#### v0.4c — Quality returns + rework loop + visible rework vs scrap
+
+**Goal:** QC/rework loop on the floor; rework vs scrap is visible routing, not a hidden bias.
+
+In scope:
+- [ ] Quality returns crisis event path
+- [ ] Visible rework loop vs scrap bin routing (removes [KNOWN_BUGS.md](./KNOWN_BUGS.md) item 10)
+
+**Acceptance gate:** Rework and scrap paths readable on the floor; item 10 removed. Stop for review.
+
+#### v0.4d — Silent-starvation symptoms
+
+**Goal:** Physical symptoms follow cash position under greedy vs schedule-true play.
+
+In scope:
+- [ ] Starvation constraints wired to ledger cash; no dollar UI at floor/weekly zoom
+
+**Acceptance gate:** Greedy build-ahead starves physically; schedule-true stays solvent. v0.4 milestone gate passes.
 
 *Education focus: data-driven content, event systems, choice/consequence design.*
 
-### v0.5 — Playable first month (PR 5) — MVP
+### v0.5 — Playable first month (MVP)
 
-**Goal:** One complete first month at floor/weekly zoom. This is the first public demo. The reveal is not in it — the player hasn't earned that zoom yet.
+**Goal:** One complete first month at floor/weekly zoom — first public demo without financial reveal.
+
+Ship as slices **v0.5a → v0.5d**.
+
+#### v0.5a — Day vs week scenes + zoom transition
+
+**Goal:** Factory floor vs scheduling board; clear zoom between them.
+
+**Acceptance gate:** Day and week feel like different places; transition readable. Stop for review.
+
+#### v0.5b — System/habit + shift lead + zoom-back price
+
+**Goal:** Optional system investment and shift-lead promotion; zoom out when the system holds; zoom back in costs something physical.
+
+**Acceptance gate:** Zoom-out progression and zoom-back cost are playable without money UI. Stop for review.
+
+#### v0.5c — Physical month-end
+
+**Goal:** Month-end at floor/weekly zoom stays physical only; ledger closes silently.
 
 In scope:
-- [ ] Four weekly build schedules with month backlog horizon; weeks 1–2 runnable untouched
-- [ ] Optional system/habit investment and shift-lead promotion (cost shown physically — time/effort — not dollars); daily → weekly zoom-out when the system can hold the floor; zoom back in at a price
-- [ ] **Month-end at floor/weekly zoom is physical only:** schedule met/missed, backlog carried, scrap, people, next month's stacks, zoom-out readiness. No P&L reveal — the player has not hit that zoom level. The ledger closes the period silently underneath
-- [ ] Day and Week are visibly different scenes (factory floor vs. scheduling board overlooking it) with a clear zoom transition
-- [ ] Save/load via localStorage; restart with new seed; shareable seed
+- [ ] Four weekly schedules with backlog horizon; weeks 1–2 runnable untouched
+- [ ] Month-end: schedule, backlog, scrap, people, next month stacks — no P&L on screen
 
-Out of scope: months 2–12, advisors, prestige, verticalization, idle.
+**Acceptance gate:** Full month completes in one phone frame, zero scrolling; no financial information on screen; ledger reconciles underneath. Stop for review.
 
-**Acceptance gate:** A full first month plays start to finish in one phone frame with zero scrolling; greedy build-ahead play visibly starves the floor while schedule-true play stays solvent; no financial information appears anywhere; the ledger underneath reconciles and is ready for the eventual management reveal. Stop for playtest.
+#### v0.5d — Save, seed, shareable seed
+
+**Goal:** localStorage save/load; restart with new seed; shareable seed.
+
+**Acceptance gate:** Save round-trip and shared seed reproduce the same month. v0.5 milestone gate passes.
 
 *Education focus: progression systems, UI for reports, save data, balancing a complete loop.*
 
 ### v0.6 — Polish, balance, demo
 
-**Goal:** Make the first month worth showing a reviewer for 60 seconds.
+**Goal:** First month worth showing for 60 seconds; accounting edge cases closed.
+
+Ship as slices **v0.6a → v0.6e**.
+
+#### v0.6a — Parked ledger follow-ups
+
+**Goal:** Close parked accounting items from Project store `internal/parked-accounting-followups.md`.
 
 In scope:
-- [ ] Playtest fixes; balance pass on pace/changeover/scrap/schedule economics and starvation thresholds
-- [ ] Visual polish: floor readability, juice on shipping/scrap/changeover, pace motion; mobile portrait verified; desktop as centered column
-- [ ] README with screenshot/GIF, how to play, design pillars, live demo link
-- [ ] Accessibility basics: colorblind-safe red/green alternatives (icons/labels, not color alone), keyboard-accessible panels
-- [ ] Optional simple sound cues with mute; no audio dependency for comprehension
+- [ ] Per-kit fixed overhead rounding in costing (or documented acceptance)
+- [ ] Payroll and variable overhead rounding tests assert amounts
 
-**Acceptance gate:** A first-time player finishes month one without help and can explain why they made or lost money — after the reveal, not before.
+**Acceptance gate:** Parked ledger rows removed from [KNOWN_BUGS.md](./KNOWN_BUGS.md). Stop for review.
+
+#### v0.6b — Balance pass
+
+**Goal:** Pace, changeover, scrap, schedule economics, starvation thresholds; resin MOQ favorable PPV/cash behavior.
+
+**Acceptance gate:** Playtest balance within roadmap targets; accounting identities hold. Stop for review.
+
+#### v0.6c — Visual polish
+
+**Goal:** Floor readability, motion on ship/scrap/changeover; 390×844 and centered desktop column.
+
+**Acceptance gate:** Phone frame verified; no clipping. Stop for review.
+
+#### v0.6d — Accessibility + optional sound
+
+**Goal:** Red/green not color-alone; keyboard-accessible panels; optional muteable cues.
+
+**Acceptance gate:** Colorblind-safe pace/score cues; sound not required to play. Stop for review.
+
+#### v0.6e — README and demo
+
+**Goal:** Screenshot/GIF, how to play, pillars, live demo link.
+
+**Acceptance gate:** First-time player finishes month one without help (post-reveal when that exists). v0.6 milestone gate passes.
 
 ### v0.7 — Months 2–3: weekly tier depth
 
-**Goal:** The weekly game earns its zoom level.
+**Goal:** The weekly game earns its zoom level. One feature per slice.
 
-In scope:
-- [ ] Expanded event pool (requirements, opportunities, crises) — target 9–12 events, all data-defined
-- [ ] More kits; sequence discipline; schedule volatility and backlog management as the weekly skill
-- [ ] Purchasing depth at weekly zoom in physical terms (quantities, lead time, stockout risk); price/terms consequences stay in the hidden engine until month-end
-- [ ] Crew depth at weekly granularity: shift leads as named people, crew capability/morale beneath them
-- [ ] Board targets each month; first board warning if reds are ignored or plans keep missing
+#### v0.7a — Expanded event pool
 
-**Acceptance gate:** Three-month runs diverge meaningfully by seed and by player choices; no single dominant strategy.
+Target 9–12 data-defined events (requirements, opportunities, crises).
+
+**Acceptance gate:** New events playable; data-only additions where possible. Stop for review.
+
+#### v0.7b — More kits + sequence discipline
+
+Schedule volatility and backlog as the weekly skill.
+
+**Acceptance gate:** Multi-kit sequencing matters; no dominant batch strategy. Stop for review.
+
+#### v0.7c — Purchasing depth (physical weekly)
+
+Quantities, lead time, stockout risk; price/terms stay hidden until month-end zoom.
+
+**Acceptance gate:** Stockouts and refills felt on the floor/weekly UI only. Stop for review.
+
+#### v0.7d — Crew depth + shift leads
+
+Named shift leads; capability/morale beneath weekly granularity.
+
+**Acceptance gate:** Crew choices change weekly outcomes visibly. Stop for review.
+
+#### v0.7e — Board targets + first warning
+
+Monthly board targets; warning if reds ignored or plans keep missing.
+
+**Acceptance gate:** Three-month runs diverge by seed and choices. v0.7 milestone gate passes.
 
 ### v0.8 — Q2–Q3: monthly/quarterly tiers and managers
 
-**Goal:** Month-end becomes the game; the floor runs on systems. Quarterly choices unlock.
+**Goal:** Month-end becomes the game; quarterly choices unlock.
 
-In scope:
-- [ ] Department managers as your team — the same actors who have been running their functions all along, now visible and directable; granularity shifts to managers + shift capacity; **monthly zoom unlocks the manager's-office scene and the financial reveal**, including the decision log that explains earlier symptoms — P&L, variances, balance sheet, cash flow statement, plain English first, drillable to floor events; quarterly zoom unlocks the boardroom scene
-- [ ] Monthly/quarterly choices unlock at their zoom: pricing, product mix (contribution per bottleneck hour), purchasing policy, capital (second machine, SMED path, QC automation) with fixed-cost consequences
-- [ ] Maintenance and reliability; breakdowns reveal fake systems
-- [ ] Board intervention escalation: warning → constraints (spending/hiring freezes, forced reporting) → imposed boss
-- [ ] Countermeasure tracking: red → plan → owner → date → check; plans judged by results
-- [ ] Multi-session structure and player-set idle duration with risk scaling (idle-escalation design decided before this milestone starts)
+#### v0.8a — Managers + financial reveal + scenes
 
-**Acceptance gate:** A player can spend a quarter at monthly/quarterly zoom and feel both the macro influence and the risk of weak systems below.
+Managers visible; monthly office and quarterly boardroom scenes; P&L, variances, BS, CF with decision log drill-down.
+
+**Acceptance gate:** Financial reveal explains earlier floor symptoms. Stop for review.
+
+#### v0.8b — Monthly/quarterly choices
+
+Pricing, mix, purchasing policy, capital — each at its zoom only.
+
+**Acceptance gate:** Choices obey zoom rule; fixed-cost consequences show at management zoom. Stop for review.
+
+#### v0.8c — Maintenance/reliability + breakdowns
+
+Breakdowns reveal weak systems.
+
+**Acceptance gate:** Breakdown loop playable. Stop for review.
+
+#### v0.8d — Board intervention escalation
+
+Warning → constraints → imposed boss.
+
+**Acceptance gate:** Escalation path playable. Stop for review.
+
+#### v0.8e — Countermeasure tracking
+
+Red → plan → owner → date → check; judged by results.
+
+**Acceptance gate:** Countermeasure loop closes reds over a quarter. Stop for review.
+
+#### v0.8f — Multi-session idle
+
+Player-set idle duration and risk scaling (design decided before slice starts).
+
+**Acceptance gate:** Idle choice changes risk without breaking one-frame UI. v0.8 milestone gate passes.
 
 ### v0.9 — Q4: seasonality and year-end
 
-**Goal:** The year has a shape and an ending.
+#### v0.9a — Seasonal demand
 
-In scope:
-- [ ] Seasonal demand (holiday rush, launch windows, convention spike patterns) expressed as schedule/backlog shape
-- [ ] Inventory build-ahead decisions under cash pressure, now with monthly money visibility
-- [ ] Year-end close: full P&L, cash flow, scorecard year review, concept playbook summary
-- [ ] Exit/prestige gate: sell, continue, or enter a new industry (prestige itself lands in v2.0)
-- [ ] Unsavable-plant endings handled with dignity: what was learned, not a hard game-over
+Holiday, launch, convention patterns as schedule/backlog shape.
 
-**Acceptance gate:** A 12-month run completes with a coherent year story and a scorecard the player can argue with.
+#### v0.9b — Build-ahead under cash (monthly visibility)
+
+Inventory build-ahead with money visible at monthly zoom.
+
+#### v0.9c — Year-end close + exit gate
+
+P&L, cash flow, scorecard year, playbook; sell/continue/new industry gate (prestige in v2.0).
+
+#### v0.9d — Unsavable endings
+
+Dignified endings: what was learned, not hard game-over.
+
+**Milestone acceptance gate:** 12-month run completes with a coherent year story and arguable scorecard.
 
 ### v1.0 — Full 12-month miniatures year
 
-**Goal:** The complete first-industry game.
+#### v1.0a — Four-quarter arc balance
 
-In scope:
-- [ ] All four quarters balanced as one arc; difficulty and event pacing tuned
-- [ ] Full concept curriculum unlockable through play
-- [ ] Replayability: seeds, event draws, board targets, multiple viable strategies
-- [ ] Public demo polish: landing/README/GIF, shareable seed links
+Difficulty and event pacing tuned across the year.
 
-**Acceptance gate:** Two different players, same seed, tell two different factory stories — both recognizably lean/cost-accounting stories.
+#### v1.0b — Concept curriculum
+
+Full curriculum unlockable through play.
+
+#### v1.0c — Replayability
+
+Seeds, events, board targets, multiple viable strategies.
+
+#### v1.0d — Public demo polish
+
+Landing/README/GIF, shareable seed links.
+
+**Milestone acceptance gate:** Same seed, two players, two factory stories — both lean/cost-accounting stories.
 
 ### v1.1 — Verticalize within miniatures
 
-**Goal:** Own more of the chain; inherit its problems.
+**Goal:** Own more of the chain; each stage one slice.
 
-Candidate stages, added one at a time as external factors/opportunities:
-- [ ] Paints and bases line
-- [ ] In-house mold-making (tooling cost, lead time, amortization)
-- [ ] Packaging/print in-house
-- [ ] Distribution/retail channel (margin vs. service burden)
-- [ ] Resin supply/compounding (input price vs. quality variance)
+#### v1.1a — Paints and bases line
 
-Each stage must add a new constraint and a new accounting truth, not just +revenue.
+#### v1.1b — In-house mold-making
 
-**Acceptance gate:** Vertical moves are sometimes wrong, and the scorecard proves it.
+Tooling cost, lead time, amortization.
+
+#### v1.1c — Packaging/print in-house
+
+#### v1.1d — Distribution/retail channel
+
+Margin vs service burden.
+
+#### v1.1e — Resin supply/compounding
+
+Input price vs quality variance.
+
+Each stage adds a new constraint and accounting truth, not just revenue.
+
+**Milestone acceptance gate:** Vertical moves can be wrong; scorecard proves it.
 
 ### v1.2 — Advisors and corporate politics
 
-**Goal:** The higher you go, the more politics you manage. (Parked until now by design.)
+#### v1.2a — Named advisors
 
-In scope:
-- [ ] Named advisors (operations, finance, sales) with competing biases replacing plain hints at higher tiers
-- [ ] Department budget defense, empire-building, sales promising what ops cannot build, finance pushing absorption
-- [ ] Recommendation quality depends on advisor incentives and the systems beneath them
-- [ ] Player skill shifts from solving problems to judging advice
+Operations, finance, sales with competing biases at higher tiers.
 
-**Acceptance gate:** Players can articulate *why* an advisor recommended something — and when to overrule them.
+#### v1.2b — Department politics / budget defense
+
+Empire-building, sales vs ops, finance absorption pressure.
+
+#### v1.2c — Recommendation quality
+
+Depends on advisor incentives and systems beneath.
+
+#### v1.2d — Player judges advice
+
+Skill shifts from solving to overruling.
+
+**Milestone acceptance gate:** Player can explain why an advisor recommended something.
 
 ### v2.0 — Prestige: second industry
 
-**Goal:** Start from zero with only what you learned.
+#### v2.0a — Second industry data pack
 
-In scope:
-- [ ] Second industry as a data pack (candidate industries to be decided; must reuse the sim and accounting engine with new stations/products/events/standards)
-- [ ] Prestige carryover: unlocked vocabulary/playbook and player competence only — no cash, machines, or multiplier. The new industry is a new persistent factory; the carryover that matters is knowing the whole business is running from day one
-- [ ] Industry-specific external-factor pool; same pillars, different constraint flavor
+New stations/products/events/standards on same sim engine.
 
-**Acceptance gate:** A veteran player is visibly better in industry two *because they understand flow and cost*, not because numbers carried over.
+#### v2.0b — Prestige carryover
+
+Vocabulary/playbook and competence only — no cash or machines.
+
+#### v2.0c — Industry-specific events
+
+Same pillars, different constraint flavor.
+
+**Milestone acceptance gate:** Veteran better in industry two through flow and cost understanding.
 
 ### Later — Diversification and portfolio play
 
