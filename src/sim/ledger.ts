@@ -69,16 +69,16 @@ export function post(
   };
 }
 
-export function debit(account: AccountId, units: Units | number): JournalLine {
-  const amount = asUnits(units);
+export function debit(account: AccountId, units: Units): JournalLine {
+  const amount = units;
   if (amount < 0) {
     return { account, debitUnits: asUnits(0), creditUnits: asUnits(-amount) };
   }
   return { account, debitUnits: amount, creditUnits: asUnits(0) };
 }
 
-export function credit(account: AccountId, units: Units | number): JournalLine {
-  const amount = asUnits(units);
+export function credit(account: AccountId, units: Units): JournalLine {
+  const amount = units;
   if (amount < 0) {
     return { account, debitUnits: asUnits(-amount), creditUnits: asUnits(0) };
   }
@@ -98,7 +98,7 @@ export function balances(ledger: LedgerState): Record<AccountId, Units> {
   return result;
 }
 
-export function signedBalance(account: AccountId, debitMinusCredit: Units | number): Units {
+export function signedBalance(account: AccountId, debitMinusCredit: Units): Units {
   const signed = CREDIT_NORMAL.has(account) ? -debitMinusCredit : debitMinusCredit;
   return asUnits(signed === 0 ? 0 : signed);
 }

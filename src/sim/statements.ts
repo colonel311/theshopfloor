@@ -1,6 +1,6 @@
 import { balances, signedBalance, trialBalanceTotals } from "./ledger";
 import { rawInventoryUnits, standardCostCard } from "./costing";
-import { asCents, centsToUnits, unitsToCents, type Cents } from "./money";
+import { addUnits, asCents, asUnits, centsToUnits, subUnits, unitsToCents, type Cents } from "./money";
 import type {
   AccountId,
   CashFlow,
@@ -26,7 +26,7 @@ const VARIANCE_ACCOUNTS: readonly { id: VarianceId; account: AccountId }[] = [
 
 export function inventoryLedgerCents(ledger: LedgerState): Cents {
   const bals = balances(ledger);
-  return unitsToCents(bals.rawInventory + bals.wipInventory + bals.finishedInventory);
+  return unitsToCents(addUnits(addUnits(bals.rawInventory, bals.wipInventory), bals.finishedInventory));
 }
 
 export function variancesFromLedger(ledger: LedgerState): VarianceLine[] {
@@ -41,11 +41,18 @@ export function pnlFromLedger(state: SimState): ProfitAndLoss {
   const bals = balances(state.ledger);
   const revenueUnits = signedBalance("revenue", bals.revenue);
   const cogsUnits = signedBalance("cogs", bals.cogs);
-  const opexUnits =
-    signedBalance("rentExpense", bals.rentExpense) +
-    signedBalance("otherOperatingExpense", bals.otherOperatingExpense);
-  const varianceUnits = VARIANCE_ACCOUNTS.reduce((sum, item) => sum + bals[item.account], 0);
-  const profitUnits = revenueUnits - cogsUnits - varianceUnits - opexUnits;
+  const opexUnits = addUnits(
+    signedBalance("rentExpense", bals.rentExpense),
+    signedBalance("otherOperatingExpense", bals.otherOperatingExpense),
+  );
+  let varianceTotalUnits = asUnits(0);
+  for (const item of VARIANCE_ACCOUNTS) {
+    varianceTotalUnits = addUnits(varianceTotalUnits, bals[item.account]);
+  }
+  const profitUnits = subUnits(
+    subUnits(subUnits(revenueUnits, cogsUnits), varianceTotalUnits),
+    opexUnits,
+  );
   const revenueCents = unitsToCents(revenueUnits);
   const cogsStandardCents = unitsToCents(cogsUnits);
   const operatingExpenseCents = unitsToCents(opexUnits);
@@ -55,12 +62,14 @@ export function pnlFromLedger(state: SimState): ProfitAndLoss {
   const reconciledVarianceCents =
     revenueCents - cogsStandardCents - operatingExpenseCents - operatingProfitCents;
   const usageIndex = variances.findIndex((line) => line.id === "materialUsage");
-  if (usageIndex >= 0) {
-    variances[usageIndex] = {
-      id: "materialUsage",
-      amountCents: asCents(variances[usageIndex].amountCents + (reconciledVarianceCents - listedVarianceCents)),
-    };
+  if (usageIndex < 0) {
+    throw new Error("Material usage line is missing from P&L variances");
   }
+  const displayAdjustCents = reconciledVarianceCents - listedVarianceCents;
+  variances[usageIndex] = {
+    id: "materialUsage",
+    amountCents: asCents(variances[usageIndex].amountCents + displayAdjustCents),
+  };
   const varianceTotalCents = variances.reduce((sum, line) => sum + line.amountCents, 0);
   const grossMarginCents = revenueCents - cogsStandardCents - varianceTotalCents;
   return {
@@ -82,10 +91,14 @@ export function cashFlowFromLedger(state: SimState): CashFlow {
   let payrollCents = 0;
   let overheadCents = 0;
   for (const journal of state.ledger.journals) {
-    const cashDelta = journal.lines
-      .filter((line) => line.account === "cash")
-      .reduce((sum, line) => sum + line.debitUnits - line.creditUnits, 0);
-    if (cashDelta === 0) {
+    let cashDelta = asUnits(0);
+    for (const line of journal.lines) {
+      if (line.account !== "cash") {
+        continue;
+      }
+      cashDelta = addUnits(cashDelta, subUnits(line.debitUnits, line.creditUnits));
+    }
+    if (cashDelta === asUnits(0)) {
       continue;
     }
     const cashCents = unitsToCents(cashDelta);
@@ -169,11 +182,11 @@ export function assertLedgerTies(state: SimState): void {
     throw new Error("Cash does not match the ledger");
   }
   const receivables = state.receivables.reduce((sum, invoice) => sum + invoice.remainingCents, 0);
-  if (bals.receivables !== centsToUnits(receivables)) {
+  if (bals.receivables !== centsToUnits(asCents(receivables))) {
     throw new Error("Receivables do not match the ledger");
   }
   const payables = state.payables.reduce((sum, invoice) => sum + invoice.remainingCents, 0);
-  if (signedBalance("payables", bals.payables) !== centsToUnits(payables)) {
+  if (signedBalance("payables", bals.payables) !== centsToUnits(asCents(payables))) {
     throw new Error("Payables do not match the ledger");
   }
   if (signedBalance("accruedPayroll", bals.accruedPayroll) !== state.accruedPayrollUnits) {

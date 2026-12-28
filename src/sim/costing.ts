@@ -1,5 +1,5 @@
 import type { IndustryDef, KitDef, MaterialDef } from "../data/miniatures";
-import { asUnits, laborUnits, materialUnits, roundUnitsFromCents, type Units } from "./money";
+import { asCents, asUnits, laborUnits, materialUnits, roundUnitsFromCents, type Units } from "./money";
 import type { PeriodActuals } from "./types";
 
 export interface StandardCostCard {
@@ -52,7 +52,11 @@ export function standardCostCard(industry: IndustryDef, kitId: string): Standard
   const labor = laborUnits(laborMinutes, industry.standards.laborRateCentsPerHour);
   const variableOhUnits = laborUnits(laborMinutes, industry.standards.variableOhCentsPerLaborHour);
   const fixedOhUnits = roundUnitsFromCents(
-    industry.standards.monthlyFixedOhCents / industry.standards.monthlyNormalCapacityKits,
+    asCents(
+      Math.round(
+        industry.standards.monthlyFixedOhCents / industry.standards.monthlyNormalCapacityKits,
+      ),
+    ),
   );
   return {
     version: industry.standards.version,
@@ -68,7 +72,7 @@ export function standardCostCard(industry: IndustryDef, kitId: string): Standard
   };
 }
 
-export function rawInventoryUnits(industry: IndustryDef, resinGrams: number): number {
+export function rawInventoryUnits(industry: IndustryDef, resinGrams: number): Units {
   return materialUnits(resinGrams, industry.materials[0].standardPriceCentsPerKg);
 }
 
