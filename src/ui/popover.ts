@@ -11,6 +11,9 @@ export interface Popover {
   onPick(handler: (id: string) => void): void;
 }
 
+const SIDE_PAD = 24;
+const EDGE_PAD = 8;
+
 export function mountPopover(stage: HTMLElement, ignoreClose?: HTMLElement): Popover {
   const el = document.createElement("div");
   el.className = "popover menu-sheet";
@@ -44,6 +47,24 @@ export function mountPopover(stage: HTMLElement, ignoreClose?: HTMLElement): Pop
     true,
   );
 
+  function clampMenu(left: number, top: number, menuW: number, menuH: number): { left: number; top: number } {
+    const maxLeft = stage.clientWidth - SIDE_PAD - menuW;
+    const maxTop = stage.clientHeight - EDGE_PAD - menuH;
+    return {
+      left: Math.min(maxLeft, Math.max(SIDE_PAD, left)),
+      top: Math.min(maxTop, Math.max(EDGE_PAD, top)),
+    };
+  }
+
+  function fits(left: number, top: number, menuW: number, menuH: number): boolean {
+    return (
+      left >= SIDE_PAD &&
+      top >= EDGE_PAD &&
+      left + menuW <= stage.clientWidth - SIDE_PAD &&
+      top + menuH <= stage.clientHeight - EDGE_PAD
+    );
+  }
+
   return {
     root: el,
     open(anchorX, anchorY, actions) {
@@ -63,23 +84,29 @@ export function mountPopover(stage: HTMLElement, ignoreClose?: HTMLElement): Pop
         });
         el.append(btn);
       }
-      const pad = 8;
+      el.style.width = `${Math.min(240, stage.clientWidth - SIDE_PAD * 2)}px`;
       el.hidden = false;
-      const menuW = Math.min(220, Math.max(168, stage.clientWidth - pad * 2));
-      el.style.width = `${menuW}px`;
-      const menuH = el.offsetHeight || actions.length * 44;
-      let left = anchorX + 14;
-      let top = anchorY + 14;
-      if (left + menuW > stage.clientWidth - pad) {
-        left = anchorX - menuW - 14;
+      const menuW = el.offsetWidth;
+      const menuH = el.offsetHeight;
+      const gap = 12;
+
+      const candidates: { left: number; top: number }[] = [
+        { left: anchorX + gap, top: anchorY + gap },
+        { left: anchorX - menuW - gap, top: anchorY + gap },
+        { left: anchorX - menuW / 2, top: anchorY + gap },
+        { left: anchorX + gap, top: anchorY - menuH - gap },
+        { left: anchorX - menuW - gap, top: anchorY - menuH - gap },
+        { left: anchorX - menuW / 2, top: anchorY - menuH - gap },
+      ];
+
+      let placed = candidates.find((c) => fits(c.left, c.top, menuW, menuH));
+      if (!placed) {
+        const below = clampMenu(anchorX - menuW / 2, anchorY + gap, menuW, menuH);
+        placed = below;
       }
-      if (top + menuH > stage.clientHeight - pad) {
-        top = anchorY - menuH - 14;
-      }
-      left = Math.min(stage.clientWidth - menuW - pad, Math.max(pad, left));
-      top = Math.min(stage.clientHeight - menuH - pad, Math.max(pad, top));
-      el.style.left = `${left}px`;
-      el.style.top = `${top}px`;
+
+      el.style.left = `${placed.left}px`;
+      el.style.top = `${placed.top}px`;
     },
     close,
     onPick(handler) {

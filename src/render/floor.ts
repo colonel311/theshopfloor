@@ -358,9 +358,9 @@ function drawTags(
     },
     {
       text: "Pack",
-      x: places.stations.pack.x + s * 0.68,
-      y: places.stations.pack.y - s * 0.2,
-      align: "left",
+      x: places.stations.pack.x - s * 0.62,
+      y: places.stations.pack.y + s * 0.05,
+      align: "right",
     },
     {
       text: "Ship",
@@ -377,7 +377,7 @@ function drawTags(
     {
       text: "Warehouse",
       x: places.stations.warehouse.x,
-      y: places.stations.warehouse.y - s * 1.25,
+      y: places.stations.warehouse.y - s * 1.38,
       align: "center",
     },
   ];
@@ -390,54 +390,93 @@ function drawTags(
     });
   }
   const fontSize = Math.max(12, s * 0.2);
-  for (const tag of tags) {
-    drawTag(ctx, tag.text, tag.x, tag.y, tag.align, fontSize, width, height);
+  const gap = 8;
+  const boxes = tags.map((tag) => measureTagBox(ctx, tag, fontSize, width, height));
+  for (let i = 0; i < boxes.length; i += 1) {
+    for (let j = i + 1; j < boxes.length; j += 1) {
+      const a = boxes[i]!;
+      const b = boxes[j]!;
+      const overlapY = a.bottom + gap > b.top && b.bottom + gap > a.top;
+      const overlapX = a.right + gap > b.left && b.right + gap > a.left;
+      if (overlapX && overlapY) {
+        const shift = a.bottom + gap - b.top;
+        boxes[j] = { ...b, top: b.top + shift, bottom: b.bottom + shift };
+        tags[j] = { ...tags[j]!, y: tags[j]!.y + shift };
+      }
+    }
+  }
+  for (let i = 0; i < tags.length; i += 1) {
+    const tag = tags[i]!;
+    const box = boxes[i]!;
+    drawTagBox(ctx, tag.text, box, tag.align);
   }
 }
 
-function drawTag(
+interface TagBox {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly tw: number;
+  readonly th: number;
+}
+
+function measureTagBox(
   ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  align: CanvasTextAlign,
+  tag: TagSpec,
   fontSize: number,
   width: number,
   height: number,
-): void {
+): TagBox {
   ctx.font = `${fontSize}px ${TAG_FONT}`;
-  ctx.textBaseline = "middle";
-  const metrics = ctx.measureText(text);
+  const metrics = ctx.measureText(tag.text);
   const padX = 6;
   const padY = 4;
   const tw = metrics.width + padX * 2;
   const th = fontSize + padY * 2;
-  let left = x - tw / 2;
-  if (align === "left") {
-    left = x;
-  } else if (align === "right") {
-    left = x - tw;
+  let left = tag.x - tw / 2;
+  if (tag.align === "left") {
+    left = tag.x;
+  } else if (tag.align === "right") {
+    left = tag.x - tw;
   }
-  const top = y - th / 2;
+  const top = tag.y - th / 2;
   const clampedLeft = Math.max(4, Math.min(width - tw - 4, left));
   const clampedTop = Math.max(4, Math.min(height - th - 4, top));
+  return {
+    left: clampedLeft,
+    top: clampedTop,
+    right: clampedLeft + tw,
+    bottom: clampedTop + th,
+    tw,
+    th,
+  };
+}
+
+function drawTagBox(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  box: TagBox,
+  align: CanvasTextAlign,
+): void {
+  const padX = 6;
   ctx.fillStyle = BG;
   ctx.strokeStyle = GREEN;
   ctx.lineWidth = 1;
-  roundRect(ctx, clampedLeft, clampedTop, tw, th, 2);
+  roundRect(ctx, box.left, box.top, box.tw, box.th, 2);
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = PHOSPHOR;
-  const textY = clampedTop + th / 2;
+  const textY = box.top + box.th / 2;
   if (align === "left") {
     ctx.textAlign = "left";
-    ctx.fillText(text, clampedLeft + padX, textY);
+    ctx.fillText(text, box.left + padX, textY);
   } else if (align === "right") {
     ctx.textAlign = "right";
-    ctx.fillText(text, clampedLeft + tw - padX, textY);
+    ctx.fillText(text, box.left + box.tw - padX, textY);
   } else {
     ctx.textAlign = "center";
-    ctx.fillText(text, clampedLeft + tw / 2, textY);
+    ctx.fillText(text, box.left + box.tw / 2, textY);
   }
 }
 

@@ -24,7 +24,7 @@ export function mountSecondKitPanel(): SecondKitPanel {
 
   const hintToggle = document.createElement("button");
   hintToggle.type = "button";
-  hintToggle.className = "btn-secondary hint-toggle";
+  hintToggle.className = "hint-link";
   hintToggle.textContent = "Show tradeoffs";
   hintToggle.hidden = true;
 

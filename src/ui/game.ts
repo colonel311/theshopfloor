@@ -161,7 +161,9 @@ export function mountGame(root: HTMLElement): void {
                 { id: "more-rework", label: "Send more kits to rework" },
                 { id: "more-scrap", label: "Send more kits to scrap" },
               ]
-            : [];
+            : target === "ship"
+              ? [{ id: "crew-pack", label: "Staff pack bench for shipping" }]
+              : [];
     if (actions.length > 0) {
       popover.open(anchorX, anchorY, actions);
     }
