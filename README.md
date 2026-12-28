@@ -4,7 +4,7 @@
 
 A mobile-first factory simulation. You run a small plant that makes generic armored sci-fi trooper kits. The floor job is to meet the build schedule. Later zooms show what "just make more" cost.
 
-This repo is at v0.1: a static TypeScript and Vite app with a Canvas floor, DOM shell, and animated belts from mold to pack to ship. Game mechanics are not in this build.
+This repo is at v0.2: a pure simulation and standard-costing core under the v0.1 floor. The default screen is still the placeholder floor and shows no money. Open `?debug=1` for the debug readout, which may show cash, variances, P&L, and cash flow.
 
 ## Run
 
@@ -20,6 +20,8 @@ npm test
 npm run build
 npm run preview
 ```
+
+`npm test` runs the headless month: determinism, schedule and backlog math, accounting tie-out, and strategy probes. To inspect the same month in the browser, open the app with `?debug=1` and run a strategy.
 
 ## Pillars
 

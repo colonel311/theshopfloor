@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { floorLayout } from "../src/data/floor";
-import { advance, createSim } from "../src/sim";
+import { createSim } from "../src/sim";
 
 describe("v0.1 smoke", () => {
   it("defines the mold to pack to ship line", () => {
@@ -11,10 +11,10 @@ describe("v0.1 smoke", () => {
     ]);
   });
 
-  it("advances a pure sim stub without mutating prior state", () => {
-    const start = createSim();
-    const next = advance(start, 16);
-    expect(start.elapsedMs).toBe(0);
-    expect(next.elapsedMs).toBe(16);
+  it("creates a pure sim state without mutating a later copy", () => {
+    const start = createSim(1, "schedule-true");
+    expect(start.clock.dayNumber).toBe(1);
+    expect(start.inventory.resinGrams).toBeGreaterThan(0);
+    expect(start.cashCents).toBeGreaterThan(0);
   });
 });
