@@ -1,0 +1,905 @@
+import { miniaturesIndustry, type ActorId, type IndustryDef } from "../data/miniatures";
+import { log, runWeeklyActors } from "./actors";
+import {
+  accumulateStandardLabor,
+  laborMinutesPerKit,
+  purchasePriceCentsPerKg,
+  rawInventoryUnits,
+  resinGramsPerKit,
+  standardCostCard,
+} from "./costing";
+import { balances, credit, debit, emptyLedger, post, signedBalance } from "./ledger";
+import {
+  addCents,
+  addUnits,
+  asCents,
+  asUnits,
+  centsToUnits,
+  laborUnits,
+  materialUnits,
+  scaleUnits,
+  negateUnits,
+  subCents,
+  subUnits,
+  unitsToCents,
+} from "./money";
+import { createRng, nextFloat } from "./rng";
+import { changeoverMinutes, closeWeek, weekDue } from "./schedule";
+import { deriveStarvation } from "./starvation";
+import {
+  assertLedgerTies,
+  bridgeFromLedger,
+  cashFlowFromLedger,
+  inventoryLedgerCents,
+  inventoryRollforwardFromLedger,
+  pnlFromLedger,
+} from "./statements";
+import type {
+  Invoice,
+  PeriodActuals,
+  SimState,
+  StrategyId,
+  WeekPlan,
+} from "./types";
+
+const ACTORS: readonly ActorId[] = [
+  "sales",
+  "purchasing",
+  "finance",
+  "maintenance",
+  "hr",
+  "customers",
+  "suppliers",
+  "board",
+];
+
+export function createSim(
+  seed = 1,
+  strategy: StrategyId = "schedule-true",
+  industry: IndustryDef = miniaturesIndustry,
+): SimState {
+  if (industry.starting.wipKits !== 0) {
+    throw new Error("Opening WIP is not modeled");
+  }
+  const card = standardCostCard(industry, industry.kits[0].id);
+  const resinUnits = rawInventoryUnits(industry, industry.starting.resinGrams);
+  const finishedUnits = scaleUnits(card.totalUnits, industry.starting.finishedKits);
+  const cashUnits = centsToUnits(asCents(industry.starting.cashCents));
+  const equity = addUnits(addUnits(cashUnits, resinUnits), finishedUnits);
+  let ledger = emptyLedger();
+  ledger = post(ledger, 0, "Opening balances", "open", [
+    debit("cash", cashUnits),
+    debit("rawInventory", resinUnits),
+    debit("finishedInventory", finishedUnits),
+    credit("equity", equity),
+  ]);
+
+  const schedule = [...industry.monthScheduleKits];
+  const due = weekDue(schedule[0] ?? 0, 0);
+  const openingInventory = inventoryLedgerCents(ledger);
+
+  const state: SimState = {
+    industry,
+    seed,
+    rng: createRng(seed),
+    clock: { monthIndex: 0, weekIndex: 0, dayIndex: 0, dayNumber: 1 },
+    strategy,
+    weekPlan: planFor(strategy, due, industry.starting.finishedKits),
+    schedule,
+    backlog: 0,
+    weekMade: 0,
+    weekShipped: 0,
+    weekDue: due,
+    inventory: {
+      resinGrams: industry.starting.resinGrams,
+      wipKits: 0,
+      finishedKits: industry.starting.finishedKits,
+    },
+    crew: { headcount: industry.crewHeadcount, morale: 5, availability: 1 },
+    machine: { wear: 0, currentKitId: industry.kits[0].id },
+    cashCents: asCents(industry.starting.cashCents),
+    receivables: [],
+    payables: [],
+    accruedPayrollUnits: asUnits(0),
+    inbound: [],
+    actors: ACTORS.map((id) => ({ id, lastDecisionId: null })),
+    log: [],
+    nextEvent: 1,
+    starvation: deriveStarvation(industry, industry.starting.cashCents),
+    ledger,
+    actuals: emptyActuals(),
+    opening: {
+      cashCents: asCents(industry.starting.cashCents),
+      receivablesCents: asCents(0),
+      payablesCents: asCents(0),
+      accruedPayrollUnits: asUnits(0),
+      inventoryCents: openingInventory,
+      resinGrams: industry.starting.resinGrams,
+      wipKits: 0,
+      finishedKits: industry.starting.finishedKits,
+    },
+    weekResults: [],
+    monthClose: null,
+    finished: false,
+  };
+  return startWeek(state);
+}
+
+export function simulateMonth(
+  seed = 1,
+  strategy: StrategyId = "schedule-true",
+  industry: IndustryDef = miniaturesIndustry,
+): SimState {
+  let state = createSim(seed, strategy, industry);
+  const days = industry.calendar.weeksPerMonth * industry.calendar.daysPerWeek;
+  for (let i = 0; i < days; i += 1) {
+    state = advanceDay(state);
+  }
+  return state;
+}
+
+export function advanceDay(state: SimState): SimState {
+  if (state.finished) {
+    return state;
+  }
+  let next = receiveDeliveries(state);
+  next = produceDay(next);
+  next = collectReceivables(next);
+  if (next.clock.dayIndex === next.industry.calendar.daysPerWeek - 1) {
+    next = shipDay(next);
+    next = payWeek(next);
+    next = finishWeek(next);
+  }
+  const lastDay =
+    next.clock.weekIndex === next.industry.calendar.weeksPerMonth - 1 &&
+    next.clock.dayIndex === next.industry.calendar.daysPerWeek - 1;
+  if (lastDay) {
+    return closeMonth(next);
+  }
+  return startNextDay(next);
+}
+
+export function planFor(strategy: StrategyId, dueKits: number, finishedKits: number): WeekPlan {
+  if (strategy === "greedy-build-ahead") {
+    return { makeTarget: "capacity", overtimeMinutes: 0, pace: 1, scrapBias: 0 };
+  }
+  if (strategy === "scrap-overtime") {
+    return {
+      makeTarget: Math.max(0, dueKits - finishedKits),
+      overtimeMinutes: 120,
+      pace: 1.2,
+      scrapBias: 0.12,
+    };
+  }
+  return {
+    makeTarget: Math.max(0, dueKits - finishedKits),
+    overtimeMinutes: 0,
+    pace: 1,
+    scrapBias: 0,
+  };
+}
+
+function startWeek(state: SimState): SimState {
+  const due = weekDue(state.schedule[state.clock.weekIndex] ?? 0, state.backlog);
+  const planned: SimState = {
+    ...state,
+    weekDue: due,
+    weekMade: 0,
+    weekShipped: 0,
+    weekPlan: planFor(state.strategy, due, state.inventory.finishedKits),
+  };
+  const turned = runWeeklyActors(planned);
+  return placeResinOrder(turned.state, turned.starvation.deliveryFillRate);
+}
+
+function startNextDay(state: SimState): SimState {
+  const dayIndex = state.clock.dayIndex + 1;
+  const weekRollover = dayIndex >= state.industry.calendar.daysPerWeek;
+  const clock = weekRollover
+    ? {
+        monthIndex: state.clock.monthIndex,
+        weekIndex: state.clock.weekIndex + 1,
+        dayIndex: 0,
+        dayNumber: state.clock.dayNumber + 1,
+      }
+    : {
+        ...state.clock,
+        dayIndex,
+        dayNumber: state.clock.dayNumber + 1,
+      };
+  const next = { ...state, clock };
+  return weekRollover ? startWeek(next) : next;
+}
+
+function placeResinOrder(state: SimState, fillRate: number): SimState {
+  const card = standardCostCard(state.industry, state.machine.currentKitId);
+  const plannedKits =
+    state.weekPlan.makeTarget === "capacity"
+      ? dailyCapacity(state) * state.industry.calendar.daysPerWeek
+      : state.weekPlan.makeTarget;
+  const leadCoverKits = Math.ceil(
+    (dailyCapacity(state) * state.industry.supplierLeadDays),
+  );
+  const needGrams =
+    Math.ceil((plannedKits + leadCoverKits) * card.resinGrams * 1.08) +
+    state.industry.safetyResinGrams -
+    state.inventory.resinGrams -
+    inboundGrams(state);
+  if (needGrams <= 0) {
+    return state;
+  }
+  const gramsOrdered = needGrams;
+  const gramsFilled = Math.floor(gramsOrdered * fillRate);
+  const delivery = {
+    id: `d${state.clock.dayNumber}`,
+    arriveDay: state.clock.dayNumber + state.industry.supplierLeadDays,
+    gramsOrdered,
+    gramsFilled,
+    priceCentsPerKg: purchasePriceCentsPerKg(state.industry.materials[0]),
+  };
+  const cause = state.actors.find((actor) => actor.id === "purchasing")?.lastDecisionId ?? null;
+  const logged = log(
+    state,
+    "floor",
+    fillRate < 1 ? "short-delivery-scheduled" : "delivery-scheduled",
+    cause,
+    `Resin delivery ${gramsFilled}g of ${gramsOrdered}g on day ${delivery.arriveDay}`,
+  );
+  return { ...logged, inbound: [...logged.inbound, delivery] };
+}
+
+function receiveDeliveries(state: SimState): SimState {
+  const due = state.inbound.filter((item) => item.arriveDay === state.clock.dayNumber);
+  if (due.length === 0) {
+    return state;
+  }
+  let next = state;
+  for (const delivery of due) {
+    if (delivery.gramsFilled <= 0) {
+      next = log(next, "floor", "short-delivery", lastCause(next, "finance"), "Resin delivery arrived empty");
+      continue;
+    }
+    const actualCents = asCents(Math.round((delivery.gramsFilled * delivery.priceCentsPerKg) / 1000));
+    const actualUnits = centsToUnits(actualCents);
+    const stdTxnUnits = materialUnits(
+      delivery.gramsFilled,
+      next.industry.materials[0].standardPriceCentsPerKg,
+    );
+    const priceVar = subUnits(actualUnits, stdTxnUnits);
+    const invoice: Invoice = {
+      id: `ap${delivery.id}`,
+      dueDay: next.clock.dayNumber + next.industry.terms.supplierDays,
+      amountCents: asCents(actualCents),
+      remainingCents: asCents(actualCents),
+    };
+    const cause = lastCause(next, "suppliers");
+    const nextGrams = next.inventory.resinGrams + delivery.gramsFilled;
+    let ledger = post(next.ledger, next.clock.dayNumber, "Resin receipt", cause ?? delivery.id, [
+      debit("rawInventory", stdTxnUnits),
+      debit("materialPriceVariance", priceVar),
+      credit("payables", actualUnits),
+    ]);
+    ledger = trueUpRawInventory(
+      ledger,
+      next.clock.dayNumber,
+      next.industry,
+      nextGrams,
+      "materialPriceVariance",
+      "Raw inventory receipt rounding",
+    );
+    next = {
+      ...next,
+      inventory: { ...next.inventory, resinGrams: nextGrams },
+      payables: [...next.payables, invoice],
+      actuals: {
+        ...next.actuals,
+        resinReceivedGrams: next.actuals.resinReceivedGrams + delivery.gramsFilled,
+        resinPurchaseCents: addCents(next.actuals.resinPurchaseCents, actualCents),
+        resinStandardReceiptUnits: asUnits(next.actuals.resinStandardReceiptUnits + stdTxnUnits),
+      },
+      ledger,
+    };
+    next = log(
+      next,
+      "floor",
+      delivery.gramsFilled < delivery.gramsOrdered ? "short-delivery" : "delivery-received",
+      cause,
+      `Received ${delivery.gramsFilled}g resin`,
+    );
+  }
+  return {
+    ...next,
+    inbound: next.inbound.filter((item) => item.arriveDay !== state.clock.dayNumber),
+  };
+}
+
+function produceDay(state: SimState): SimState {
+  const kit = state.industry.kits[0];
+  const card = standardCostCard(state.industry, kit.id);
+  const gramsEach = resinGramsPerKit(kit);
+  const laborEach = laborMinutesPerKit(kit);
+  const changeover = changeoverMinutes(
+    state.industry.kits.length,
+    state.machine.currentKitId,
+    kit.id,
+    state.industry.changeoverMinutes,
+  );
+  const overtimeMinutes =
+    state.starvation.overtimeAllowed && state.weekPlan.overtimeMinutes > 0
+      ? state.weekPlan.overtimeMinutes
+      : 0;
+  if (state.weekPlan.overtimeMinutes > 0 && !state.starvation.overtimeAllowed) {
+    state = log(
+      state,
+      "floor",
+      "overtime-denied",
+      lastCause(state, "finance"),
+      "Overtime denied by cash guardrail",
+    );
+  }
+  const regularMachine = Math.floor(
+    state.industry.calendar.regularMinutesPerDay * state.crew.availability,
+  );
+  const machineAvailable = Math.max(0, regularMachine + overtimeMinutes - changeover);
+  const cycle = Math.max(1, Math.round(state.industry.cycleMinutes / state.weekPlan.pace));
+  const capacity = Math.floor(machineAvailable / cycle);
+  const remainingGood =
+    state.weekPlan.makeTarget === "capacity"
+      ? capacity
+      : Math.max(0, state.weekPlan.makeTarget - state.weekMade);
+  const scrapRate = Math.min(
+    0.6,
+    state.industry.baseScrapRate +
+      state.weekPlan.scrapBias +
+      state.starvation.scrapAdder +
+      Math.max(0, state.weekPlan.pace - 1) * state.industry.paceScrapPerTenth * 10,
+  );
+  const remainingStarts =
+    state.weekPlan.makeTarget === "capacity"
+      ? capacity
+      : Math.ceil(remainingGood / Math.max(0.05, 1 - scrapRate));
+  const maxByResin = Math.floor(state.inventory.resinGrams / gramsEach);
+  const starts = Math.max(0, Math.min(capacity, remainingStarts, maxByResin));
+  let rng = state.rng;
+  let good = 0;
+  let scrap = 0;
+  for (let i = 0; i < starts; i += 1) {
+    const roll = nextFloat(rng);
+    rng = roll.rng;
+    if (roll.value < scrapRate) {
+      scrap += 1;
+    } else {
+      good += 1;
+    }
+  }
+
+  const issuedGrams = starts * gramsEach;
+  const scrapGrams = scrap * gramsEach;
+  const runMachineMinutes = starts * cycle + changeover;
+  const regularRun = Math.min(runMachineMinutes, regularMachine);
+  const overtimeRun = Math.max(0, runMachineMinutes - regularMachine);
+  const idleMachine = Math.max(0, regularMachine - regularRun);
+  const laborRegular = Math.round((regularRun * laborEach) / Math.max(1, state.industry.cycleMinutes));
+  const laborOvertime = Math.round((overtimeRun * laborEach) / Math.max(1, state.industry.cycleMinutes));
+  const laborIdle = Math.round((idleMachine * laborEach) / Math.max(1, state.industry.cycleMinutes));
+  const laborChangeover = Math.round((changeover * laborEach) / Math.max(1, state.industry.cycleMinutes));
+
+  const regularPay = laborUnits(laborRegular, state.industry.standards.laborRateCentsPerHour);
+  const overtimePay = laborUnits(laborOvertime, state.industry.standards.overtimeRateCentsPerHour);
+  const idlePay = laborUnits(laborIdle, state.industry.standards.laborRateCentsPerHour);
+  const changeoverPay = laborUnits(laborChangeover, state.industry.standards.laborRateCentsPerHour);
+  const payroll = addUnits(addUnits(addUnits(regularPay, overtimePay), idlePay), changeoverPay);
+  const laborMinutes = laborRegular + laborOvertime + laborIdle + laborChangeover;
+  const vohUnits = laborUnits(laborMinutes, state.industry.standards.variableOhCentsPerLaborHour);
+  const vohCashCents = unitsToCents(vohUnits);
+  const vohCashUnits = centsToUnits(vohCashCents);
+  const standardLabor = accumulateStandardLabor(state.industry, state.actuals, laborMinutes);
+
+  const remainingGrams = state.inventory.resinGrams - issuedGrams;
+  const issuedMaterialUnits = materialUnits(
+    issuedGrams,
+    state.industry.materials[0].standardPriceCentsPerKg,
+  );
+  const scrapMaterialUnits = materialUnits(
+    scrapGrams,
+    state.industry.materials[0].standardPriceCentsPerKg,
+  );
+  const completeLabor = scaleUnits(card.laborUnits, good);
+  const completeVoh = scaleUnits(card.variableOhUnits, good);
+  const completeFoh = scaleUnits(card.fixedOhUnits, good);
+  const completeTotal = scaleUnits(card.totalUnits, good);
+
+  let ledger = state.ledger;
+  const day = state.clock.dayNumber;
+  if (issuedGrams > 0) {
+    ledger = post(ledger, day, "Issue resin", "produce", [
+      debit("wipInventory", issuedMaterialUnits),
+      credit("rawInventory", issuedMaterialUnits),
+    ]);
+    ledger = trueUpRawInventory(
+      ledger,
+      day,
+      state.industry,
+      remainingGrams,
+      "materialUsageVariance",
+      "Raw inventory issue rounding",
+    );
+  }
+  if (scrapMaterialUnits > 0) {
+    ledger = post(ledger, day, "Scrap resin", "scrap", [
+      debit("materialUsageVariance", scrapMaterialUnits),
+      credit("wipInventory", scrapMaterialUnits),
+    ]);
+  }
+  if (starts > 0) {
+    const wipMaterialTarget = scaleUnits(card.materialUnits, good);
+    const wipMaterialNow = balances(ledger).wipInventory;
+    const wipDelta = subUnits(wipMaterialTarget, wipMaterialNow);
+    if (wipDelta !== asUnits(0)) {
+      ledger = post(ledger, day, "WIP material rounding", "round", [
+        debit("wipInventory", wipDelta),
+        credit("materialUsageVariance", wipDelta),
+      ]);
+    }
+  }
+  if (payroll > 0) {
+    ledger = post(ledger, day, "Labor incurred", "labor", [
+      debit("laborEfficiencyVariance", payroll),
+      credit("accruedPayroll", payroll),
+    ]);
+  }
+  if (vohUnits > 0) {
+    ledger = post(ledger, day, "Variable overhead incurred", "voh", [
+      debit("variableOhSpendingVariance", vohUnits),
+      credit("cash", vohCashUnits),
+      debit("variableOhSpendingVariance", subUnits(vohCashUnits, vohUnits)),
+    ]);
+  }
+  if (good > 0) {
+    ledger = post(ledger, day, "Apply conversion and complete", "complete", [
+      debit("wipInventory", addUnits(addUnits(completeLabor, completeVoh), completeFoh)),
+      credit("laborApplied", completeLabor),
+      credit("variableOhApplied", completeVoh),
+      credit("fixedOhAbsorbed", completeFoh),
+    ]);
+    ledger = post(ledger, day, "Complete to finished goods", "complete", [
+      debit("finishedInventory", completeTotal),
+      credit("wipInventory", completeTotal),
+    ]);
+  }
+
+  const wearDelta = state.starvation.maintenanceDeferred ? 2 : 0;
+  let next: SimState = {
+    ...state,
+    rng,
+    inventory: {
+      resinGrams: state.inventory.resinGrams - issuedGrams,
+      wipKits: 0,
+      finishedKits: state.inventory.finishedKits + good,
+    },
+    cashCents: subCents(state.cashCents, vohCashCents),
+    accruedPayrollUnits: addUnits(state.accruedPayrollUnits, payroll),
+    machine: { ...state.machine, wear: state.machine.wear + wearDelta, currentKitId: kit.id },
+    weekMade: state.weekMade + good,
+    ledger,
+    actuals: {
+      ...state.actuals,
+      resinIssuedGrams: state.actuals.resinIssuedGrams + issuedGrams,
+      resinScrappedGrams: state.actuals.resinScrappedGrams + scrapGrams,
+      goodKits: state.actuals.goodKits + good,
+      scrapKits: state.actuals.scrapKits + scrap,
+      laborMinutesRegular: state.actuals.laborMinutesRegular + laborRegular,
+      laborMinutesOvertime: state.actuals.laborMinutesOvertime + laborOvertime,
+      laborMinutesIdle: state.actuals.laborMinutesIdle + laborIdle,
+      laborMinutesChangeover: state.actuals.laborMinutesChangeover + laborChangeover,
+      laborAtStandardRateUnits: standardLabor.laborAtStandardRateUnits,
+      vohStandardOnActualUnits: standardLabor.vohStandardOnActualUnits,
+      machineMinutes: state.actuals.machineMinutes + runMachineMinutes,
+      variableOhUnits: addUnits(state.actuals.variableOhUnits, vohUnits),
+    },
+  };
+  if (scrap > 0) {
+    next = log(next, "floor", "scrap", lastCause(next, "maintenance"), `Scrapped ${scrap} kits`);
+  }
+  return next;
+}
+
+function shipDay(state: SimState): SimState {
+  const remainingDue = state.weekDue - state.weekShipped;
+  const shipped = Math.min(state.inventory.finishedKits, remainingDue);
+  if (shipped <= 0) {
+    return state;
+  }
+  const kit = state.industry.kits[0];
+  const card = standardCostCard(state.industry, kit.id);
+  const revenue = asCents(shipped * kit.sellPriceCents);
+  const revenueUnits = centsToUnits(revenue);
+  const cogs = scaleUnits(card.totalUnits, shipped);
+  const invoice: Invoice = {
+    id: `ar${state.clock.dayNumber}`,
+    dueDay: state.clock.dayNumber + state.industry.terms.customerDays,
+    amountCents: asCents(revenue),
+    remainingCents: asCents(revenue),
+  };
+  let next: SimState = {
+    ...state,
+    inventory: { ...state.inventory, finishedKits: state.inventory.finishedKits - shipped },
+    receivables: [...state.receivables, invoice],
+    weekShipped: state.weekShipped + shipped,
+    actuals: {
+      ...state.actuals,
+      shippedKits: state.actuals.shippedKits + shipped,
+      revenueCents: addCents(state.actuals.revenueCents, revenue),
+    },
+    ledger: post(state.ledger, state.clock.dayNumber, "Ship and sell", "ship", [
+      debit("receivables", revenueUnits),
+      credit("revenue", revenueUnits),
+      debit("cogs", cogs),
+      credit("finishedInventory", cogs),
+    ]),
+  };
+  next = log(next, "floor", "ship", lastCause(next, "sales"), `Shipped ${shipped} kits`);
+  return next;
+}
+
+function collectReceivables(state: SimState): SimState {
+  let cash = state.cashCents;
+  let collected = asCents(0);
+  const receivables = state.receivables.map((invoice) => {
+    if (invoice.dueDay > state.clock.dayNumber || invoice.remainingCents <= 0) {
+      return invoice;
+    }
+    cash = addCents(cash, invoice.remainingCents);
+    collected = addCents(collected, invoice.remainingCents);
+    return { ...invoice, remainingCents: asCents(0) };
+  });
+  if (collected === asCents(0)) {
+    return state;
+  }
+  return {
+    ...state,
+    cashCents: cash,
+    receivables,
+    actuals: { ...state.actuals, collectionsCents: addCents(state.actuals.collectionsCents, collected) },
+    ledger: post(state.ledger, state.clock.dayNumber, "Collect receivables", lastCause(state, "customers") ?? "collect", [
+      debit("cash", centsToUnits(collected)),
+      credit("receivables", centsToUnits(collected)),
+    ]),
+  };
+}
+
+function payWeek(state: SimState): SimState {
+  let next = payPayroll(state);
+  next = payFixedOverhead(next);
+  next = paySuppliers(next);
+  return next;
+}
+
+function payPayroll(state: SimState): SimState {
+  if (state.accruedPayrollUnits <= 0) {
+    return state;
+  }
+  const accruedUnits = state.accruedPayrollUnits;
+  const cashCents = unitsToCents(accruedUnits);
+  const cashUnits = centsToUnits(cashCents);
+  return {
+    ...state,
+    cashCents: subCents(state.cashCents, cashCents),
+    accruedPayrollUnits: asUnits(0),
+    actuals: { ...state.actuals, payrollCents: addCents(state.actuals.payrollCents, cashCents) },
+    ledger: post(state.ledger, state.clock.dayNumber, "Pay payroll", "payroll", [
+      debit("accruedPayroll", accruedUnits),
+      credit("cash", cashUnits),
+      debit("laborRateVariance", subUnits(cashUnits, accruedUnits)),
+    ]),
+  };
+}
+
+function payFixedOverhead(state: SimState): SimState {
+  const weeks = state.industry.calendar.weeksPerMonth;
+  const preventive = Math.round(state.industry.standards.monthlyPreventiveOhCents / weeks);
+  const base = Math.round(
+    (state.industry.standards.monthlyFixedOhCents - state.industry.standards.monthlyPreventiveOhCents) /
+      weeks,
+  );
+  const pm = state.starvation.maintenanceDeferred ? 0 : preventive;
+  const amount = asCents(base + pm);
+  let next: SimState = {
+    ...state,
+    cashCents: subCents(state.cashCents, amount),
+    machine: {
+      ...state.machine,
+      wear: state.starvation.maintenanceDeferred ? state.machine.wear : Math.max(0, state.machine.wear - 1),
+    },
+    actuals: {
+      ...state.actuals,
+      fixedOhCents: addCents(state.actuals.fixedOhCents, amount),
+      preventiveOhCents: addCents(state.actuals.preventiveOhCents, asCents(pm)),
+      fixedOhPaidCents: addCents(state.actuals.fixedOhPaidCents, amount),
+    },
+    ledger: post(state.ledger, state.clock.dayNumber, "Pay fixed overhead", lastCause(state, "maintenance") ?? "foh", [
+      debit("fixedOhControl", centsToUnits(amount)),
+      credit("cash", centsToUnits(amount)),
+    ]),
+  };
+  if (state.starvation.maintenanceDeferred) {
+    next = log(next, "floor", "maintenance-deferred", lastCause(next, "maintenance"), "Machine wear rose");
+  }
+  return next;
+}
+
+function paySuppliers(state: SimState): SimState {
+  const financeTight = state.starvation.level !== "healthy";
+  let cash = state.cashCents;
+  let paid = asCents(0);
+  let held = false;
+  const payables = state.payables.map((invoice) => {
+    if (invoice.remainingCents <= 0) {
+      return invoice;
+    }
+    const due = invoice.dueDay <= state.clock.dayNumber;
+    if (!due) {
+      return invoice;
+    }
+    if (financeTight && cash - invoice.remainingCents < state.industry.starvation.leanCashCents) {
+      held = true;
+      return invoice;
+    }
+    cash = subCents(cash, invoice.remainingCents);
+    paid = addCents(paid, invoice.remainingCents);
+    return { ...invoice, remainingCents: asCents(0) };
+  });
+  if (paid === asCents(0)) {
+    if (held) {
+      return log(state, "finance", "hold-payment", lastCause(state, "finance"), "Supplier payment held");
+    }
+    return state;
+  }
+  return {
+    ...state,
+    cashCents: cash,
+    payables,
+    actuals: { ...state.actuals, supplierPaymentsCents: addCents(state.actuals.supplierPaymentsCents, paid) },
+    ledger: post(state.ledger, state.clock.dayNumber, "Pay suppliers", lastCause(state, "finance") ?? "ap", [
+      debit("payables", centsToUnits(paid)),
+      credit("cash", centsToUnits(paid)),
+    ]),
+  };
+}
+
+function finishWeek(state: SimState): SimState {
+  const result = closeWeek({
+    weekIndex: state.clock.weekIndex,
+    scheduleKits: state.schedule[state.clock.weekIndex] ?? 0,
+    backlogIn: state.backlog,
+    finishedBeforeShip: state.inventory.finishedKits + state.weekShipped,
+    madeKits: state.weekMade,
+  });
+  const recorded = {
+    ...result,
+    shippedKits: state.weekShipped,
+    backlogOut: state.weekDue - state.weekShipped,
+    bankedKits: state.inventory.finishedKits,
+  };
+  return {
+    ...state,
+    backlog: recorded.backlogOut,
+    weekResults: [...state.weekResults, recorded],
+  };
+}
+
+function closeMonth(state: SimState): SimState {
+  const rent = asCents(state.industry.standards.monthlyRentCents);
+  let next: SimState = {
+    ...state,
+    cashCents: subCents(state.cashCents, rent),
+    ledger: post(state.ledger, state.clock.dayNumber, "Pay rent", "rent", [
+      debit("rentExpense", centsToUnits(rent)),
+      credit("cash", centsToUnits(rent)),
+    ]),
+  };
+  next = postCloseAdjustments(next);
+  const pnl = pnlFromLedger(next);
+  next = closeVariancesToCogs(next);
+  next = closeNominalToRetained(next);
+
+  const closed: SimState = {
+    ...next,
+    starvation: deriveStarvation(next.industry, next.cashCents),
+    monthClose: {
+      pnl,
+      cashFlow: cashFlowFromLedger(next),
+      bridge: bridgeFromLedger(next, pnl),
+      inventory: inventoryRollforwardFromLedger(next),
+      variancesClosed: true,
+    },
+    finished: true,
+  };
+  assertLedgerTies(closed);
+  if (
+    closed.monthClose &&
+    unitsToCents(signedBalance("retainedEarnings", balances(closed.ledger).retainedEarnings)) !==
+      pnl.operatingProfitCents
+  ) {
+    throw new Error(
+      "Displayed profit does not equal retained earnings",
+    );
+  }
+  if (closed.monthClose && closed.monthClose.bridge.cashFromOperationsCents !== closed.monthClose.cashFlow.changeCents) {
+    throw new Error("Profit-to-cash bridge does not match the change in cash");
+  }
+  return closed;
+}
+
+function postCloseAdjustments(state: SimState): SimState {
+  const bals = balances(state.ledger);
+  const appliedLabor = negateUnits(bals.laborApplied);
+  const appliedVoh = negateUnits(bals.variableOhApplied);
+  const actualLabor = bals.laborEfficiencyVariance;
+  const actualVoh = bals.variableOhSpendingVariance;
+  const laborRate = subUnits(actualLabor, state.actuals.laborAtStandardRateUnits);
+  const vohSpend = subUnits(actualVoh, state.actuals.vohStandardOnActualUnits);
+
+  let ledger = state.ledger;
+  const day = state.clock.dayNumber;
+  ledger = post(ledger, day, "Clear labor applied", "close", [
+    debit("laborApplied", appliedLabor),
+    credit("laborEfficiencyVariance", appliedLabor),
+  ]);
+  ledger = post(ledger, day, "Clear variable overhead applied", "close", [
+    debit("variableOhApplied", appliedVoh),
+    credit("variableOhSpendingVariance", appliedVoh),
+  ]);
+  ledger = post(ledger, day, "Recognize labor rate variance", "close", [
+    debit("laborRateVariance", laborRate),
+    credit("laborEfficiencyVariance", laborRate),
+  ]);
+  const vohAfterClear = subUnits(actualVoh, appliedVoh);
+  const vohSplit = subUnits(vohAfterClear, vohSpend);
+  ledger = post(ledger, day, "Split variable overhead variances", "close", [
+    debit("variableOhEfficiencyVariance", vohSplit),
+    credit("variableOhSpendingVariance", vohSplit),
+  ]);
+
+  const absorbed = negateUnits(balances(ledger).fixedOhAbsorbed);
+  const actualFoh = balances(ledger).fixedOhControl;
+  const budgetUnits = centsToUnits(asCents(state.industry.standards.monthlyFixedOhCents));
+  const spending = subUnits(actualFoh, budgetUnits);
+  const volume = subUnits(budgetUnits, absorbed);
+  ledger = post(ledger, day, "Close fixed overhead", "close", [
+    debit("fixedOhAbsorbed", absorbed),
+    debit("fixedOhSpendingVariance", spending),
+    debit("fixedOhVolumeVariance", volume),
+    credit("fixedOhControl", actualFoh),
+  ]);
+
+  return { ...state, ledger };
+}
+
+function closeVariancesToCogs(state: SimState): SimState {
+  const lines = [];
+  let total = asUnits(0);
+  const accounts = [
+    "materialPriceVariance",
+    "materialUsageVariance",
+    "laborRateVariance",
+    "laborEfficiencyVariance",
+    "variableOhSpendingVariance",
+    "variableOhEfficiencyVariance",
+    "fixedOhSpendingVariance",
+    "fixedOhVolumeVariance",
+  ] as const;
+  const bals = balances(state.ledger);
+  for (const account of accounts) {
+    const amount = bals[account];
+    if (amount === asUnits(0)) {
+      continue;
+    }
+    total = addUnits(total, amount);
+    if (amount > asUnits(0)) {
+      lines.push(credit(account, amount));
+    } else {
+      lines.push(debit(account, negateUnits(amount)));
+    }
+  }
+  if (lines.length === 0) {
+    return state;
+  }
+  if (total > asUnits(0)) {
+    lines.push(debit("cogs", total));
+  } else if (total < asUnits(0)) {
+    lines.push(credit("cogs", negateUnits(total)));
+  }
+  return {
+    ...state,
+    ledger: post(state.ledger, state.clock.dayNumber, "Close variances to COGS", "close", lines),
+  };
+}
+
+function closeNominalToRetained(state: SimState): SimState {
+  const bals = balances(state.ledger);
+  const revenue = signedBalance("revenue", bals.revenue);
+  const cogs = signedBalance("cogs", bals.cogs);
+  const rent = signedBalance("rentExpense", bals.rentExpense);
+  const other = signedBalance("otherOperatingExpense", bals.otherOperatingExpense);
+  const profit = subUnits(revenue, addUnits(addUnits(cogs, rent), other));
+  const lines = [
+    debit("revenue", revenue),
+    credit("cogs", cogs),
+    credit("rentExpense", rent),
+    credit("otherOperatingExpense", other),
+  ];
+  if (profit >= asUnits(0)) {
+    lines.push(credit("retainedEarnings", profit));
+  } else {
+    lines.push(debit("retainedEarnings", negateUnits(profit)));
+  }
+  return {
+    ...state,
+    ledger: post(state.ledger, state.clock.dayNumber, "Close profit to retained earnings", "close", lines),
+  };
+}
+
+function trueUpRawInventory(
+  ledger: SimState["ledger"],
+  day: number,
+  industry: SimState["industry"],
+  grams: number,
+  varianceAccount: "materialPriceVariance" | "materialUsageVariance",
+  memo: string,
+): SimState["ledger"] {
+  const target = rawInventoryUnits(industry, grams);
+  const current = balances(ledger).rawInventory;
+  const delta = subUnits(target, current);
+  if (delta === asUnits(0)) {
+    return ledger;
+  }
+  return post(ledger, day, memo, "round", [
+    debit("rawInventory", delta),
+    credit(varianceAccount, delta),
+  ]);
+}
+
+function dailyCapacity(state: SimState): number {
+  const regularMachine = Math.floor(
+    state.industry.calendar.regularMinutesPerDay * state.crew.availability,
+  );
+  const cycle = Math.max(1, Math.round(state.industry.cycleMinutes / state.weekPlan.pace));
+  return Math.floor(regularMachine / cycle);
+}
+
+function inboundGrams(state: SimState): number {
+  return state.inbound.reduce((sum, item) => sum + item.gramsFilled, 0);
+}
+
+function lastCause(state: SimState, actor: ActorId): string | null {
+  return state.actors.find((item) => item.id === actor)?.lastDecisionId ?? null;
+}
+
+function emptyActuals(): PeriodActuals {
+  return {
+    resinReceivedGrams: 0,
+    resinPurchaseCents: asCents(0),
+    resinStandardReceiptUnits: asUnits(0),
+    resinIssuedGrams: 0,
+    resinScrappedGrams: 0,
+    goodKits: 0,
+    scrapKits: 0,
+    shippedKits: 0,
+    laborMinutesRegular: 0,
+    laborMinutesOvertime: 0,
+    laborMinutesIdle: 0,
+    laborMinutesChangeover: 0,
+    laborAtStandardRateUnits: asUnits(0),
+    vohStandardOnActualUnits: asUnits(0),
+    machineMinutes: 0,
+    variableOhUnits: asUnits(0),
+    fixedOhCents: asCents(0),
+    preventiveOhCents: asCents(0),
+    revenueCents: asCents(0),
+    collectionsCents: asCents(0),
+    supplierPaymentsCents: asCents(0),
+    payrollCents: asCents(0),
+    fixedOhPaidCents: asCents(0),
+  };
+}

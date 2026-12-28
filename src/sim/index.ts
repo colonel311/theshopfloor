@@ -1,11 +1,12 @@
-export interface SimState {
-  readonly elapsedMs: number;
-}
-
-export function createSim(): SimState {
-  return { elapsedMs: 0 };
-}
-
-export function advance(state: SimState, dtMs: number): SimState {
-  return { elapsedMs: state.elapsedMs + dtMs };
-}
+export { miniaturesIndustry } from "../data/miniatures";
+export { createSim, simulateMonth, advanceDay, planFor } from "./engine";
+export { standardCostCard } from "./costing";
+export { changeoverMinutes, closeWeek, shipAgainstDue, weekDue } from "./schedule";
+export { deriveStarvation } from "./starvation";
+export { projectDebug, projectFloor } from "./views";
+export { balances, journalImbalance, trialBalanceTotals } from "./ledger";
+export { assertLedgerTies, inventoryLedgerCents } from "./statements";
+export { rawInventoryUnits } from "./costing";
+export { unitsToCents } from "./money";
+export type { FloorView, DebugView } from "./views";
+export type { SimState, StrategyId, MonthClose } from "./types";
