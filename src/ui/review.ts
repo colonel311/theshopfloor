@@ -1,8 +1,8 @@
-import type { SimState } from "../sim/types";
+import type { SimState, WeekResult } from "../sim/types";
 
 export interface WeekReviewPanel {
   readonly root: HTMLElement;
-  show(state: SimState): void;
+  show(result: WeekResult, state: SimState): void;
   hide(): void;
   onContinue(handler: () => void): void;
 }
@@ -23,39 +23,36 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
   root.append(list, cont);
 
   let handler: (() => void) | null = null;
-
   cont.addEventListener("click", () => handler?.());
 
-  function show(state: SimState): void {
+  function show(result: WeekResult, state: SimState): void {
     root.hidden = false;
     root.querySelectorAll(".review-badge").forEach((node) => node.remove());
     list.replaceChildren();
-    const last = state.weekResults[state.weekResults.length - 1];
-    const due = state.weekDue;
-    const shipped = last?.shippedKits ?? state.weekShipped;
-    const backlog = state.backlog;
-    const scrap = state.actuals.scrapKits;
-    const people = state.crew.headcount;
+    const shipped = result.shippedKits;
+    const due = result.dueKits;
+    const made = result.madeKits;
     addFact(list, "Shipped", `${shipped} of ${due}`);
-    addFact(list, "Backlog", String(backlog));
-    addFact(list, "Scrap", String(scrap));
-    addFact(list, "People", String(people));
+    addFact(list, "Made", String(made));
+    addFact(list, "Scrap", String(result.scrapKits));
+    addFact(list, "Backlog", String(result.backlogOut));
+    addFact(list, "People", `${state.crew.atMold} mold, ${state.crew.atPack} pack`);
     const met = shipped >= due;
     const badge = document.createElement("p");
     badge.className = met ? "review-badge ok" : "review-badge miss";
     badge.textContent = met ? "Schedule met" : "Schedule missed";
     root.insertBefore(badge, list);
-  }
-
-  function hide(): void {
-    root.hidden = true;
-    root.querySelectorAll(".review-badge").forEach((node) => node.remove());
+    const lastWeek = state.clock.weekIndex >= state.industry.calendar.weeksPerMonth - 1;
+    cont.textContent = lastWeek ? "Finish month" : "Next week";
   }
 
   return {
     root,
     show,
-    hide,
+    hide() {
+      root.hidden = true;
+      root.querySelectorAll(".review-badge").forEach((node) => node.remove());
+    },
     onContinue(h) {
       handler = h;
     },

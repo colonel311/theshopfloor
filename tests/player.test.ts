@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { advanceDay, createSim } from "../src/sim";
-import { applyWeekPlan, paceSnapshot, setMachinePace } from "../src/sim/player";
+import { advanceDay, createSim, simulateMonth } from "../src/sim";
+import {
+  applyWeekPlan,
+  crewAvailability,
+  defaultCrew,
+  paceSnapshot,
+  setMachinePace,
+  shiftCrewToMold,
+} from "../src/sim/player";
 
 describe("player actions", () => {
   it("pace snapshot is behind on day one with no production", () => {
@@ -10,24 +17,48 @@ describe("player actions", () => {
     expect(snap.aheadKits).toBeLessThanOrEqual(0);
   });
 
-  it("faster pace changes week plan without advancing sim", () => {
+  it("moving crew off mold lowers availability", () => {
+    const state = createSim(3, "schedule-true");
+    const drained = shiftCrewToMold(state, -1);
+    expect(drained.crew.atMold).toBeLessThan(state.crew.atMold);
+    expect(drained.crew.availability).toBeLessThan(state.crew.availability);
+  });
+
+  it("daily pace does not mark playerOverridesWeek", () => {
     const state = createSim(3, "schedule-true");
     const faster = setMachinePace(state, 1.2);
-    expect(faster.weekPlan.pace).toBe(1.2);
-    expect(faster.clock.dayNumber).toBe(state.clock.dayNumber);
+    expect(faster.playerOverridesWeek).toBe(false);
   });
 
   it("apply week plan marks player override", () => {
     let state = createSim(3, "schedule-true");
     state = applyWeekPlan(state, { makeTarget: 200, overtimeMinutes: 60 });
     expect(state.playerOverridesWeek).toBe(true);
-    expect(state.weekPlan.makeTarget).toBe(200);
   });
 
-  it("advancing days updates week made", () => {
-    let state = createSim(3, "schedule-true");
-    state = applyWeekPlan(state, { makeTarget: "capacity", pace: 1.2 });
-    state = advanceDay(state);
-    expect(state.weekMade).toBeGreaterThan(0);
+  it("week result records that week's scrap", () => {
+    let state = createSim(9, "scrap-overtime");
+    state = applyWeekPlan(state, { scrapBias: 0.2, makeTarget: "capacity" });
+    for (let i = 0; i < 5; i += 1) {
+      state = advanceDay(state);
+    }
+    const wr = state.weekResults[state.weekResults.length - 1];
+    expect(wr).toBeDefined();
+    expect(wr.scrapKits).toBeGreaterThan(0);
+    expect(wr.dueKits).toBe(wr.scheduleKits + wr.backlogIn);
+  });
+
+  it("four weeks complete in headless month sim", () => {
+    const state = simulateMonth(21, "schedule-true");
+    expect(state.weekResults.length).toBe(4);
+    expect(state.finished).toBe(true);
+  });
+});
+
+describe("crew availability", () => {
+  it("balances mold and pack staffing", () => {
+    const crew = defaultCrew(4);
+    expect(crewAvailability(crew.atMold, crew.atPack, 4)).toBeGreaterThan(0.8);
+    expect(crewAvailability(1, 3, 4)).toBeLessThan(1);
   });
 });

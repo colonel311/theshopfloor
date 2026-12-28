@@ -3,7 +3,9 @@ export { createSim, simulateMonth, advanceDay, planFor } from "./engine";
 export {
   applyWeekPlan,
   defaultWeekPlan,
-  setCrewHeadcount,
+  defaultCrew,
+  crewAvailability,
+  shiftCrewToMold,
   setMachinePace,
   setScrapBias,
   setMaintenanceDefer,

@@ -1,11 +1,6 @@
 import type { BeltDef, FloorLayout, StationDef, StationId } from "../data/floor";
+import { fitGridView, type GridView } from "./layout";
 import type { FloorRenderModel } from "./model";
-
-interface View {
-  readonly originX: number;
-  readonly originY: number;
-  readonly cell: number;
-}
 
 const DEFAULT_MODEL: FloorRenderModel = {
   beltSpeed: 1,
@@ -18,6 +13,7 @@ const DEFAULT_MODEL: FloorRenderModel = {
   wear: 0,
   crewAtMold: 2,
   crewAtPack: 2,
+  downtimeFlash: false,
 };
 
 export function drawFloor(
@@ -32,7 +28,8 @@ export function drawFloor(
   ctx.fillStyle = "#2b3036";
   ctx.fillRect(0, 0, width, height);
 
-  const view = fitGrid(layout, width, height);
+  ctx.save();
+  const view = fitGridView(layout, width, height);
   drawGrid(ctx, layout, view);
   drawWarehouse(ctx, layout, view, model);
   drawScrapBin(ctx, layout, view, model);
@@ -44,21 +41,11 @@ export function drawFloor(
     drawStation(ctx, station, view, model);
   }
   drawQueues(ctx, layout, view, model);
+  drawWorkers(ctx, layout, view, model);
+  ctx.restore();
 }
 
-function fitGrid(layout: FloorLayout, width: number, height: number): View {
-  const pad = Math.max(6, Math.min(width, height) * 0.03);
-  const cell = Math.min((width - pad * 2) / layout.cols, (height - pad * 2) / layout.rows);
-  const gridW = cell * layout.cols;
-  const gridH = cell * layout.rows;
-  return {
-    originX: (width - gridW) / 2,
-    originY: (height - gridH) / 2,
-    cell,
-  };
-}
-
-function cellCenter(view: View, col: number, row: number): { x: number; y: number } {
+function cellCenter(view: GridView, col: number, row: number): { x: number; y: number } {
   return {
     x: view.originX + (col + 0.5) * view.cell,
     y: view.originY + (row + 0.5) * view.cell,
@@ -73,7 +60,7 @@ function stationById(layout: FloorLayout, id: StationId): StationDef {
   return station;
 }
 
-function drawGrid(ctx: CanvasRenderingContext2D, layout: FloorLayout, view: View): void {
+function drawGrid(ctx: CanvasRenderingContext2D, layout: FloorLayout, view: GridView): void {
   ctx.strokeStyle = "#3c434b";
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -94,7 +81,7 @@ function drawBelt(
   ctx: CanvasRenderingContext2D,
   layout: FloorLayout,
   belt: BeltDef,
-  view: View,
+  view: GridView,
   timeMs: number,
   model: FloorRenderModel,
 ): void {
@@ -115,38 +102,39 @@ function drawBelt(
   const beltW = view.cell * 0.42;
   const speed = 22 / Math.max(0.5, model.beltSpeed);
 
-  ctx.save();
-  ctx.translate(start.x, start.y);
-  ctx.rotate(angle);
+  const beltLayer = ctx;
+  beltLayer.save();
+  beltLayer.translate(start.x, start.y);
+  beltLayer.rotate(angle);
 
-  ctx.fillStyle = "#1c2024";
-  ctx.fillRect(0, -beltW / 2, length, beltW);
-  ctx.fillStyle = "#c4a35a";
-  ctx.fillRect(0, -beltW / 2, length, 3);
-  ctx.fillRect(0, beltW / 2 - 3, length, 3);
+  beltLayer.fillStyle = "#1c2024";
+  beltLayer.fillRect(0, -beltW / 2, length, beltW);
+  beltLayer.fillStyle = "#c4a35a";
+  beltLayer.fillRect(0, -beltW / 2, length, 3);
+  beltLayer.fillRect(0, beltW / 2 - 3, length, 3);
 
-  ctx.beginPath();
-  ctx.rect(0, -beltW / 2, length, beltW);
-  ctx.clip();
+  beltLayer.beginPath();
+  beltLayer.rect(0, -beltW / 2, length, beltW);
+  beltLayer.clip();
 
   const treadGap = view.cell * 0.28;
   const offset = ((timeMs / (18 / model.beltSpeed)) % treadGap + treadGap) % treadGap;
-  ctx.strokeStyle = "#4a5158";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
+  beltLayer.strokeStyle = "#4a5158";
+  beltLayer.lineWidth = 2;
+  beltLayer.beginPath();
   for (let x = -treadGap + offset; x < length; x += treadGap) {
-    ctx.moveTo(x, -beltW / 2 + 4);
-    ctx.lineTo(x + treadGap * 0.35, beltW / 2 - 4);
+    beltLayer.moveTo(x, -beltW / 2 + 4);
+    beltLayer.lineTo(x + treadGap * 0.35, beltW / 2 - 4);
   }
-  ctx.stroke();
+  beltLayer.stroke();
 
   const kitGap = view.cell * 0.9;
   const kitOffset = ((timeMs / speed) % kitGap + kitGap) % kitGap;
   for (let x = kitOffset; x < length - view.cell * 0.2; x += kitGap) {
-    drawKit(ctx, x, 0, view.cell * 0.22);
+    drawKit(beltLayer, x, 0, view.cell * 0.22);
   }
 
-  ctx.restore();
+  beltLayer.restore();
 }
 
 function drawKit(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
@@ -166,7 +154,7 @@ function drawKit(ctx: CanvasRenderingContext2D, x: number, y: number, size: numb
 function drawStation(
   ctx: CanvasRenderingContext2D,
   station: StationDef,
-  view: View,
+  view: GridView,
   model: FloorRenderModel,
 ): void {
   const { x, y } = cellCenter(view, station.cell.col, station.cell.row);
@@ -244,7 +232,7 @@ function drawShip(
 function drawQueues(
   ctx: CanvasRenderingContext2D,
   layout: FloorLayout,
-  view: View,
+  view: GridView,
   model: FloorRenderModel,
 ): void {
   const mold = stationById(layout, "mold");
@@ -265,7 +253,7 @@ function drawPile(ctx: CanvasRenderingContext2D, x: number, y: number, count: nu
 function drawScrapBin(
   ctx: CanvasRenderingContext2D,
   _layout: FloorLayout,
-  view: View,
+  view: GridView,
   model: FloorRenderModel,
 ): void {
   const { x, y } = cellCenter(view, 0, 5);
@@ -286,7 +274,7 @@ function drawScrapBin(
 function drawResinHopper(
   ctx: CanvasRenderingContext2D,
   layout: FloorLayout,
-  view: View,
+  view: GridView,
   model: FloorRenderModel,
 ): void {
   const mold = stationById(layout, "mold");
@@ -308,7 +296,7 @@ function drawResinHopper(
 function drawWarehouse(
   ctx: CanvasRenderingContext2D,
   layout: FloorLayout,
-  view: View,
+  view: GridView,
   model: FloorRenderModel,
 ): void {
   const ship = stationById(layout, "ship");
@@ -332,6 +320,42 @@ function drawWarehouse(
   ctx.font = `${Math.max(9, view.cell * 0.16)}px sans-serif`;
   ctx.textAlign = "center";
   ctx.fillText("WH", x, y - h / 2 - view.cell * 0.1);
+}
+
+function drawWorkers(
+  ctx: CanvasRenderingContext2D,
+  layout: FloorLayout,
+  view: GridView,
+  model: FloorRenderModel,
+): void {
+  const mold = stationById(layout, "mold");
+  const pack = stationById(layout, "pack");
+  const moldBase = cellCenter(view, mold.cell.col + 0.72, mold.cell.row);
+  const packBase = cellCenter(view, pack.cell.col + 0.72, pack.cell.row);
+  const dot = view.cell * 0.11;
+  for (let i = 0; i < model.crewAtMold; i += 1) {
+    drawWorkerDot(ctx, moldBase.x, moldBase.y + (i - 1) * dot * 1.6, dot);
+  }
+  for (let i = 0; i < model.crewAtPack; i += 1) {
+    drawWorkerDot(ctx, packBase.x, packBase.y + (i - 0.5) * dot * 1.6, dot);
+  }
+  if (model.downtimeFlash) {
+    ctx.fillStyle = "#e06666";
+    ctx.font = `${Math.max(9, view.cell * 0.14)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText("Down", moldBase.x, moldBase.y - view.cell * 0.35);
+  }
+}
+
+function drawWorkerDot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.fillStyle = "#9aa3ad";
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#d7dbe0";
+  ctx.beginPath();
+  ctx.arc(x, y - r * 1.3, r * 0.75, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function roundRect(

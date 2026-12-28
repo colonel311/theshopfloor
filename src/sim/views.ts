@@ -1,6 +1,6 @@
 import { unitsToCents, type Cents } from "./money";
 import { paceSnapshot } from "./player";
-import type { SimState } from "./types";
+import type { SimState, WeekResult } from "./types";
 
 export interface FloorView {
   readonly weekIndex: number;
@@ -8,7 +8,8 @@ export interface FloorView {
   readonly dayLabel: string;
   readonly scheduleKits: number;
   readonly monthSchedule: readonly number[];
-  readonly backlog: number;
+  readonly backlogIn: number;
+  readonly backlogOut: number;
   readonly dueKits: number;
   readonly shippedKits: number;
   readonly weekMade: number;
@@ -17,15 +18,17 @@ export interface FloorView {
   readonly resinGrams: number;
   readonly scrapKits: number;
   readonly crewHeadcount: number;
+  readonly crewAtMold: number;
+  readonly crewAtPack: number;
   readonly machineWear: number;
   readonly deliveryFillRate: number;
   readonly overtimeAllowed: boolean;
   readonly maintenanceDeferred: boolean;
   readonly pace: number;
   readonly aheadKits: number;
-  readonly warehouseKits: number;
+  readonly paceRatio: number;
   readonly bankedKits: number;
-  readonly weekResults: SimState["weekResults"];
+  readonly weekResults: readonly WeekResult[];
 }
 
 export interface DebugView {
@@ -42,13 +45,15 @@ export interface DebugView {
 export function projectFloor(state: SimState): FloorView {
   const pace = paceSnapshot(state);
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  const scheduleKits = state.schedule[state.clock.weekIndex] ?? 0;
   return {
     weekIndex: state.clock.weekIndex,
     dayIndex: state.clock.dayIndex,
     dayLabel: days[state.clock.dayIndex] ?? "",
-    scheduleKits: state.schedule[state.clock.weekIndex] ?? 0,
+    scheduleKits,
     monthSchedule: state.schedule,
-    backlog: state.backlog,
+    backlogIn: Math.max(0, state.weekDue - scheduleKits),
+    backlogOut: state.backlog,
     dueKits: state.weekDue,
     shippedKits: state.weekShipped,
     weekMade: state.weekMade,
@@ -57,13 +62,15 @@ export function projectFloor(state: SimState): FloorView {
     resinGrams: state.inventory.resinGrams,
     scrapKits: state.actuals.scrapKits,
     crewHeadcount: state.crew.headcount,
+    crewAtMold: state.crew.atMold,
+    crewAtPack: state.crew.atPack,
     machineWear: state.machine.wear,
     deliveryFillRate: state.starvation.deliveryFillRate,
     overtimeAllowed: state.starvation.overtimeAllowed,
     maintenanceDeferred: state.playerMaintenanceDefer || state.starvation.maintenanceDeferred,
     pace: state.weekPlan.pace,
     aheadKits: pace.aheadKits,
-    warehouseKits: state.inventory.finishedKits,
+    paceRatio: pace.paceRatio,
     bankedKits: state.inventory.finishedKits,
     weekResults: state.weekResults,
   };

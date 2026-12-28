@@ -2,7 +2,29 @@ import type { SimState, WeekPlan } from "./types";
 
 const PACE_MIN = 0.7;
 const PACE_MAX = 1.4;
-const HEAD_MIN = 2;
+
+export function defaultCrew(headcount: number): SimState["crew"] {
+  const atMold = Math.max(2, headcount - 1);
+  const atPack = headcount - atMold;
+  return {
+    headcount,
+    atMold,
+    atPack,
+    morale: 5,
+    availability: crewAvailability(atMold, atPack, headcount),
+  };
+}
+
+export function crewAvailability(atMold: number, atPack: number, headcount: number): number {
+  if (headcount <= 0) {
+    return 0;
+  }
+  const moldNeed = Math.max(1, Math.ceil(headcount * 0.55));
+  const packNeed = Math.max(1, Math.floor(headcount * 0.45));
+  const moldFactor = Math.min(1, atMold / moldNeed);
+  const packFactor = Math.min(1, atPack / packNeed);
+  return Math.min(1, moldFactor * packFactor);
+}
 
 export function defaultWeekPlan(state: SimState): WeekPlan {
   const due = state.weekDue;
@@ -29,32 +51,28 @@ export function applyWeekPlan(state: SimState, patch: Partial<WeekPlan>): SimSta
   return { ...state, weekPlan: next, playerOverridesWeek: true };
 }
 
-export function setCrewHeadcount(state: SimState, headcount: number): SimState {
-  const max = state.industry.crewHeadcount;
-  const next = clamp(Math.round(headcount), HEAD_MIN, max);
-  const availability = next / max;
+export function shiftCrewToMold(state: SimState, delta: number): SimState {
+  const atMold = clamp(state.crew.atMold + delta, 1, state.crew.headcount - 1);
+  const atPack = state.crew.headcount - atMold;
   return {
     ...state,
-    crew: { ...state.crew, headcount: next, availability },
+    crew: {
+      ...state.crew,
+      atMold,
+      atPack,
+      availability: crewAvailability(atMold, atPack, state.crew.headcount),
+    },
   };
 }
 
 export function setMachinePace(state: SimState, pace: number): SimState {
   const p = clamp(pace, PACE_MIN, PACE_MAX);
-  return {
-    ...state,
-    weekPlan: { ...state.weekPlan, pace: p },
-    playerOverridesWeek: true,
-  };
+  return { ...state, weekPlan: { ...state.weekPlan, pace: p } };
 }
 
 export function setScrapBias(state: SimState, bias: number): SimState {
   const scrapBias = clamp(bias, -0.05, 0.25);
-  return {
-    ...state,
-    weekPlan: { ...state.weekPlan, scrapBias },
-    playerOverridesWeek: true,
-  };
+  return { ...state, weekPlan: { ...state.weekPlan, scrapBias } };
 }
 
 export function setMaintenanceDefer(state: SimState, defer: boolean): SimState {
@@ -69,6 +87,7 @@ export function paceSnapshot(state: SimState): {
   readonly expectedMade: number;
   readonly actualMade: number;
   readonly aheadKits: number;
+  readonly paceRatio: number;
 } {
   const days = state.industry.calendar.daysPerWeek;
   const day = state.clock.dayIndex + 1;
@@ -80,10 +99,12 @@ export function paceSnapshot(state: SimState): {
         : state.weekDue;
   const expectedMade = Math.floor((target * day) / days);
   const actualMade = state.weekMade;
+  const paceRatio = target > 0 ? actualMade / Math.max(1, expectedMade) : 1;
   return {
     expectedMade,
     actualMade,
     aheadKits: actualMade - expectedMade,
+    paceRatio,
   };
 }
 

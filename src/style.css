@@ -44,6 +44,7 @@ body {
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+  overflow: hidden;
 }
 
 .floor {
@@ -56,14 +57,6 @@ body {
 .footer {
   flex: 0 0 auto;
   padding: 6px 8px 10px;
-}
-
-.day-tag {
-  position: absolute;
-  left: 10px;
-  top: 62px;
-  font-size: 13px;
-  pointer-events: none;
 }
 
 .schedule {
@@ -94,7 +87,8 @@ body {
   border-radius: 2px;
   position: relative;
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  justify-content: flex-end;
 }
 
 .week-bar.current {
@@ -111,24 +105,93 @@ body {
   border-radius: 2px;
 }
 
+.banked-segment {
+  width: 100%;
+  background: #6d747c;
+  border-radius: 2px;
+  opacity: 0.85;
+}
+
+.pace-marker {
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.pace-marker.ahead {
+  background: #6fcf97;
+}
+
+.pace-marker.behind {
+  background: #e06666;
+}
+
+.plan-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0;
+  font-size: 13px;
+}
+
+.plan-row .primary {
+  flex: 1 1 auto;
+  min-height: 44px;
+  border: none;
+  background: #d7dbe0;
+  color: #1a1d21;
+}
+
+.plan-ot {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid #3c434b;
+  background: #2b3036;
+  color: inherit;
+}
+
+.week-stack.tappable {
+  cursor: pointer;
+}
+
+.pace-made.ahead {
+  color: #6fcf97;
+}
+
+.pace-made.behind {
+  color: #e06666;
+}
+
+.popover {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 140px;
+  padding: 6px;
+  background: #1a1d21;
+  border: 1px solid #3c434b;
+}
+
+.popover button {
+  min-height: 40px;
+  border: 1px solid #3c434b;
+  background: #2b3036;
+  color: inherit;
+  text-align: left;
+}
+
 .week-label {
   font-size: 11px;
 }
 
 .schedule-pace {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 4px;
   font-size: 13px;
-}
-
-.schedule-marker.ahead {
-  color: #6fcf97;
-}
-
-.schedule-marker.behind {
-  color: #e06666;
+  margin-top: 2px;
 }
 
 .panel {
@@ -198,25 +261,6 @@ body {
 
 .review-badge.miss {
   color: #e06666;
-}
-
-.floor-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.floor-controls button {
-  flex: 1 1 calc(33% - 6px);
-  min-height: 40px;
-  border: 1px solid #3c434b;
-  background: #2b3036;
-  color: inherit;
-  font-size: 12px;
-}
-
-.floor-controls button.on {
-  border-color: #d7dbe0;
 }
 
 .playback {

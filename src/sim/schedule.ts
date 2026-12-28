@@ -35,6 +35,7 @@ export function closeWeek(input: WeekShipInput): WeekResult {
     dueKits,
     madeKits: input.madeKits,
     shippedKits: shipped.shippedKits,
+    scrapKits: 0,
     backlogOut: shipped.backlogOut,
     bankedKits: shipped.bankedKits,
   };

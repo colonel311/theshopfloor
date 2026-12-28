@@ -24,6 +24,7 @@ import {
   unitsToCents,
 } from "./money";
 import { createRng, nextFloat } from "./rng";
+import { crewAvailability, defaultCrew } from "./player";
 import { changeoverMinutes, closeWeek, weekDue } from "./schedule";
 import { deriveStarvation } from "./starvation";
 import {
@@ -95,7 +96,7 @@ export function createSim(
       wipKits: 0,
       finishedKits: industry.starting.finishedKits,
     },
-    crew: { headcount: industry.crewHeadcount, morale: 5, availability: 1 },
+    crew: defaultCrew(industry.crewHeadcount),
     machine: { wear: 0, currentKitId: industry.kits[0].id },
     cashCents: asCents(industry.starting.cashCents),
     receivables: [],
@@ -124,6 +125,7 @@ export function createSim(
     playerOverridesWeek: false,
     playerMaintenanceDefer: false,
     overtimeTonight: false,
+    weekScrapAtStart: 0,
   };
   return startWeek(state);
 }
@@ -209,6 +211,11 @@ function startWeek(state: SimState): SimState {
     weekShipped: 0,
     weekPlan,
     overtimeTonight: false,
+    weekScrapAtStart: state.actuals.scrapKits,
+    crew: {
+      ...state.crew,
+      availability: crewAvailability(state.crew.atMold, state.crew.atPack, state.crew.headcount),
+    },
   };
   const turned = runWeeklyActors(planned);
   return placeResinOrder(turned.state, turned.starvation.deliveryFillRate);
@@ -347,13 +354,7 @@ function produceDay(state: SimState): SimState {
     kit.id,
     state.industry.changeoverMinutes,
   );
-  const spreadOt =
-    state.weekPlan.overtimeMinutes > 0
-      ? Math.floor(state.weekPlan.overtimeMinutes / state.industry.calendar.daysPerWeek)
-      : 0;
-  const tonightOt = state.overtimeTonight ? 120 : 0;
-  const overtimeMinutes =
-    state.starvation.overtimeAllowed && (tonightOt > 0 || spreadOt > 0) ? tonightOt || spreadOt : 0;
+  const overtimeMinutes = dailyOvertimeMinutes(state);
   if (state.weekPlan.overtimeMinutes > 0 && !state.starvation.overtimeAllowed) {
     state = log(
       state,
@@ -366,7 +367,8 @@ function produceDay(state: SimState): SimState {
   const regularMachine = Math.floor(
     state.industry.calendar.regularMinutesPerDay * state.crew.availability,
   );
-  const machineAvailable = Math.max(0, regularMachine + overtimeMinutes - changeover);
+  const downtime = maintenanceDowntimeMinutes(state);
+  const machineAvailable = Math.max(0, regularMachine + overtimeMinutes - changeover - downtime);
   const cycle = Math.max(1, Math.round(state.industry.cycleMinutes / state.weekPlan.pace));
   const capacity = Math.floor(machineAvailable / cycle);
   const remainingGood =
@@ -708,6 +710,7 @@ function finishWeek(state: SimState): SimState {
   const recorded = {
     ...result,
     shippedKits: state.weekShipped,
+    scrapKits: Math.max(0, state.actuals.scrapKits - state.weekScrapAtStart),
     backlogOut: state.weekDue - state.weekShipped,
     bankedKits: state.inventory.finishedKits,
   };
@@ -888,6 +891,36 @@ function trueUpRawInventory(
     debit("rawInventory", delta),
     credit(varianceAccount, delta),
   ]);
+}
+
+function dailyOvertimeMinutes(state: SimState): number {
+  if (!state.starvation.overtimeAllowed || state.weekPlan.overtimeMinutes <= 0) {
+    return 0;
+  }
+  if (state.overtimeTonight) {
+    return 120;
+  }
+  if (state.playerOverridesWeek) {
+    return Math.floor(
+      state.weekPlan.overtimeMinutes / state.industry.calendar.daysPerWeek,
+    );
+  }
+  return state.weekPlan.overtimeMinutes;
+}
+
+function maintenanceDowntimeMinutes(state: SimState): number {
+  const deferred =
+    state.playerMaintenanceDefer || state.starvation.maintenanceDeferred;
+  if (deferred) {
+    return 20 + Math.min(30, state.machine.wear * 3);
+  }
+  if (state.machine.wear > 6) {
+    return 35;
+  }
+  if (state.machine.wear > 3) {
+    return 12;
+  }
+  return 0;
 }
 
 function dailyCapacity(state: SimState): number {
