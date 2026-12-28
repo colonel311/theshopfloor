@@ -157,6 +157,11 @@ body {
   cursor: pointer;
 }
 
+.week-stack.tappable .week-bar.current {
+  outline: 2px solid #d7dbe0;
+  outline-offset: 2px;
+}
+
 .pace-made.ahead {
   color: #6fcf97;
 }

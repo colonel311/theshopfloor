@@ -271,8 +271,11 @@ export interface SimState {
   readonly weekResults: readonly WeekResult[];
   readonly monthClose: MonthClose | null;
   readonly finished: boolean;
-  readonly playerOverridesWeek: boolean;
+  readonly playerOverridesMakeTarget: boolean;
+  readonly playerOverridesOvertime: boolean;
+  readonly playerOverridesRefill: boolean;
   readonly playerMaintenanceDefer: boolean;
   readonly overtimeTonight: boolean;
+  readonly weekResinOrderPlaced: boolean;
   readonly weekScrapAtStart: number;
 }

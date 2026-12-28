@@ -122,9 +122,12 @@ export function createSim(
     weekResults: [],
     monthClose: null,
     finished: false,
-    playerOverridesWeek: false,
+    playerOverridesMakeTarget: false,
+    playerOverridesOvertime: false,
+    playerOverridesRefill: false,
     playerMaintenanceDefer: false,
     overtimeTonight: false,
+    weekResinOrderPlaced: false,
     weekScrapAtStart: 0,
   };
   return startWeek(state);
@@ -147,8 +150,16 @@ export function advanceDay(state: SimState): SimState {
   if (state.finished) {
     return state;
   }
-  let next = receiveDeliveries(state);
+  let next = state;
+  if (next.clock.dayIndex === 0 && !next.weekResinOrderPlaced) {
+    next = placeResinOrder(next, next.starvation.deliveryFillRate);
+    next = { ...next, weekResinOrderPlaced: true };
+  }
+  next = receiveDeliveries(next);
   next = produceDay(next);
+  if (next.overtimeTonight) {
+    next = { ...next, overtimeTonight: false };
+  }
   next = collectReceivables(next);
   if (next.clock.dayIndex === next.industry.calendar.daysPerWeek - 1) {
     next = shipDay(next);
@@ -190,20 +201,16 @@ export function planFor(strategy: StrategyId, dueKits: number, finishedKits: num
 function startWeek(state: SimState): SimState {
   const due = weekDue(state.schedule[state.clock.weekIndex] ?? 0, state.backlog);
   const autoPlan = planFor(state.strategy, due, state.inventory.finishedKits);
-  const weekPlan: WeekPlan = state.playerOverridesWeek
-    ? {
-        ...state.weekPlan,
-        makeTarget:
-          state.weekPlan.makeTarget === "capacity"
-            ? "capacity"
-            : Math.max(
-                0,
-                typeof state.weekPlan.makeTarget === "number"
-                  ? state.weekPlan.makeTarget
-                  : (autoPlan.makeTarget === "capacity" ? due : autoPlan.makeTarget),
-              ),
-      }
-    : autoPlan;
+  const weekPlan: WeekPlan = {
+    ...autoPlan,
+    makeTarget: autoPlan.makeTarget,
+    overtimeMinutes: state.playerOverridesOvertime
+      ? state.weekPlan.overtimeMinutes
+      : autoPlan.overtimeMinutes,
+    materialRefillGrams: state.playerOverridesRefill
+      ? state.weekPlan.materialRefillGrams
+      : autoPlan.materialRefillGrams,
+  };
   const planned: SimState = {
     ...state,
     weekDue: due,
@@ -218,7 +225,7 @@ function startWeek(state: SimState): SimState {
     },
   };
   const turned = runWeeklyActors(planned);
-  return placeResinOrder(turned.state, turned.starvation.deliveryFillRate);
+  return { ...turned.state, weekResinOrderPlaced: false };
 }
 
 function startNextDay(state: SimState): SimState {
@@ -355,7 +362,10 @@ function produceDay(state: SimState): SimState {
     state.industry.changeoverMinutes,
   );
   const overtimeMinutes = dailyOvertimeMinutes(state);
-  if (state.weekPlan.overtimeMinutes > 0 && !state.starvation.overtimeAllowed) {
+  if (
+    (state.overtimeTonight || state.weekPlan.overtimeMinutes > 0) &&
+    !state.starvation.overtimeAllowed
+  ) {
     state = log(
       state,
       "floor",
@@ -893,14 +903,17 @@ function trueUpRawInventory(
   ]);
 }
 
-function dailyOvertimeMinutes(state: SimState): number {
-  if (!state.starvation.overtimeAllowed || state.weekPlan.overtimeMinutes <= 0) {
+export function dailyOvertimeMinutes(state: SimState): number {
+  if (!state.starvation.overtimeAllowed) {
     return 0;
   }
   if (state.overtimeTonight) {
     return 120;
   }
-  if (state.playerOverridesWeek) {
+  if (state.weekPlan.overtimeMinutes <= 0) {
+    return 0;
+  }
+  if (state.playerOverridesOvertime) {
     return Math.floor(
       state.weekPlan.overtimeMinutes / state.industry.calendar.daysPerWeek,
     );

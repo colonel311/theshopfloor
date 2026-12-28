@@ -55,7 +55,7 @@ export function mountScheduleStrip(): ScheduleStrip {
     planState = {
       ...planState,
       weekPlan: { ...planState.weekPlan, overtimeMinutes: nextOt },
-      playerOverridesWeek: true,
+      playerOverridesOvertime: true,
     };
     syncPlanLabels();
     onPlan?.(planState);
@@ -135,19 +135,26 @@ export function mountScheduleStrip(): ScheduleStrip {
           bar.append(marker);
         }
         if (phase === "week-plan" && i === view.weekIndex) {
-          bar.addEventListener("click", () => {
+          bar.addEventListener("click", (ev) => {
             if (!planState) {
               return;
             }
+            const due = planState.weekDue;
             const current =
               planState.weekPlan.makeTarget === "capacity"
-                ? planState.weekDue + 50
+                ? Math.round(due * 1.4)
                 : (planState.weekPlan.makeTarget as number);
-            const next = current >= planState.weekDue * 1.4 ? ("capacity" as const) : current + 25;
+            const rect = bar.getBoundingClientRect();
+            const raise = ev.clientX >= rect.left + rect.width / 2;
+            const next = raise
+              ? current >= due * 1.4
+                ? ("capacity" as const)
+                : current + 25
+              : Math.max(0, current - 25);
             planState = {
               ...planState,
               weekPlan: { ...planState.weekPlan, makeTarget: next },
-              playerOverridesWeek: true,
+              playerOverridesMakeTarget: true,
             };
             syncPlanLabels();
             onPlan?.(planState);
