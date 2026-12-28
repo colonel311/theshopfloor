@@ -1,5 +1,7 @@
 export interface Shell {
   readonly canvas: HTMLCanvasElement;
+  readonly stage: HTMLElement;
+  readonly footer: HTMLElement;
 }
 
 export function mountShell(root: HTMLElement): Shell {
@@ -8,17 +10,18 @@ export function mountShell(root: HTMLElement): Shell {
   const frame = document.createElement("div");
   frame.className = "frame";
 
-  const header = document.createElement("header");
-  header.className = "header";
-  const title = document.createElement("h1");
-  title.textContent = "The Shop Floor";
-  header.append(title);
+  const stage = document.createElement("div");
+  stage.className = "stage";
 
   const canvas = document.createElement("canvas");
   canvas.className = "floor";
   canvas.setAttribute("aria-label", "Factory floor");
 
-  frame.append(header, canvas);
+  const footer = document.createElement("footer");
+  footer.className = "footer";
+
+  stage.append(canvas);
+  frame.append(stage, footer);
   root.append(frame);
-  return { canvas };
+  return { canvas, stage, footer };
 }

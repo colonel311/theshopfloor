@@ -121,6 +121,9 @@ export function createSim(
     weekResults: [],
     monthClose: null,
     finished: false,
+    playerOverridesWeek: false,
+    playerMaintenanceDefer: false,
+    overtimeTonight: false,
   };
   return startWeek(state);
 }
@@ -160,8 +163,9 @@ export function advanceDay(state: SimState): SimState {
 }
 
 export function planFor(strategy: StrategyId, dueKits: number, finishedKits: number): WeekPlan {
+  const refill = 0;
   if (strategy === "greedy-build-ahead") {
-    return { makeTarget: "capacity", overtimeMinutes: 0, pace: 1, scrapBias: 0 };
+    return { makeTarget: "capacity", overtimeMinutes: 0, pace: 1, scrapBias: 0, materialRefillGrams: refill };
   }
   if (strategy === "scrap-overtime") {
     return {
@@ -169,6 +173,7 @@ export function planFor(strategy: StrategyId, dueKits: number, finishedKits: num
       overtimeMinutes: 120,
       pace: 1.2,
       scrapBias: 0.12,
+      materialRefillGrams: refill,
     };
   }
   return {
@@ -176,17 +181,34 @@ export function planFor(strategy: StrategyId, dueKits: number, finishedKits: num
     overtimeMinutes: 0,
     pace: 1,
     scrapBias: 0,
+    materialRefillGrams: refill,
   };
 }
 
 function startWeek(state: SimState): SimState {
   const due = weekDue(state.schedule[state.clock.weekIndex] ?? 0, state.backlog);
+  const autoPlan = planFor(state.strategy, due, state.inventory.finishedKits);
+  const weekPlan: WeekPlan = state.playerOverridesWeek
+    ? {
+        ...state.weekPlan,
+        makeTarget:
+          state.weekPlan.makeTarget === "capacity"
+            ? "capacity"
+            : Math.max(
+                0,
+                typeof state.weekPlan.makeTarget === "number"
+                  ? state.weekPlan.makeTarget
+                  : (autoPlan.makeTarget === "capacity" ? due : autoPlan.makeTarget),
+              ),
+      }
+    : autoPlan;
   const planned: SimState = {
     ...state,
     weekDue: due,
     weekMade: 0,
     weekShipped: 0,
-    weekPlan: planFor(state.strategy, due, state.inventory.finishedKits),
+    weekPlan,
+    overtimeTonight: false,
   };
   const turned = runWeeklyActors(planned);
   return placeResinOrder(turned.state, turned.starvation.deliveryFillRate);
@@ -222,7 +244,8 @@ function placeResinOrder(state: SimState, fillRate: number): SimState {
   );
   const needGrams =
     Math.ceil((plannedKits + leadCoverKits) * card.resinGrams * 1.08) +
-    state.industry.safetyResinGrams -
+    state.industry.safetyResinGrams +
+    state.weekPlan.materialRefillGrams -
     state.inventory.resinGrams -
     inboundGrams(state);
   if (needGrams <= 0) {
@@ -324,10 +347,13 @@ function produceDay(state: SimState): SimState {
     kit.id,
     state.industry.changeoverMinutes,
   );
-  const overtimeMinutes =
-    state.starvation.overtimeAllowed && state.weekPlan.overtimeMinutes > 0
-      ? state.weekPlan.overtimeMinutes
+  const spreadOt =
+    state.weekPlan.overtimeMinutes > 0
+      ? Math.floor(state.weekPlan.overtimeMinutes / state.industry.calendar.daysPerWeek)
       : 0;
+  const tonightOt = state.overtimeTonight ? 120 : 0;
+  const overtimeMinutes =
+    state.starvation.overtimeAllowed && (tonightOt > 0 || spreadOt > 0) ? tonightOt || spreadOt : 0;
   if (state.weekPlan.overtimeMinutes > 0 && !state.starvation.overtimeAllowed) {
     state = log(
       state,
@@ -468,7 +494,9 @@ function produceDay(state: SimState): SimState {
     ]);
   }
 
-  const wearDelta = state.starvation.maintenanceDeferred ? 2 : 0;
+  const maintenanceDeferred =
+    state.playerMaintenanceDefer || state.starvation.maintenanceDeferred;
+  const wearDelta = maintenanceDeferred ? 2 : 0;
   let next: SimState = {
     ...state,
     rng,
@@ -602,14 +630,16 @@ function payFixedOverhead(state: SimState): SimState {
     (state.industry.standards.monthlyFixedOhCents - state.industry.standards.monthlyPreventiveOhCents) /
       weeks,
   );
-  const pm = state.starvation.maintenanceDeferred ? 0 : preventive;
+  const maintenanceDeferred =
+    state.playerMaintenanceDefer || state.starvation.maintenanceDeferred;
+  const pm = maintenanceDeferred ? 0 : preventive;
   const amount = asCents(base + pm);
   let next: SimState = {
     ...state,
     cashCents: subCents(state.cashCents, amount),
     machine: {
       ...state.machine,
-      wear: state.starvation.maintenanceDeferred ? state.machine.wear : Math.max(0, state.machine.wear - 1),
+      wear: maintenanceDeferred ? state.machine.wear : Math.max(0, state.machine.wear - 1),
     },
     actuals: {
       ...state.actuals,
@@ -622,7 +652,7 @@ function payFixedOverhead(state: SimState): SimState {
       credit("cash", centsToUnits(amount)),
     ]),
   };
-  if (state.starvation.maintenanceDeferred) {
+  if (maintenanceDeferred) {
     next = log(next, "floor", "maintenance-deferred", lastCause(next, "maintenance"), "Machine wear rose");
   }
   return next;

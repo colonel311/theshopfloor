@@ -1,5 +1,15 @@
 export { miniaturesIndustry } from "../data/miniatures";
 export { createSim, simulateMonth, advanceDay, planFor } from "./engine";
+export {
+  applyWeekPlan,
+  defaultWeekPlan,
+  setCrewHeadcount,
+  setMachinePace,
+  setScrapBias,
+  setMaintenanceDefer,
+  setOvertimeTonight,
+  paceSnapshot,
+} from "./player";
 export { standardCostCard } from "./costing";
 export { changeoverMinutes, closeWeek, shipAgainstDue, weekDue } from "./schedule";
 export { deriveStarvation } from "./starvation";

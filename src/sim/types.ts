@@ -75,6 +75,7 @@ export interface WeekPlan {
   readonly overtimeMinutes: number;
   readonly pace: number;
   readonly scrapBias: number;
+  readonly materialRefillGrams: number;
 }
 
 export interface Clock {
@@ -267,4 +268,7 @@ export interface SimState {
   readonly weekResults: readonly WeekResult[];
   readonly monthClose: MonthClose | null;
   readonly finished: boolean;
+  readonly playerOverridesWeek: boolean;
+  readonly playerMaintenanceDefer: boolean;
+  readonly overtimeTonight: boolean;
 }
