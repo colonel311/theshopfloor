@@ -127,6 +127,7 @@ export function createSim(
     playerOverridesRefill: false,
     playerMaintenanceDefer: false,
     overtimeTonight: false,
+    weekResinOrderPlaced: false,
     weekScrapAtStart: 0,
   };
   return startWeek(state);
@@ -149,8 +150,16 @@ export function advanceDay(state: SimState): SimState {
   if (state.finished) {
     return state;
   }
-  let next = receiveDeliveries(state);
+  let next = state;
+  if (next.clock.dayIndex === 0 && !next.weekResinOrderPlaced) {
+    next = placeResinOrder(next, next.starvation.deliveryFillRate);
+    next = { ...next, weekResinOrderPlaced: true };
+  }
+  next = receiveDeliveries(next);
   next = produceDay(next);
+  if (next.overtimeTonight) {
+    next = { ...next, overtimeTonight: false };
+  }
   next = collectReceivables(next);
   if (next.clock.dayIndex === next.industry.calendar.daysPerWeek - 1) {
     next = shipDay(next);
@@ -216,7 +225,7 @@ function startWeek(state: SimState): SimState {
     },
   };
   const turned = runWeeklyActors(planned);
-  return placeResinOrder(turned.state, turned.starvation.deliveryFillRate);
+  return { ...turned.state, weekResinOrderPlaced: false };
 }
 
 function startNextDay(state: SimState): SimState {
@@ -353,7 +362,10 @@ function produceDay(state: SimState): SimState {
     state.industry.changeoverMinutes,
   );
   const overtimeMinutes = dailyOvertimeMinutes(state);
-  if (state.weekPlan.overtimeMinutes > 0 && !state.starvation.overtimeAllowed) {
+  if (
+    (state.overtimeTonight || state.weekPlan.overtimeMinutes > 0) &&
+    !state.starvation.overtimeAllowed
+  ) {
     state = log(
       state,
       "floor",

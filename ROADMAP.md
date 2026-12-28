@@ -407,6 +407,10 @@ In scope:
 
 Lettered slices (one PR each): **v0.7a** expanded event pool · **v0.7b** more kits + sequence discipline · **v0.7c** purchasing depth (physical weekly) · **v0.7d** crew depth + shift leads · **v0.7e** board targets + first warning.
 
+#### v0.7c — Purchasing depth (physical weekly)
+
+Quantities, lead time, and stockout risk at weekly zoom; price and terms stay hidden until management zoom. Optional **expedite** (pay to shorten lead) as a future lever: real floor cost, ledger expense/variance, never instant supply. As BOMs grow with **prestige industries**, lead times and reorder points scale with raw-material complexity (multi-input cards), not one-off UI hacks.
+
 ### v0.8 — Q2–Q3: monthly/quarterly tiers and managers
 
 **Goal:** Month-end becomes the game; the floor runs on systems. Quarterly choices unlock.
@@ -657,3 +661,4 @@ Not scheduled. Revisit only through a design decision in the log.
 | 2026-12-25 | Reds carry zoom-relative causes; upstream reasons show as symptoms only; ignoring a red accrues downstream impact |
 | 2026-12-25 | The full factory exists and is simulated at all times; zoom unlocks knowledge/responsibility, not existence; prestige players know day-one actions impact the whole business |
 | 2026-12-28 | Milestones ship as **lettered slices** (one slice = one PR, one goal, short gate). Review rule: one fix pass per failed gate; minor leftovers → later slice in `docs/KNOWN_BUGS.md`; ledger breaks never deferred. Deferred bugs logged in KNOWN_BUGS; fixing slice removes entry. **v0.3a** = PR #3 baseline (`838cb45`); **v0.3b/c** = working choices + readable floor. **Full visible rework-vs-scrap routing** timing → **v0.4c** (day choice remains per zoom ladder). Parked ledger follow-ups → **v0.6a**. |
+| 2026-12-28 | Supply always uses real supplier lead time (no instant resin). Pay-to-expedite may arrive later as an optional weekly/management lever with hidden floor cost posted to the ledger. Raw-material complexity in prestige BOMs drives lead times and reorder points as data, not expedite shortcuts. |
