@@ -1,22 +1,34 @@
 import { unitsToCents, type Cents } from "./money";
-import type { SimState } from "./types";
+import { paceSnapshot } from "./player";
+import type { SimState, WeekResult } from "./types";
 
 export interface FloorView {
   readonly weekIndex: number;
   readonly dayIndex: number;
+  readonly dayLabel: string;
   readonly scheduleKits: number;
-  readonly backlog: number;
+  readonly monthSchedule: readonly number[];
+  readonly backlogIn: number;
+  readonly backlogOut: number;
   readonly dueKits: number;
   readonly shippedKits: number;
+  readonly weekMade: number;
   readonly finishedKits: number;
   readonly wipKits: number;
   readonly resinGrams: number;
   readonly scrapKits: number;
   readonly crewHeadcount: number;
+  readonly crewAtMold: number;
+  readonly crewAtPack: number;
   readonly machineWear: number;
   readonly deliveryFillRate: number;
   readonly overtimeAllowed: boolean;
   readonly maintenanceDeferred: boolean;
+  readonly pace: number;
+  readonly aheadKits: number;
+  readonly paceRatio: number;
+  readonly bankedKits: number;
+  readonly weekResults: readonly WeekResult[];
 }
 
 export interface DebugView {
@@ -31,22 +43,36 @@ export interface DebugView {
 }
 
 export function projectFloor(state: SimState): FloorView {
+  const pace = paceSnapshot(state);
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  const scheduleKits = state.schedule[state.clock.weekIndex] ?? 0;
   return {
     weekIndex: state.clock.weekIndex,
     dayIndex: state.clock.dayIndex,
-    scheduleKits: state.schedule[state.clock.weekIndex] ?? 0,
-    backlog: state.backlog,
+    dayLabel: days[state.clock.dayIndex] ?? "",
+    scheduleKits,
+    monthSchedule: state.schedule,
+    backlogIn: Math.max(0, state.weekDue - scheduleKits),
+    backlogOut: state.backlog,
     dueKits: state.weekDue,
     shippedKits: state.weekShipped,
+    weekMade: state.weekMade,
     finishedKits: state.inventory.finishedKits,
     wipKits: state.inventory.wipKits,
     resinGrams: state.inventory.resinGrams,
     scrapKits: state.actuals.scrapKits,
     crewHeadcount: state.crew.headcount,
+    crewAtMold: state.crew.atMold,
+    crewAtPack: state.crew.atPack,
     machineWear: state.machine.wear,
     deliveryFillRate: state.starvation.deliveryFillRate,
     overtimeAllowed: state.starvation.overtimeAllowed,
-    maintenanceDeferred: state.starvation.maintenanceDeferred,
+    maintenanceDeferred: state.playerMaintenanceDefer || state.starvation.maintenanceDeferred,
+    pace: state.weekPlan.pace,
+    aheadKits: pace.aheadKits,
+    paceRatio: pace.paceRatio,
+    bankedKits: state.inventory.finishedKits,
+    weekResults: state.weekResults,
   };
 }
 

@@ -75,6 +75,7 @@ export interface WeekPlan {
   readonly overtimeMinutes: number;
   readonly pace: number;
   readonly scrapBias: number;
+  readonly materialRefillGrams: number;
 }
 
 export interface Clock {
@@ -92,6 +93,8 @@ export interface InventoryQty {
 
 export interface CrewState {
   readonly headcount: number;
+  readonly atMold: number;
+  readonly atPack: number;
   readonly morale: number;
   readonly availability: number;
 }
@@ -209,6 +212,7 @@ export interface WeekResult {
   readonly dueKits: number;
   readonly madeKits: number;
   readonly shippedKits: number;
+  readonly scrapKits: number;
   readonly backlogOut: number;
   readonly bankedKits: number;
 }
@@ -267,4 +271,8 @@ export interface SimState {
   readonly weekResults: readonly WeekResult[];
   readonly monthClose: MonthClose | null;
   readonly finished: boolean;
+  readonly playerOverridesWeek: boolean;
+  readonly playerMaintenanceDefer: boolean;
+  readonly overtimeTonight: boolean;
+  readonly weekScrapAtStart: number;
 }

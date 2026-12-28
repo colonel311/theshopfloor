@@ -39,6 +39,7 @@ describe("schedule and backlog math", () => {
       dueKits: 12,
       madeKits: 15,
       shippedKits: 12,
+      scrapKits: 0,
       backlogOut: 0,
       bankedKits: 3,
     });

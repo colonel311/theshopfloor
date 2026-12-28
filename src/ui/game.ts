@@ -1,0 +1,286 @@
+import { floorLayout } from "../data/floor";
+import { drawFloor } from "../render/floor";
+import { hitTestFloor } from "../render/hit";
+import { floorRenderModel } from "../render/model";
+import { advanceDay, createSim, projectFloor } from "../sim";
+import {
+  applyWeekPlan,
+  defaultWeekPlan,
+  setMachinePace,
+  setMaintenanceDefer,
+  setOvertimeTonight,
+  setScrapBias,
+  shiftCrewToMold,
+} from "../sim/player";
+import type { SimState, WeekResult } from "../sim/types";
+import { mountMonthCompletePanel } from "./monthComplete";
+import { mountPlaybackBar } from "./playback";
+import { mountPopover } from "./popover";
+import { mountWeekReviewPanel } from "./review";
+import { mountScheduleStrip } from "./schedule";
+import { mountShell } from "./shell";
+
+type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
+
+export function mountGame(root: HTMLElement): void {
+  let state = createSim(7, "schedule-true");
+  let phase: Phase = "week-plan";
+  let msPerDay = 650;
+  let playing = false;
+  let lastTick = 0;
+  let accumulator = 0;
+  let lastReview: WeekResult | null = null;
+
+  const shell = mountShell(root);
+  const schedule = mountScheduleStrip();
+  const review = mountWeekReviewPanel();
+  const monthComplete = mountMonthCompletePanel();
+  const playback = mountPlaybackBar();
+  const popover = mountPopover(shell.stage, shell.canvas);
+
+  shell.stage.insertBefore(schedule.root, shell.canvas);
+  shell.stage.append(review.root, monthComplete.root);
+  shell.footer.append(playback.root);
+
+  const context = shell.canvas.getContext("2d");
+  if (!context) {
+    throw new Error("Canvas 2D unavailable");
+  }
+  const ctx: CanvasRenderingContext2D = context;
+
+  function apply(next: SimState): void {
+    state = next;
+    if (phase === "week-plan") {
+      schedule.setPlanState(state);
+    }
+    paint();
+  }
+
+  schedule.onPlanChange(apply);
+
+  schedule.onRunWeek(() => {
+    if (phase !== "week-plan") {
+      return;
+    }
+    if (!state.playerOverridesWeek) {
+      state = { ...state, weekPlan: defaultWeekPlan(state) };
+    }
+    review.hide();
+    monthComplete.hide();
+    popover.close();
+    phase = "playback";
+    playing = true;
+    lastTick = 0;
+    accumulator = 0;
+    playback.setPlaying(true);
+    paint();
+  });
+
+  review.onContinue(() => {
+    review.hide();
+    const weeksDone = state.weekResults.length;
+    if (state.finished || weeksDone >= state.industry.calendar.weeksPerMonth) {
+      phase = "month-complete";
+      monthComplete.show(state);
+      paint();
+      return;
+    }
+    state = { ...state, playerOverridesWeek: false };
+    phase = "week-plan";
+    schedule.setPlanState(state);
+    paint();
+  });
+
+  playback.onPause(() => {
+    playing = false;
+  });
+  playback.onPlay(() => {
+    playing = true;
+    lastTick = performance.now();
+  });
+  playback.onSpeed((ms) => {
+    msPerDay = ms;
+  });
+
+  function actionsForTarget(
+    target: ReturnType<typeof hitTestFloor>,
+    x: number,
+    y: number,
+  ): void {
+    if (!target) {
+      return;
+    }
+    if (phase === "week-plan") {
+      if (target === "resin") {
+        popover.open(x, y, [
+          { id: "refill+50", label: "Add 50 kg resin" },
+          { id: "refill-50", label: "Remove 50 kg order" },
+        ]);
+        return;
+      }
+      if (target === "mold" || target === "worker-mold") {
+        popover.open(x, y, [{ id: "make-up", label: "Raise make target" }]);
+      }
+      return;
+    }
+    if (phase !== "playback") {
+      return;
+    }
+    const otOff = !state.starvation.overtimeAllowed;
+    const actions =
+      target === "mold"
+        ? [
+            { id: "pace-up", label: "Faster" },
+            { id: "pace-down", label: "Slower" },
+            { id: "maint", label: state.playerMaintenanceDefer ? "Run maintenance" : "Skip maintenance" },
+          ]
+        : target === "worker-mold" || target === "worker-pack"
+          ? [
+              { id: "crew-mold", label: "Move to mold" },
+              { id: "crew-pack", label: "Move to pack" },
+            ]
+          : target === "scrap"
+            ? [
+                { id: "more-rework", label: "More rework" },
+                { id: "more-scrap", label: "More scrap" },
+              ]
+            : target === "ship" || target === "warehouse"
+              ? [{ id: "ot", label: state.overtimeTonight ? "OT off tonight" : "OT tonight", disabled: otOff }]
+              : [];
+    if (actions.length > 0) {
+      popover.open(x, y, actions);
+    }
+  }
+
+  popover.onPick((id) => {
+    if (phase === "week-plan") {
+      if (id === "refill+50") {
+        apply(
+          applyWeekPlan(state, {
+            materialRefillGrams: state.weekPlan.materialRefillGrams + 50_000,
+          }),
+        );
+      } else if (id === "refill-50") {
+        apply(
+          applyWeekPlan(state, {
+            materialRefillGrams: Math.max(0, state.weekPlan.materialRefillGrams - 50_000),
+          }),
+        );
+      } else if (id === "make-up") {
+        const cur =
+          state.weekPlan.makeTarget === "capacity"
+            ? state.weekDue
+            : (state.weekPlan.makeTarget as number);
+        apply(applyWeekPlan(state, { makeTarget: cur + 25 }));
+      }
+      return;
+    }
+    if (id === "pace-up") {
+      apply(setMachinePace(state, state.weekPlan.pace + 0.1));
+    } else if (id === "pace-down") {
+      apply(setMachinePace(state, state.weekPlan.pace - 0.1));
+    } else if (id === "maint") {
+      apply(setMaintenanceDefer(state, !state.playerMaintenanceDefer));
+    } else if (id === "crew-mold") {
+      apply(shiftCrewToMold(state, 1));
+    } else if (id === "crew-pack") {
+      apply(shiftCrewToMold(state, -1));
+    } else if (id === "more-rework") {
+      apply(setScrapBias(state, state.weekPlan.scrapBias - 0.03));
+    } else if (id === "more-scrap") {
+      apply(setScrapBias(state, state.weekPlan.scrapBias + 0.03));
+    } else if (id === "ot") {
+      apply(setOvertimeTonight(state, !state.overtimeTonight));
+    }
+  });
+
+  function onCanvasTap(clientX: number, clientY: number): void {
+    const rect = shell.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const target = hitTestFloor(floorLayout, rect.width, rect.height, x, y);
+    const stageRect = shell.stage.getBoundingClientRect();
+    actionsForTarget(target, clientX - stageRect.left, clientY - stageRect.top);
+  }
+
+  shell.canvas.addEventListener("click", (ev) => {
+    onCanvasTap(ev.clientX, ev.clientY);
+  });
+
+  function paint(): void {
+    const view = projectFloor(state);
+    schedule.update(view, phase);
+    if (phase === "week-plan") {
+      schedule.setPlanState(state);
+    }
+
+    const dpr = window.devicePixelRatio || 1;
+    const rect = shell.canvas.getBoundingClientRect();
+    const w = rect.width;
+    const h = rect.height;
+    const pw = Math.max(1, Math.floor(w * dpr));
+    const ph = Math.max(1, Math.floor(h * dpr));
+    if (shell.canvas.width !== pw || shell.canvas.height !== ph) {
+      shell.canvas.width = pw;
+      shell.canvas.height = ph;
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, shell.canvas.width, shell.canvas.height);
+    ctx.restore();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawFloor(ctx, floorLayout, w, h, performance.now(), floorRenderModel(view));
+
+    const showFloorChrome = phase === "playback";
+    playback.root.hidden = !showFloorChrome;
+    shell.footer.hidden = !showFloorChrome;
+    review.root.hidden = phase !== "week-review";
+    monthComplete.root.hidden = phase !== "month-complete";
+  }
+
+  function stepDay(): void {
+    const resultsBefore = state.weekResults.length;
+    state = advanceDay(state);
+    if (state.weekResults.length > resultsBefore) {
+      lastReview = state.weekResults[state.weekResults.length - 1] ?? null;
+      phase = "week-review";
+      playing = false;
+      playback.setPlaying(false);
+      if (lastReview) {
+        review.show(lastReview, state);
+      }
+    }
+    if (state.finished && phase !== "week-review") {
+      phase = "month-complete";
+      monthComplete.show(state);
+      playing = false;
+      playback.setPlaying(false);
+    }
+    paint();
+  }
+
+  function loop(now: number): void {
+    if (phase === "playback" && playing) {
+      if (lastTick === 0) {
+        lastTick = now;
+      }
+      accumulator += now - lastTick;
+      lastTick = now;
+      while (accumulator >= msPerDay && phase === "playback" && playing) {
+        accumulator -= msPerDay;
+        stepDay();
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+
+  function resize(): void {
+    paint();
+  }
+
+  resize();
+  window.addEventListener("resize", resize);
+  schedule.setPlanState(state);
+  paint();
+  requestAnimationFrame(loop);
+}
