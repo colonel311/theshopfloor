@@ -1,5 +1,5 @@
 export { miniaturesIndustry } from "../data/miniatures";
-export { createSim, simulateMonth, advanceDay, planFor } from "./engine";
+export { createSim, simulateMonth, advanceDay, planFor, dailyOvertimeMinutes } from "./engine";
 export {
   applyWeekPlan,
   defaultWeekPlan,

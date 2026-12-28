@@ -42,7 +42,7 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
     badge.className = met ? "review-badge ok" : "review-badge miss";
     badge.textContent = met ? "Schedule met" : "Schedule missed";
     root.insertBefore(badge, list);
-    const lastWeek = state.clock.weekIndex >= state.industry.calendar.weeksPerMonth - 1;
+    const lastWeek = result.weekIndex >= state.industry.calendar.weeksPerMonth - 1;
     cont.textContent = lastWeek ? "Finish month" : "Next week";
   }
 

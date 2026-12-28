@@ -24,16 +24,18 @@ describe("player actions", () => {
     expect(drained.crew.availability).toBeLessThan(state.crew.availability);
   });
 
-  it("daily pace does not mark playerOverridesWeek", () => {
+  it("daily pace does not mark weekly plan overrides", () => {
     const state = createSim(3, "schedule-true");
     const faster = setMachinePace(state, 1.2);
-    expect(faster.playerOverridesWeek).toBe(false);
+    expect(faster.playerOverridesMakeTarget).toBe(false);
+    expect(faster.playerOverridesOvertime).toBe(false);
   });
 
-  it("apply week plan marks player override", () => {
+  it("apply week plan marks field overrides", () => {
     let state = createSim(3, "schedule-true");
     state = applyWeekPlan(state, { makeTarget: 200, overtimeMinutes: 60 });
-    expect(state.playerOverridesWeek).toBe(true);
+    expect(state.playerOverridesMakeTarget).toBe(true);
+    expect(state.playerOverridesOvertime).toBe(true);
   });
 
   it("week result records that week's scrap", () => {

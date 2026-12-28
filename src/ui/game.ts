@@ -62,8 +62,9 @@ export function mountGame(root: HTMLElement): void {
     if (phase !== "week-plan") {
       return;
     }
-    if (!state.playerOverridesWeek) {
-      state = { ...state, weekPlan: defaultWeekPlan(state) };
+    if (!state.playerOverridesMakeTarget) {
+      const fresh = defaultWeekPlan(state);
+      state = { ...state, weekPlan: { ...state.weekPlan, makeTarget: fresh.makeTarget } };
     }
     review.hide();
     monthComplete.hide();
@@ -85,7 +86,7 @@ export function mountGame(root: HTMLElement): void {
       paint();
       return;
     }
-    state = { ...state, playerOverridesWeek: false };
+    state = { ...state, playerOverridesMakeTarget: false };
     phase = "week-plan";
     schedule.setPlanState(state);
     paint();
@@ -108,6 +109,7 @@ export function mountGame(root: HTMLElement): void {
     y: number,
   ): void {
     if (!target) {
+      popover.close();
       return;
     }
     if (phase === "week-plan") {
@@ -119,7 +121,10 @@ export function mountGame(root: HTMLElement): void {
         return;
       }
       if (target === "mold" || target === "worker-mold") {
-        popover.open(x, y, [{ id: "make-up", label: "Raise make target" }]);
+        popover.open(x, y, [
+          { id: "make-up", label: "Raise make target" },
+          { id: "make-down", label: "Lower make target" },
+        ]);
       }
       return;
     }
@@ -172,6 +177,13 @@ export function mountGame(root: HTMLElement): void {
             ? state.weekDue
             : (state.weekPlan.makeTarget as number);
         apply(applyWeekPlan(state, { makeTarget: cur + 25 }));
+      } else if (id === "make-down") {
+        const due = state.weekDue;
+        const next =
+          state.weekPlan.makeTarget === "capacity"
+            ? Math.round(due * 1.4)
+            : Math.max(0, (state.weekPlan.makeTarget as number) - 25);
+        apply(applyWeekPlan(state, { makeTarget: next }));
       }
       return;
     }
@@ -243,6 +255,7 @@ export function mountGame(root: HTMLElement): void {
     state = advanceDay(state);
     if (state.weekResults.length > resultsBefore) {
       lastReview = state.weekResults[state.weekResults.length - 1] ?? null;
+      popover.close();
       phase = "week-review";
       playing = false;
       playback.setPlaying(false);

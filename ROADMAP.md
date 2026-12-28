@@ -235,7 +235,7 @@ Ship as lettered slices **v0.3a → v0.3c** (one slice per PR). Open items: [doc
 
 *Education focus: Canvas animation, rendering state without owning it, game feel.*
 
-#### v0.3a — Floor baseline (PR #3 slice) — in review at `838cb45`
+#### v0.3a — Floor baseline (PR #3 slice) — merged
 
 **Goal:** Drawn floor, pace, backlog, floor-tap choices, people, playback, four-week playthrough, physical weekly review.
 
@@ -547,6 +547,7 @@ In scope:
 **Acceptance gate:** A veteran player is visibly better in industry two *because they understand flow and cost*, not because numbers carried over.
 
 Lettered slices: **v2.0a** second industry data pack · **v2.0b** prestige carryover · **v2.0c** industry-specific events.
+
 ### Later — Diversification and portfolio play
 
 - [ ] Multiple industries owned simultaneously; capital allocation between them

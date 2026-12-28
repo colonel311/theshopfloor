@@ -4,15 +4,10 @@ Playtest and review items not yet fixed. Each entry names what you see, where it
 
 See [ROADMAP.md](../ROADMAP.md) for slice order and gates.
 
-## v0.3 — floor (playtest, head `838cb45`, 390×844 / 390×758)
+## v0.3 — floor (playtest, 390×844 / 390×758)
 
 | # | What you see | Where found | Fix in |
 |---|---|---|---|
-| 1 | Overtime tonight does not add that day’s overtime when the weekly overtime plan is off | Playtest | **v0.3b** |
-| 2 | Last week’s make target sticks when you only change resin refill or weekly OT | Playtest | **v0.3b** |
-| 3 | Make target only increases; current-week schedule stack does not look tappable | Playtest | **v0.3b** |
-| 4 | Floor choice menu stays open after week ends or after tapping empty floor | Playtest | **v0.3b** |
-| 5 | After week 3 review, continue button label is wrong (should say Next week until month end) | Playtest | **v0.3b** |
 | 6 | Build-ahead banking is hard to read on the next week’s ghost stack | Playtest | **v0.3c** |
 | 7 | Worker dots overlap Mold / Pack station labels | Playtest | **v0.3c** |
 | 8 | Abbreviated labels (OT, WH, Make capacity) instead of plain English | Playtest | **v0.3c** |

@@ -48,7 +48,16 @@ export function applyWeekPlan(state: SimState, patch: Partial<WeekPlan>): SimSta
     scrapBias: clamp(patch.scrapBias ?? base.scrapBias, -0.05, 0.25),
     materialRefillGrams: Math.max(0, patch.materialRefillGrams ?? base.materialRefillGrams),
   };
-  return { ...state, weekPlan: next, playerOverridesWeek: true };
+  return {
+    ...state,
+    weekPlan: next,
+    playerOverridesMakeTarget:
+      patch.makeTarget !== undefined ? true : state.playerOverridesMakeTarget,
+    playerOverridesOvertime:
+      patch.overtimeMinutes !== undefined ? true : state.playerOverridesOvertime,
+    playerOverridesRefill:
+      patch.materialRefillGrams !== undefined ? true : state.playerOverridesRefill,
+  };
 }
 
 export function shiftCrewToMold(state: SimState, delta: number): SimState {
