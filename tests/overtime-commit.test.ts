@@ -1,22 +1,45 @@
 import { describe, expect, it } from "vitest";
+import { miniaturesIndustry } from "../src/data/miniatures";
 import {
   advanceDay,
   assertLedgerTies,
   applyWeekPlan,
   commitOvertimeWeeks,
   createSim,
+  deriveStarvation,
   journalImbalance,
+  OVERTIME_MORALE_TUNING,
   simulateMonth,
 } from "../src/sim";
+import { asCents } from "../src/sim/money";
 
 const DAYS_PER_WEEK = 5;
+const START = OVERTIME_MORALE_TUNING.moraleStart;
 
-function runFullWeek(state: ReturnType<typeof createSim>) {
+type Sim = ReturnType<typeof createSim>;
+
+function runWeeks(state: Sim, count: number): Sim {
   let next = state;
-  for (let i = 0; i < DAYS_PER_WEEK; i += 1) {
-    next = advanceDay(next);
+  for (let w = 0; w < count; w += 1) {
+    for (let d = 0; d < DAYS_PER_WEEK; d += 1) {
+      next = advanceDay(next);
+    }
   }
   return next;
+}
+
+function moraleDrop(state: Sim): number {
+  return START - state.crew.morale;
+}
+
+function runCommitPattern(blockWeeks: readonly number[]): number {
+  let state = createSim(5, "schedule-true");
+  expect(state.crew.morale).toBe(START);
+  for (const weeks of blockWeeks) {
+    state = commitOvertimeWeeks(state, weeks);
+    state = runWeeks(state, weeks);
+  }
+  return moraleDrop(state);
 }
 
 describe("weekly overtime commitments", () => {
@@ -27,43 +50,83 @@ describe("weekly overtime commitments", () => {
     state = applyWeekPlan(state, { overtimeMinutes: 0 });
     expect(state.weekPlan.overtimeMinutes).toBeGreaterThan(0);
     expect(state.overtimeCommittedWeeksRemaining).toBe(2);
-    state = runFullWeek(state);
+    state = runWeeks(state, 1);
     expect(state.overtimeCommittedWeeksRemaining).toBe(1);
     state = applyWeekPlan(state, { overtimeMinutes: 0 });
     expect(state.overtimeCommittedWeeksRemaining).toBe(1);
-    state = runFullWeek(state);
+    state = runWeeks(state, 1);
     expect(state.overtimeCommittedWeeksRemaining).toBe(0);
     expect(state.weekPlan.overtimeMinutes).toBe(0);
   });
 
-  it("2-week upfront costs one planned morale point", () => {
+  it("extend while locked counts as a repeat commit", () => {
     let state = createSim(5, "schedule-true");
-    expect(state.crew.morale).toBe(5);
-    state = commitOvertimeWeeks(state, 2);
-    expect(state.crew.morale).toBe(4);
-    expect(state.log.some((e) => e.kind === "morale-overtime-commit")).toBe(true);
+    state = commitOvertimeWeeks(state, 1);
+    expect(state.consecutiveOvertimeCommits).toBe(1);
+    state = commitOvertimeWeeks(state, 1);
+    expect(state.consecutiveOvertimeCommits).toBe(2);
+    expect(state.crew.morale).toBe(START - 5 - 5);
   });
 
-  it("two consecutive 1-week blocks cost three morale total", () => {
+  it("normal week without overtime recovers morale and resets consecutive counters", () => {
     let state = createSim(5, "schedule-true");
     state = commitOvertimeWeeks(state, 1);
-    expect(state.crew.morale).toBe(4);
-    state = runFullWeek(state);
-    expect(state.previousWeekHadOvertime).toBe(true);
-    state = commitOvertimeWeeks(state, 1);
-    expect(state.crew.morale).toBe(2);
-  });
-
-  it("normal week without overtime recovers morale and clears surprise", () => {
-    let state = createSim(5, "schedule-true");
-    state = commitOvertimeWeeks(state, 1);
-    state = runFullWeek(state);
-    expect(state.previousWeekHadOvertime).toBe(true);
-    expect(state.crew.morale).toBe(4);
-    state = runFullWeek(state);
-    expect(state.previousWeekHadOvertime).toBe(false);
-    expect(state.crew.morale).toBe(5);
+    state = runWeeks(state, 1);
+    expect(state.consecutiveOvertimeWeeks).toBe(1);
+    expect(state.consecutiveOvertimeCommits).toBe(1);
+    state = runWeeks(state, 1);
+    expect(state.consecutiveOvertimeWeeks).toBe(0);
+    expect(state.consecutiveOvertimeCommits).toBe(0);
+    expect(state.crew.morale).toBe(START);
     expect(state.log.some((e) => e.kind === "morale-recovery")).toBe(true);
+  });
+
+  it("logs overtime-denied when starvation blocks committed weekly OT", () => {
+    let state = createSim(5, "schedule-true");
+    state = commitOvertimeWeeks(state, 1);
+    const starved = deriveStarvation(
+      miniaturesIndustry,
+      miniaturesIndustry.starvation.starvedCashCents,
+    );
+    state = {
+      ...state,
+      cashCents: asCents(miniaturesIndustry.starvation.starvedCashCents),
+      starvation: starved,
+    };
+    state = advanceDay(state);
+    expect(state.log.some((e) => e.kind === "overtime-denied")).toBe(true);
+  });
+
+  it("orders morale total drops: 1×9 < 6+3 < 3×3 < 9×1", () => {
+    const oneNine = runCommitPattern([9]);
+    const sixThree = runCommitPattern([6, 3]);
+    const threeThree = runCommitPattern([3, 3, 3]);
+    const nineOne = runCommitPattern([1, 1, 1, 1, 1, 1, 1, 1, 1]);
+
+    expect(oneNine).toBe(5);
+    expect(sixThree).toBe(15);
+    expect(threeThree).toBe(37);
+    expect(nineOne).toBe(100);
+
+    expect(oneNine).toBeLessThan(sixThree);
+    expect(sixThree).toBeLessThan(threeThree);
+    expect(threeThree).toBeLessThan(nineOne);
+  });
+
+  it("orders 1×2-week below 2×1-week", () => {
+    const oneTwo = runCommitPattern([2]);
+    const twoOne = runCommitPattern([1, 1]);
+    expect(oneTwo).toBe(5);
+    expect(twoOne).toBe(10);
+    expect(oneTwo).toBeLessThan(twoOne);
+  });
+
+  it("3×3-week repeat pattern drops more than 3×1-week", () => {
+    const threeBlock = runCommitPattern([3, 3, 3]);
+    const threeSingle = runCommitPattern([1, 1, 1]);
+    expect(threeBlock).toBe(37);
+    expect(threeSingle).toBe(21);
+    expect(threeBlock).toBeGreaterThan(threeSingle);
   });
 
   it("default headless strategies unchanged for month 21", () => {

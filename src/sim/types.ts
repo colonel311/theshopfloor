@@ -277,7 +277,8 @@ export interface SimState {
   readonly playerMaintenanceDefer: boolean;
   readonly overtimeCommittedWeeksRemaining: number;
   readonly overtimeCommittedMinutesPerWeek: number;
-  readonly previousWeekHadOvertime: boolean;
+  readonly consecutiveOvertimeCommits: number;
+  readonly consecutiveOvertimeWeeks: number;
   readonly weekResinOrderPlaced: boolean;
   readonly weekScrapAtStart: number;
 }

@@ -1,11 +1,15 @@
 import type { SimState, WeekPlan } from "./types";
 import { log } from "./actors";
+import {
+  clampMoraleScore,
+  OVERTIME_MORALE_TUNING,
+  overtimeCommitMoraleHit,
+} from "./overtimeMorale";
 
 const PACE_MIN = 0.7;
 const PACE_MAX = 1.4;
-const MORALE_MIN = 0;
-const MORALE_MAX = 5;
 export const DEFAULT_OVERTIME_MINUTES_PER_WEEK = 60;
+export { OVERTIME_MORALE_TUNING, overtimeCommitMoraleHit } from "./overtimeMorale";
 
 export function defaultCrew(headcount: number): SimState["crew"] {
   const atMold = Math.max(2, headcount - 1);
@@ -14,7 +18,7 @@ export function defaultCrew(headcount: number): SimState["crew"] {
     headcount,
     atMold,
     atPack,
-    morale: 5,
+    morale: OVERTIME_MORALE_TUNING.moraleStart,
     availability: crewAvailability(atMold, atPack, headcount),
   };
 }
@@ -90,24 +94,26 @@ export function commitOvertimeWeeks(
     state.overtimeCommittedWeeksRemaining > 0
       ? state.overtimeCommittedMinutesPerWeek
       : minutes;
+  const moraleDelta = overtimeCommitMoraleHit(
+    state.consecutiveOvertimeCommits,
+    addWeeks,
+  );
+  const repeatLabel =
+    state.consecutiveOvertimeCommits <= 0 ? "planned flat" : "repeat ramp";
   let next: SimState = {
     ...state,
     overtimeCommittedWeeksRemaining: state.overtimeCommittedWeeksRemaining + addWeeks,
     overtimeCommittedMinutesPerWeek: committedMinutes,
     weekPlan: { ...state.weekPlan, overtimeMinutes: committedMinutes },
     playerOverridesOvertime: true,
+    consecutiveOvertimeCommits: state.consecutiveOvertimeCommits + 1,
   };
-  let moraleDelta = -1;
-  let detail = `Committed ${addWeeks} week(s) overtime at ${committedMinutes}m per week; morale -1 planned`;
-  if (state.previousWeekHadOvertime) {
-    moraleDelta -= 1;
-    detail += ", -1 surprise consecutive block";
-  }
-  const morale = clampMorale(next.crew.morale + moraleDelta);
+  const morale = clampMoraleScore(next.crew.morale + moraleDelta);
   next = {
     ...next,
     crew: { ...next.crew, morale },
   };
+  const detail = `Committed ${addWeeks} week(s) overtime at ${committedMinutes}m per week; ${repeatLabel} morale ${moraleDelta} (${state.crew.morale} to ${morale})`;
   return log(next, "hr", "morale-overtime-commit", lastHrCause(next), detail);
 }
 
@@ -129,16 +135,22 @@ export function processWeekEndOvertime(state: SimState): SimState {
     }
   }
   if (hadOvertime) {
-    return { ...next, previousWeekHadOvertime: true };
+    return {
+      ...next,
+      consecutiveOvertimeWeeks: next.consecutiveOvertimeWeeks + 1,
+    };
   }
   return applyMoraleRecoveryWeek(next);
 }
 
 function applyMoraleRecoveryWeek(state: SimState): SimState {
-  const morale = clampMorale(state.crew.morale + 1);
+  const morale = clampMoraleScore(
+    state.crew.morale + OVERTIME_MORALE_TUNING.recoveryPerOtFreeWeek,
+  );
   const next: SimState = {
     ...state,
-    previousWeekHadOvertime: false,
+    consecutiveOvertimeCommits: 0,
+    consecutiveOvertimeWeeks: 0,
     crew: { ...state.crew, morale },
   };
   return log(
@@ -148,10 +160,6 @@ function applyMoraleRecoveryWeek(state: SimState): SimState {
     lastHrCause(next),
     `Normal week without overtime; morale ${state.crew.morale} to ${morale}`,
   );
-}
-
-function clampMorale(value: number): number {
-  return clamp(value, MORALE_MIN, MORALE_MAX);
 }
 
 function lastHrCause(state: SimState): string | null {

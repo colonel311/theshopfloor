@@ -24,7 +24,12 @@ import {
   unitsToCents,
 } from "./money";
 import { createRng, nextFloat } from "./rng";
-import { crewAvailability, defaultCrew, processWeekEndOvertime } from "./player";
+import {
+  crewAvailability,
+  defaultCrew,
+  processWeekEndOvertime,
+  weeklyOvertimeMinutes,
+} from "./player";
 import { changeoverMinutes, closeWeek, weekDue } from "./schedule";
 import { deriveStarvation } from "./starvation";
 import {
@@ -128,7 +133,8 @@ export function createSim(
     playerMaintenanceDefer: false,
     overtimeCommittedWeeksRemaining: 0,
     overtimeCommittedMinutesPerWeek: 0,
-    previousWeekHadOvertime: false,
+    consecutiveOvertimeCommits: 0,
+    consecutiveOvertimeWeeks: 0,
     weekResinOrderPlaced: false,
     weekScrapAtStart: 0,
   };
@@ -363,7 +369,7 @@ function produceDay(state: SimState): SimState {
     state.industry.changeoverMinutes,
   );
   const overtimeMinutes = dailyOvertimeMinutes(state);
-  if (overtimeMinutes > 0 && !state.starvation.overtimeAllowed) {
+  if (weeklyOvertimeMinutes(state) > 0 && !state.starvation.overtimeAllowed) {
     state = log(
       state,
       "floor",
