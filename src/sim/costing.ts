@@ -1,5 +1,5 @@
 import type { IndustryDef, KitDef, MaterialDef } from "../data/miniatures";
-import { laborCents, roundCents, standardRawCents } from "./money";
+import { laborUnits, materialUnits, roundUnitsFromCents } from "./money";
 import type { PeriodActuals } from "./types";
 
 export interface StandardCostCard {
@@ -8,11 +8,11 @@ export interface StandardCostCard {
   readonly resinGrams: number;
   readonly laborMinutes: number;
   readonly machineMinutes: number;
-  readonly materialCents: number;
-  readonly laborCents: number;
-  readonly variableOhCents: number;
-  readonly fixedOhCents: number;
-  readonly totalCents: number;
+  readonly materialUnits: number;
+  readonly laborUnits: number;
+  readonly variableOhUnits: number;
+  readonly fixedOhUnits: number;
+  readonly totalUnits: number;
 }
 
 export function kitById(industry: IndustryDef, kitId: string): KitDef {
@@ -44,14 +44,14 @@ export function standardCostCard(industry: IndustryDef, kitId: string): Standard
   const resinGrams = resinGramsPerKit(kit);
   const laborMinutes = laborMinutesPerKit(kit);
   const machineMinutes = machineMinutesPerKit(kit);
-  const material = industry.materials.find((item) => item.id === kit.bom[0]?.materialId);
-  if (!material) {
+  const materialDef = industry.materials.find((item) => item.id === kit.bom[0]?.materialId);
+  if (!materialDef) {
     throw new Error("Kit BOM is missing a material");
   }
-  const materialCents = standardRawCents(resinGrams, material.standardPriceCentsPerKg);
-  const labor = laborCents(laborMinutes, industry.standards.laborRateCentsPerHour);
-  const variableOhCents = laborCents(laborMinutes, industry.standards.variableOhCentsPerLaborHour);
-  const fixedOhCents = roundCents(
+  const material = materialUnits(resinGrams, materialDef.standardPriceCentsPerKg);
+  const labor = laborUnits(laborMinutes, industry.standards.laborRateCentsPerHour);
+  const variableOhUnits = laborUnits(laborMinutes, industry.standards.variableOhCentsPerLaborHour);
+  const fixedOhUnits = roundUnitsFromCents(
     industry.standards.monthlyFixedOhCents / industry.standards.monthlyNormalCapacityKits,
   );
   return {
@@ -60,16 +60,16 @@ export function standardCostCard(industry: IndustryDef, kitId: string): Standard
     resinGrams,
     laborMinutes,
     machineMinutes,
-    materialCents,
-    laborCents: labor,
-    variableOhCents,
-    fixedOhCents,
-    totalCents: materialCents + labor + variableOhCents + fixedOhCents,
+    materialUnits: material,
+    laborUnits: labor,
+    variableOhUnits,
+    fixedOhUnits,
+    totalUnits: material + labor + variableOhUnits + fixedOhUnits,
   };
 }
 
-export function rawInventoryCents(industry: IndustryDef, resinGrams: number): number {
-  return standardRawCents(resinGrams, industry.materials[0].standardPriceCentsPerKg);
+export function rawInventoryUnits(industry: IndustryDef, resinGrams: number): number {
+  return materialUnits(resinGrams, industry.materials[0].standardPriceCentsPerKg);
 }
 
 export function accumulateStandardLabor(
@@ -79,9 +79,9 @@ export function accumulateStandardLabor(
 ): Pick<PeriodActuals, "laborAtStandardRateCents" | "vohStandardOnActualCents"> {
   return {
     laborAtStandardRateCents:
-      actuals.laborAtStandardRateCents + laborCents(minutes, industry.standards.laborRateCentsPerHour),
+      actuals.laborAtStandardRateCents + laborUnits(minutes, industry.standards.laborRateCentsPerHour),
     vohStandardOnActualCents:
       actuals.vohStandardOnActualCents +
-      laborCents(minutes, industry.standards.variableOhCentsPerLaborHour),
+      laborUnits(minutes, industry.standards.variableOhCentsPerLaborHour),
   };
 }

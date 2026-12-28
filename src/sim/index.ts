@@ -6,6 +6,7 @@ export { deriveStarvation } from "./starvation";
 export { projectDebug, projectFloor } from "./views";
 export { balances, journalImbalance, trialBalanceTotals } from "./ledger";
 export { assertLedgerTies, inventoryLedgerCents } from "./statements";
-export { rawInventoryCents } from "./costing";
+export { rawInventoryUnits } from "./costing";
+export { unitsToCents } from "./money";
 export type { FloorView, DebugView } from "./views";
 export type { SimState, StrategyId, MonthClose } from "./types";

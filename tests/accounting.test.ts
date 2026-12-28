@@ -6,12 +6,14 @@ import {
   createSim,
   inventoryLedgerCents,
   journalImbalance,
-  rawInventoryCents,
+  rawInventoryUnits,
+  standardCostCard,
   simulateMonth,
   trialBalanceTotals,
   type StrategyId,
 } from "../src/sim";
 import { signedBalance } from "../src/sim/ledger";
+import { unitsToCents } from "../src/sim/money";
 
 const SEEDS = [1, 11, 21, 42] as const;
 const STRATEGIES: readonly StrategyId[] = ["schedule-true", "greedy-build-ahead", "scrap-overtime"];
@@ -82,7 +84,37 @@ describe("accounting tie-out", () => {
     ]);
     expect(close.inventory.closingInventoryCents).toBe(71_130);
     expect(close.bridge.cashFromOperationsCents).toBe(376_000);
-    expect(signedBalance("retainedEarnings", balances(month.ledger).retainedEarnings)).toBe(3_268_240);
+    expect(unitsToCents(signedBalance("retainedEarnings", balances(month.ledger).retainedEarnings))).toBe(
+      3_268_240,
+    );
+  });
+
+  it("keeps rounding residue small and matches independent usage amounts", () => {
+    for (const price of [333, 401, 1]) {
+      const industry = withMaterialPrice(price);
+      for (const strategy of STRATEGIES) {
+        const month = simulateMonth(21, strategy, industry);
+        const rounding = variance(month, "rounding");
+        expect(Math.abs(rounding)).toBeLessThanOrEqual(2);
+        const scrapGrams = month.actuals.scrapKits * industry.kits[0].bom[0].grams;
+        const independentUsage = unitsToCents(
+          Math.round((scrapGrams * price * 100) / 1000),
+        );
+        expect(Math.abs(variance(month, "materialUsage") - independentUsage)).toBeLessThanOrEqual(1);
+        const pnl = month.monthClose!.pnl;
+        const varianceSum = pnl.variances.reduce((sum, line) => sum + line.amountCents, 0);
+        expect(pnl.revenueCents - pnl.cogsStandardCents - varianceSum - pnl.operatingExpenseCents).toBe(
+          pnl.operatingProfitCents,
+        );
+      }
+    }
+  });
+
+  it("matches finished goods to kits on hand when kits remain", () => {
+    const month = simulateMonth(21, "greedy-build-ahead");
+    expect(month.inventory.finishedKits).toBeGreaterThan(0);
+    const card = standardCostCard(month.industry, month.industry.kits[0].id);
+    expect(balances(month.ledger).finishedInventory).toBe(month.inventory.finishedKits * card.totalUnits);
   });
 });
 
@@ -102,16 +134,21 @@ function assertTiedOut(month: ReturnType<typeof simulateMonth>, label: string): 
   expect(() => assertLedgerTies(month), label).not.toThrow();
 
   const bals = balances(month.ledger);
-  expect(bals.cash, label).toBe(month.cashCents);
-  expect(bals.receivables, label).toBe(remaining(month.receivables));
-  expect(signedBalance("payables", bals.payables), label).toBe(remaining(month.payables));
-  expect(signedBalance("accruedPayroll", bals.accruedPayroll), label).toBe(month.accruedPayrollCents);
-  expect(bals.rawInventory, label).toBe(rawInventoryCents(month.industry, month.inventory.resinGrams));
+  expect(unitsToCents(bals.cash), label).toBe(month.cashCents);
+  expect(unitsToCents(bals.receivables), label).toBe(remaining(month.receivables));
+  expect(unitsToCents(signedBalance("payables", bals.payables)), label).toBe(remaining(month.payables));
+  expect(bals.accruedPayroll === 0 ? 0 : signedBalance("accruedPayroll", bals.accruedPayroll), label).toBe(
+    month.accruedPayrollCents,
+  );
+  expect(bals.rawInventory, label).toBe(rawInventoryUnits(month.industry, month.inventory.resinGrams));
   expect(bals.wipInventory, label).toBe(0);
   expect(month.inventory.wipKits, label).toBe(0);
+  const card = standardCostCard(month.industry, month.industry.kits[0].id);
+  expect(bals.finishedInventory, label).toBe(month.inventory.finishedKits * card.totalUnits);
   expect(inventoryLedgerCents(month.ledger), label).toBe(close.inventory.closingInventoryCents);
+  expect(unitsToCents(bals.cash + bals.receivables + bals.rawInventory + bals.wipInventory + bals.finishedInventory), label).toBeGreaterThan(0);
   expect(close.pnl.operatingProfitCents, label).toBe(
-    signedBalance("retainedEarnings", bals.retainedEarnings),
+    unitsToCents(signedBalance("retainedEarnings", bals.retainedEarnings)),
   );
   expect(close.cashFlow.closingCashCents, label).toBe(month.cashCents);
   expect(close.bridge.cashFromOperationsCents, label).toBe(close.cashFlow.changeCents);
@@ -189,5 +226,9 @@ function withWip(wipKits: number): IndustryDef {
 }
 
 function priceVariance(month: ReturnType<typeof simulateMonth>): number {
-  return month.monthClose?.pnl.variances.find((line) => line.id === "materialPrice")?.amountCents ?? 0;
+  return variance(month, "materialPrice");
+}
+
+function variance(month: ReturnType<typeof simulateMonth>, id: string): number {
+  return month.monthClose?.pnl.variances.find((line) => line.id === id)?.amountCents ?? 0;
 }

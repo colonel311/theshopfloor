@@ -1,5 +1,6 @@
 import { balances, signedBalance, trialBalanceTotals } from "./ledger";
-import { rawInventoryCents } from "./costing";
+import { rawInventoryUnits, standardCostCard } from "./costing";
+import { centsToUnits, unitsToCents } from "./money";
 import type {
   AccountId,
   CashFlow,
@@ -26,27 +27,41 @@ const VARIANCE_ACCOUNTS: readonly { id: VarianceId; account: AccountId }[] = [
 
 export function inventoryLedgerCents(ledger: LedgerState): number {
   const bals = balances(ledger);
-  return bals.rawInventory + bals.wipInventory + bals.finishedInventory;
+  return unitsToCents(bals.rawInventory + bals.wipInventory + bals.finishedInventory);
 }
 
 export function variancesFromLedger(ledger: LedgerState): VarianceLine[] {
   const bals = balances(ledger);
   return VARIANCE_ACCOUNTS.map((item) => ({
     id: item.id,
-    amountCents: bals[item.account],
+    amountCents: unitsToCents(bals[item.account]),
   }));
 }
 
 export function pnlFromLedger(state: SimState): ProfitAndLoss {
   const bals = balances(state.ledger);
-  const revenueCents = signedBalance("revenue", bals.revenue);
-  const cogsStandardCents = signedBalance("cogs", bals.cogs);
-  const variances = variancesFromLedger(state.ledger);
-  const varianceTotalCents = variances.reduce((sum, line) => sum + line.amountCents, 0);
-  const operatingExpenseCents =
+  const revenueUnits = signedBalance("revenue", bals.revenue);
+  const cogsUnits = signedBalance("cogs", bals.cogs);
+  const opexUnits =
     signedBalance("rentExpense", bals.rentExpense) +
     signedBalance("otherOperatingExpense", bals.otherOperatingExpense);
-  const grossMarginCents = revenueCents - cogsStandardCents - varianceTotalCents;
+  const varianceUnits = VARIANCE_ACCOUNTS.reduce((sum, item) => sum + bals[item.account], 0);
+  const profitUnits = revenueUnits - cogsUnits - varianceUnits - opexUnits;
+  const revenueCents = unitsToCents(revenueUnits);
+  const cogsStandardCents = unitsToCents(cogsUnits);
+  const operatingExpenseCents = unitsToCents(opexUnits);
+  const operatingProfitCents = unitsToCents(profitUnits);
+  const variances = variancesFromLedger(state.ledger);
+  const varianceTotalCents = revenueCents - cogsStandardCents - operatingExpenseCents - operatingProfitCents;
+  const listedVarianceCents = variances.reduce((sum, line) => sum + line.amountCents, 0);
+  const roundingIndex = variances.findIndex((line) => line.id === "rounding");
+  if (roundingIndex >= 0) {
+    variances[roundingIndex] = {
+      id: "rounding",
+      amountCents: variances[roundingIndex].amountCents + (varianceTotalCents - listedVarianceCents),
+    };
+  }
+  const grossMarginCents = operatingProfitCents + operatingExpenseCents;
   return {
     revenueCents,
     cogsStandardCents,
@@ -54,7 +69,7 @@ export function pnlFromLedger(state: SimState): ProfitAndLoss {
     varianceTotalCents,
     grossMarginCents,
     operatingExpenseCents,
-    operatingProfitCents: grossMarginCents - operatingExpenseCents,
+    operatingProfitCents,
     kitsSold: state.actuals.shippedKits,
     kitsMade: state.actuals.goodKits,
   };
@@ -72,21 +87,22 @@ export function cashFlowFromLedger(state: SimState): CashFlow {
     if (cashDelta === 0) {
       continue;
     }
+    const cashCents = unitsToCents(cashDelta);
     if (journal.memo === "Collect receivables") {
-      collectionsCents += cashDelta;
+      collectionsCents += cashCents;
     } else if (journal.memo === "Pay suppliers") {
-      supplierPaymentsCents += -cashDelta;
+      supplierPaymentsCents += -cashCents;
     } else if (journal.memo === "Pay payroll") {
-      payrollCents += -cashDelta;
+      payrollCents += -cashCents;
     } else if (
       journal.memo === "Variable overhead incurred" ||
       journal.memo === "Pay fixed overhead" ||
       journal.memo === "Pay rent"
     ) {
-      overheadCents += -cashDelta;
+      overheadCents += -cashCents;
     }
   }
-  const closingCashCents = balances(state.ledger).cash;
+  const closingCashCents = unitsToCents(balances(state.ledger).cash);
   return {
     openingCashCents: state.opening.cashCents,
     collectionsCents,
@@ -100,11 +116,13 @@ export function cashFlowFromLedger(state: SimState): CashFlow {
 
 export function bridgeFromLedger(state: SimState, pnl: ProfitAndLoss): ProfitToCashBridge {
   const bals = balances(state.ledger);
-  const receivablesIncreaseCents = bals.receivables - state.opening.receivablesCents;
+  const receivablesIncreaseCents = unitsToCents(bals.receivables) - state.opening.receivablesCents;
   const inventoryIncreaseCents = inventoryLedgerCents(state.ledger) - state.opening.inventoryCents;
-  const payablesIncreaseCents = signedBalance("payables", bals.payables) - state.opening.payablesCents;
+  const payablesIncreaseCents =
+    unitsToCents(signedBalance("payables", bals.payables)) - state.opening.payablesCents;
   const accruedPayrollIncreaseCents =
-    signedBalance("accruedPayroll", bals.accruedPayroll) - state.opening.accruedPayrollCents;
+    unitsToCents(signedBalance("accruedPayroll", bals.accruedPayroll)) -
+    unitsToCents(state.opening.accruedPayrollCents);
   return {
     operatingProfitCents: pnl.operatingProfitCents,
     receivablesIncreaseCents,
@@ -145,37 +163,37 @@ export function assertLedgerTies(state: SimState): void {
   if (trial.debitCents !== trial.creditCents) {
     throw new Error("Trial balance does not balance");
   }
-  if (bals.cash !== state.cashCents) {
+  if (bals.cash !== centsToUnits(state.cashCents)) {
     throw new Error("Cash does not match the ledger");
   }
   const receivables = state.receivables.reduce((sum, invoice) => sum + invoice.remainingCents, 0);
-  if (bals.receivables !== receivables) {
+  if (bals.receivables !== centsToUnits(receivables)) {
     throw new Error("Receivables do not match the ledger");
   }
   const payables = state.payables.reduce((sum, invoice) => sum + invoice.remainingCents, 0);
-  if (signedBalance("payables", bals.payables) !== payables) {
+  if (signedBalance("payables", bals.payables) !== centsToUnits(payables)) {
     throw new Error("Payables do not match the ledger");
   }
   if (signedBalance("accruedPayroll", bals.accruedPayroll) !== state.accruedPayrollCents) {
     throw new Error("Accrued payroll does not match the ledger");
   }
-  if (bals.rawInventory !== rawInventoryCents(state.industry, state.inventory.resinGrams)) {
+  if (bals.rawInventory !== rawInventoryUnits(state.industry, state.inventory.resinGrams)) {
     throw new Error("Raw inventory does not match grams on hand at standard");
   }
   if (state.inventory.wipKits === 0 && bals.wipInventory !== 0) {
     throw new Error("WIP ledger is not zero when no kits are in progress");
   }
-  const finishedCard = state.inventory.finishedKits;
-  if (finishedCard === 0 && bals.finishedInventory !== 0) {
-    throw new Error("Finished goods ledger is not zero when no kits are on hand");
+  const card = standardCostCard(state.industry, state.industry.kits[0].id);
+  if (bals.finishedInventory !== state.inventory.finishedKits * card.totalUnits) {
+    throw new Error("Finished goods do not match kits on hand at standard");
+  }
+  if (!state.finished) {
+    return;
   }
   const assets =
     bals.cash + bals.receivables + bals.rawInventory + bals.wipInventory + bals.finishedInventory;
   const liabilities =
     signedBalance("payables", bals.payables) + signedBalance("accruedPayroll", bals.accruedPayroll);
-  if (!state.finished) {
-    return;
-  }
   const equity =
     signedBalance("equity", bals.equity) + signedBalance("retainedEarnings", bals.retainedEarnings);
   if (assets !== liabilities + equity) {

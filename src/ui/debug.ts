@@ -85,7 +85,9 @@ function formatMonth(strategy: StrategyId, month: ReturnType<typeof simulateMont
     "Profit and loss",
     `Revenue ${money(close.pnl.revenueCents)}`,
     `COGS at standard ${money(close.pnl.cogsStandardCents)}`,
-    ...close.pnl.variances.map((line) => `${varianceLabel(line.id)} ${money(line.amountCents)}`),
+    ...close.pnl.variances
+      .filter((line) => line.id !== "rounding")
+      .map((line) => `${varianceLabel(line.id)} ${money(line.amountCents)}`),
     `Gross margin ${money(close.pnl.grossMarginCents)}`,
     `Operating expense ${money(close.pnl.operatingExpenseCents)}`,
     `Operating profit ${money(close.pnl.operatingProfitCents)}`,
@@ -105,6 +107,9 @@ function formatMonth(strategy: StrategyId, month: ReturnType<typeof simulateMont
     `Receivables increase ${money(close.bridge.receivablesIncreaseCents)}`,
     `Inventory increase ${money(close.bridge.inventoryIncreaseCents)}`,
     `Payables increase ${money(close.bridge.payablesIncreaseCents)}`,
+    ...(close.bridge.accruedPayrollIncreaseCents !== 0
+      ? [`Accrued payroll increase ${money(close.bridge.accruedPayrollIncreaseCents)}`]
+      : []),
     `Cash from operations ${money(close.bridge.cashFromOperationsCents)}`,
     "",
     "Recent decisions",
