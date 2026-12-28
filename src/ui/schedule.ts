@@ -1,5 +1,6 @@
 import type { SimState } from "../sim/types";
 import type { FloorView } from "../sim/views";
+import { commitOvertimeWeeks } from "../sim/player";
 
 export interface ScheduleStrip {
   readonly root: HTMLElement;
@@ -22,16 +23,25 @@ export function mountScheduleStrip(): ScheduleStrip {
   const makeLine = document.createElement("span");
   makeLine.className = "plan-make";
 
-  const otBtn = document.createElement("button");
-  otBtn.type = "button";
-  otBtn.className = "plan-ot";
+  const otLockLine = document.createElement("span");
+  otLockLine.className = "plan-ot-lock";
+
+  const ot1Btn = document.createElement("button");
+  ot1Btn.type = "button";
+  ot1Btn.className = "plan-ot";
+  ot1Btn.textContent = "OT 1 week";
+
+  const ot2Btn = document.createElement("button");
+  ot2Btn.type = "button";
+  ot2Btn.className = "plan-ot";
+  ot2Btn.textContent = "OT 2 weeks";
 
   const runBtn = document.createElement("button");
   runBtn.type = "button";
   runBtn.className = "primary";
   runBtn.textContent = "Run week";
 
-  planRow.append(makeLine, otBtn, runBtn);
+  planRow.append(makeLine, otLockLine, ot1Btn, ot2Btn, runBtn);
 
   const pace = document.createElement("div");
   pace.className = "schedule-pace";
@@ -47,16 +57,20 @@ export function mountScheduleStrip(): ScheduleStrip {
 
   runBtn.addEventListener("click", () => onRun?.());
 
-  otBtn.addEventListener("click", () => {
+  ot1Btn.addEventListener("click", () => {
     if (!planState) {
       return;
     }
-    const nextOt = planState.weekPlan.overtimeMinutes > 0 ? 0 : 60;
-    planState = {
-      ...planState,
-      weekPlan: { ...planState.weekPlan, overtimeMinutes: nextOt },
-      playerOverridesOvertime: true,
-    };
+    planState = commitOvertimeWeeks(planState, 1);
+    syncPlanLabels();
+    onPlan?.(planState);
+  });
+
+  ot2Btn.addEventListener("click", () => {
+    if (!planState) {
+      return;
+    }
+    planState = commitOvertimeWeeks(planState, 2);
     syncPlanLabels();
     onPlan?.(planState);
   });
@@ -71,10 +85,13 @@ export function mountScheduleStrip(): ScheduleStrip {
         : String(planState.weekPlan.makeTarget);
     const refill = Math.round(planState.weekPlan.materialRefillGrams / 1000);
     makeLine.textContent = `Make ${target}, +${refill} kg resin`;
-    otBtn.textContent =
-      planState.weekPlan.overtimeMinutes > 0
-        ? `OT ${planState.weekPlan.overtimeMinutes}m`
-        : "OT off";
+    const locked = planState.overtimeCommittedWeeksRemaining;
+    if (locked > 0) {
+      otLockLine.textContent = `OT locked ${locked} wk, ${planState.overtimeCommittedMinutesPerWeek}m per week`;
+      otLockLine.hidden = false;
+    } else {
+      otLockLine.hidden = true;
+    }
   }
 
   function barHeight(kits: number): number {

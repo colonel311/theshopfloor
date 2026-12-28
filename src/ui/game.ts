@@ -8,7 +8,6 @@ import {
   defaultWeekPlan,
   setMachinePace,
   setMaintenanceDefer,
-  setOvertimeTonight,
   setScrapBias,
   shiftCrewToMold,
 } from "../sim/player";
@@ -131,7 +130,6 @@ export function mountGame(root: HTMLElement): void {
     if (phase !== "playback") {
       return;
     }
-    const otOff = !state.starvation.overtimeAllowed;
     const actions =
       target === "mold"
         ? [
@@ -149,9 +147,7 @@ export function mountGame(root: HTMLElement): void {
                 { id: "more-rework", label: "More rework" },
                 { id: "more-scrap", label: "More scrap" },
               ]
-            : target === "ship" || target === "warehouse"
-              ? [{ id: "ot", label: state.overtimeTonight ? "OT off tonight" : "OT tonight", disabled: otOff }]
-              : [];
+            : [];
     if (actions.length > 0) {
       popover.open(x, y, actions);
     }
@@ -201,8 +197,6 @@ export function mountGame(root: HTMLElement): void {
       apply(setScrapBias(state, state.weekPlan.scrapBias - 0.03));
     } else if (id === "more-scrap") {
       apply(setScrapBias(state, state.weekPlan.scrapBias + 0.03));
-    } else if (id === "ot") {
-      apply(setOvertimeTonight(state, !state.overtimeTonight));
     }
   });
 

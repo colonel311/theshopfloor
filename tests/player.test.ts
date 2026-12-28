@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { advanceDay, createSim, simulateMonth } from "../src/sim";
 import {
   applyWeekPlan,
+  commitOvertimeWeeks,
   crewAvailability,
   defaultCrew,
   paceSnapshot,
@@ -31,11 +32,18 @@ describe("player actions", () => {
     expect(faster.playerOverridesOvertime).toBe(false);
   });
 
-  it("apply week plan marks field overrides", () => {
+  it("apply week plan marks make target override", () => {
     let state = createSim(3, "schedule-true");
-    state = applyWeekPlan(state, { makeTarget: 200, overtimeMinutes: 60 });
+    state = applyWeekPlan(state, { makeTarget: 200 });
     expect(state.playerOverridesMakeTarget).toBe(true);
+    expect(state.playerOverridesOvertime).toBe(false);
+  });
+
+  it("commit overtime marks weekly overtime override", () => {
+    let state = createSim(3, "schedule-true");
+    state = commitOvertimeWeeks(state, 1);
     expect(state.playerOverridesOvertime).toBe(true);
+    expect(state.overtimeCommittedWeeksRemaining).toBe(1);
   });
 
   it("week result records that week's scrap", () => {
