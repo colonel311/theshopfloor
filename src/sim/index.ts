@@ -5,5 +5,7 @@ export { changeoverMinutes, closeWeek, shipAgainstDue, weekDue } from "./schedul
 export { deriveStarvation } from "./starvation";
 export { projectDebug, projectFloor } from "./views";
 export { balances, journalImbalance, trialBalanceTotals } from "./ledger";
+export { assertLedgerTies, inventoryLedgerCents } from "./statements";
+export { rawInventoryCents } from "./costing";
 export type { FloorView, DebugView } from "./views";
 export type { SimState, StrategyId, MonthClose } from "./types";

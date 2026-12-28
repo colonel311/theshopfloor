@@ -33,6 +33,7 @@ export interface MaterialDef {
   readonly id: string;
   readonly name: string;
   readonly standardPriceCentsPerKg: number;
+  readonly purchasePriceCentsPerKg?: number;
 }
 
 export interface StandardCostDef {

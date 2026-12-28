@@ -1,5 +1,6 @@
-import type { IndustryDef, KitDef } from "../data/miniatures";
-import type { PeriodActuals, ProfitAndLoss, VarianceLine } from "./types";
+import type { IndustryDef, KitDef, MaterialDef } from "../data/miniatures";
+import { laborCents, roundCents, standardRawCents } from "./money";
+import type { PeriodActuals } from "./types";
 
 export interface StandardCostCard {
   readonly version: number;
@@ -34,6 +35,10 @@ export function machineMinutesPerKit(kit: KitDef): number {
   return kit.routing.reduce((sum, step) => sum + step.machineMinutes, 0);
 }
 
+export function purchasePriceCentsPerKg(material: MaterialDef): number {
+  return material.purchasePriceCentsPerKg ?? material.standardPriceCentsPerKg;
+}
+
 export function standardCostCard(industry: IndustryDef, kitId: string): StandardCostCard {
   const kit = kitById(industry, kitId);
   const resinGrams = resinGramsPerKit(kit);
@@ -43,12 +48,10 @@ export function standardCostCard(industry: IndustryDef, kitId: string): Standard
   if (!material) {
     throw new Error("Kit BOM is missing a material");
   }
-  const materialCents = Math.round((resinGrams * material.standardPriceCentsPerKg) / 1000);
-  const laborCents = Math.round((laborMinutes * industry.standards.laborRateCentsPerHour) / 60);
-  const variableOhCents = Math.round(
-    (laborMinutes * industry.standards.variableOhCentsPerLaborHour) / 60,
-  );
-  const fixedOhCents = Math.round(
+  const materialCents = standardRawCents(resinGrams, material.standardPriceCentsPerKg);
+  const labor = laborCents(laborMinutes, industry.standards.laborRateCentsPerHour);
+  const variableOhCents = laborCents(laborMinutes, industry.standards.variableOhCentsPerLaborHour);
+  const fixedOhCents = roundCents(
     industry.standards.monthlyFixedOhCents / industry.standards.monthlyNormalCapacityKits,
   );
   return {
@@ -58,99 +61,27 @@ export function standardCostCard(industry: IndustryDef, kitId: string): Standard
     laborMinutes,
     machineMinutes,
     materialCents,
-    laborCents,
+    laborCents: labor,
     variableOhCents,
     fixedOhCents,
-    totalCents: materialCents + laborCents + variableOhCents + fixedOhCents,
+    totalCents: materialCents + labor + variableOhCents + fixedOhCents,
   };
 }
 
-export function inventoryValueCents(
-  industry: IndustryDef,
-  resinGrams: number,
-  wipKits: number,
-  finishedKits: number,
-): number {
-  const card = standardCostCard(industry, industry.kits[0].id);
-  const raw = Math.round((resinGrams * industry.materials[0].standardPriceCentsPerKg) / 1000);
-  return raw + wipKits * card.totalCents + finishedKits * card.totalCents;
+export function rawInventoryCents(industry: IndustryDef, resinGrams: number): number {
+  return standardRawCents(resinGrams, industry.materials[0].standardPriceCentsPerKg);
 }
 
-export function computeVariances(industry: IndustryDef, actuals: PeriodActuals): VarianceLine[] {
-  const card = standardCostCard(industry, industry.kits[0].id);
-  const stdPrice = industry.materials[0].standardPriceCentsPerKg;
-  const materialPrice = actuals.resinPurchaseCents - actuals.resinStandardReceiptCents;
-
-  const stdIssueGrams = actuals.goodKits * card.resinGrams;
-  const usageGrams = actuals.resinIssuedGrams - stdIssueGrams;
-  const materialUsage = Math.round((usageGrams * stdPrice) / 1000);
-
-  const actualLaborMinutes = actuals.laborMinutesRegular + actuals.laborMinutesOvertime;
-  const regularCents = Math.round(
-    (actuals.laborMinutesRegular * industry.standards.laborRateCentsPerHour) / 60,
-  );
-  const overtimeCents = Math.round(
-    (actuals.laborMinutesOvertime * industry.standards.overtimeRateCentsPerHour) / 60,
-  );
-  const stdRateOnActual = Math.round(
-    (actualLaborMinutes * industry.standards.laborRateCentsPerHour) / 60,
-  );
-  const laborRate = regularCents + overtimeCents - stdRateOnActual;
-
-  const stdMinutesAllowed = actuals.goodKits * card.laborMinutes;
-  const efficiencyMinutes =
-    actualLaborMinutes + actuals.laborMinutesIdle + actuals.laborMinutesChangeover - stdMinutesAllowed;
-  const laborEfficiency = Math.round(
-    (efficiencyMinutes * industry.standards.laborRateCentsPerHour) / 60,
-  );
-
-  const vohStdOnActual = Math.round(
-    ((actualLaborMinutes + actuals.laborMinutesIdle + actuals.laborMinutesChangeover) *
-      industry.standards.variableOhCentsPerLaborHour) /
-      60,
-  );
-  const variableOhSpending = actuals.variableOhCents - vohStdOnActual;
-  const vohStdAllowed = Math.round(
-    (stdMinutesAllowed * industry.standards.variableOhCentsPerLaborHour) / 60,
-  );
-  const variableOhEfficiency = vohStdOnActual - vohStdAllowed;
-
-  const budgetedFixed = industry.standards.monthlyFixedOhCents;
-  const fixedOhSpending = actuals.fixedOhCents - budgetedFixed;
-  const absorbed = actuals.goodKits * card.fixedOhCents;
-  const fixedOhVolume = budgetedFixed - absorbed;
-
-  return [
-    { id: "materialPrice", amountCents: materialPrice },
-    { id: "materialUsage", amountCents: materialUsage },
-    { id: "laborRate", amountCents: laborRate },
-    { id: "laborEfficiency", amountCents: laborEfficiency },
-    { id: "variableOhSpending", amountCents: variableOhSpending },
-    { id: "variableOhEfficiency", amountCents: variableOhEfficiency },
-    { id: "fixedOhSpending", amountCents: fixedOhSpending },
-    { id: "fixedOhVolume", amountCents: fixedOhVolume },
-  ];
-}
-
-export function buildPnl(
+export function accumulateStandardLabor(
   industry: IndustryDef,
   actuals: PeriodActuals,
-  variances: readonly VarianceLine[],
-): ProfitAndLoss {
-  const card = standardCostCard(industry, industry.kits[0].id);
-  const cogsStandardCents = actuals.shippedKits * card.totalCents;
-  const varianceTotalCents = variances.reduce((sum, line) => sum + line.amountCents, 0);
-  const grossMarginCents = actuals.revenueCents - cogsStandardCents - varianceTotalCents;
-  const operatingExpenseCents = industry.standards.monthlyRentCents;
+  minutes: number,
+): Pick<PeriodActuals, "laborAtStandardRateCents" | "vohStandardOnActualCents"> {
   return {
-    revenueCents: actuals.revenueCents,
-    cogsStandardCents,
-    variances,
-    varianceTotalCents,
-    grossMarginCents,
-    operatingExpenseCents,
-    operatingProfitCents: grossMarginCents - operatingExpenseCents,
-    kitsSold: actuals.shippedKits,
-    kitsMade: actuals.goodKits,
+    laborAtStandardRateCents:
+      actuals.laborAtStandardRateCents + laborCents(minutes, industry.standards.laborRateCentsPerHour),
+    vohStandardOnActualCents:
+      actuals.vohStandardOnActualCents +
+      laborCents(minutes, industry.standards.variableOhCentsPerLaborHour),
   };
 }

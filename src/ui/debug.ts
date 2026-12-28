@@ -131,6 +131,8 @@ function varianceLabel(id: string): string {
       return "Fixed overhead spending";
     case "fixedOhVolume":
       return "Fixed overhead volume";
+    case "rounding":
+      return "Rounding";
     default:
       return id;
   }

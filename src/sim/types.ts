@@ -23,6 +23,7 @@ export type AccountId =
   | "variableOhEfficiencyVariance"
   | "fixedOhSpendingVariance"
   | "fixedOhVolumeVariance"
+  | "roundingVariance"
   | "fixedOhControl"
   | "fixedOhAbsorbed"
   | "laborApplied"
@@ -38,7 +39,8 @@ export type VarianceId =
   | "variableOhSpending"
   | "variableOhEfficiency"
   | "fixedOhSpending"
-  | "fixedOhVolume";
+  | "fixedOhVolume"
+  | "rounding";
 
 export interface JournalLine {
   readonly account: AccountId;
@@ -135,6 +137,8 @@ export interface PeriodActuals {
   readonly laborMinutesOvertime: number;
   readonly laborMinutesIdle: number;
   readonly laborMinutesChangeover: number;
+  readonly laborAtStandardRateCents: number;
+  readonly vohStandardOnActualCents: number;
   readonly machineMinutes: number;
   readonly variableOhCents: number;
   readonly fixedOhCents: number;

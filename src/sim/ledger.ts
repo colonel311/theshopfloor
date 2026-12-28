@@ -20,6 +20,7 @@ export const ACCOUNT_IDS: readonly AccountId[] = [
   "variableOhEfficiencyVariance",
   "fixedOhSpendingVariance",
   "fixedOhVolumeVariance",
+  "roundingVariance",
   "fixedOhControl",
   "fixedOhAbsorbed",
   "laborApplied",
@@ -96,7 +97,8 @@ export function balances(ledger: LedgerState): Record<AccountId, number> {
 }
 
 export function signedBalance(account: AccountId, debitMinusCredit: number): number {
-  return CREDIT_NORMAL.has(account) ? -debitMinusCredit : debitMinusCredit;
+  const signed = CREDIT_NORMAL.has(account) ? -debitMinusCredit : debitMinusCredit;
+  return signed === 0 ? 0 : signed;
 }
 
 export function trialBalanceTotals(ledger: LedgerState): { debitCents: number; creditCents: number } {
