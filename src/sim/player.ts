@@ -44,6 +44,8 @@ export function defaultWeekPlan(state: SimState): WeekPlan {
     pace: 1,
     scrapBias: 0,
     materialRefillGrams: 0,
+    batchKits: 9999,
+    runOrder: "trooper-first",
   };
 }
 
@@ -61,6 +63,8 @@ export function applyWeekPlan(state: SimState, patch: Partial<WeekPlan>): SimSta
     pace: clamp(patch.pace ?? base.pace, PACE_MIN, PACE_MAX),
     scrapBias: clamp(patch.scrapBias ?? base.scrapBias, -0.05, 0.25),
     materialRefillGrams: Math.max(0, patch.materialRefillGrams ?? base.materialRefillGrams),
+    batchKits: Math.max(1, patch.batchKits ?? base.batchKits),
+    runOrder: patch.runOrder ?? base.runOrder,
   };
   return {
     ...state,
