@@ -275,7 +275,10 @@ export interface SimState {
   readonly playerOverridesOvertime: boolean;
   readonly playerOverridesRefill: boolean;
   readonly playerMaintenanceDefer: boolean;
-  readonly overtimeTonight: boolean;
+  readonly overtimeCommittedWeeksRemaining: number;
+  readonly overtimeCommittedMinutesPerWeek: number;
+  readonly consecutiveOvertimeCommits: number;
+  readonly consecutiveOvertimeWeeks: number;
   readonly weekResinOrderPlaced: boolean;
   readonly weekScrapAtStart: number;
 }

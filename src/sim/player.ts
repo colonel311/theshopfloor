@@ -1,7 +1,15 @@
 import type { SimState, WeekPlan } from "./types";
+import { log } from "./actors";
+import {
+  clampMoraleScore,
+  OVERTIME_MORALE_TUNING,
+  overtimeCommitMoraleHit,
+} from "./overtimeMorale";
 
 const PACE_MIN = 0.7;
 const PACE_MAX = 1.4;
+export const DEFAULT_OVERTIME_MINUTES_PER_WEEK = 60;
+export { OVERTIME_MORALE_TUNING, overtimeCommitMoraleHit } from "./overtimeMorale";
 
 export function defaultCrew(headcount: number): SimState["crew"] {
   const atMold = Math.max(2, headcount - 1);
@@ -10,7 +18,7 @@ export function defaultCrew(headcount: number): SimState["crew"] {
     headcount,
     atMold,
     atPack,
-    morale: 5,
+    morale: OVERTIME_MORALE_TUNING.moraleStart,
     availability: crewAvailability(atMold, atPack, headcount),
   };
 }
@@ -41,9 +49,15 @@ export function defaultWeekPlan(state: SimState): WeekPlan {
 
 export function applyWeekPlan(state: SimState, patch: Partial<WeekPlan>): SimState {
   const base = state.weekPlan;
+  const lockedOt = state.overtimeCommittedWeeksRemaining > 0;
+  const overtimeMinutes = lockedOt
+    ? base.overtimeMinutes
+    : patch.overtimeMinutes !== undefined
+      ? clamp(patch.overtimeMinutes, 0, 240)
+      : base.overtimeMinutes;
   const next: WeekPlan = {
     makeTarget: patch.makeTarget ?? base.makeTarget,
-    overtimeMinutes: clamp(patch.overtimeMinutes ?? base.overtimeMinutes, 0, 240),
+    overtimeMinutes,
     pace: clamp(patch.pace ?? base.pace, PACE_MIN, PACE_MAX),
     scrapBias: clamp(patch.scrapBias ?? base.scrapBias, -0.05, 0.25),
     materialRefillGrams: Math.max(0, patch.materialRefillGrams ?? base.materialRefillGrams),
@@ -54,10 +68,102 @@ export function applyWeekPlan(state: SimState, patch: Partial<WeekPlan>): SimSta
     playerOverridesMakeTarget:
       patch.makeTarget !== undefined ? true : state.playerOverridesMakeTarget,
     playerOverridesOvertime:
-      patch.overtimeMinutes !== undefined ? true : state.playerOverridesOvertime,
+      patch.overtimeMinutes !== undefined && !lockedOt
+        ? true
+        : state.playerOverridesOvertime,
     playerOverridesRefill:
       patch.materialRefillGrams !== undefined ? true : state.playerOverridesRefill,
   };
+}
+
+export function weeklyOvertimeMinutes(state: SimState): number {
+  if (state.overtimeCommittedWeeksRemaining > 0) {
+    return state.overtimeCommittedMinutesPerWeek;
+  }
+  return state.weekPlan.overtimeMinutes;
+}
+
+export function commitOvertimeWeeks(
+  state: SimState,
+  weeks: number,
+  minutesPerWeek = DEFAULT_OVERTIME_MINUTES_PER_WEEK,
+): SimState {
+  const addWeeks = Math.max(1, Math.floor(weeks));
+  const minutes = clamp(minutesPerWeek, 1, 240);
+  const committedMinutes =
+    state.overtimeCommittedWeeksRemaining > 0
+      ? state.overtimeCommittedMinutesPerWeek
+      : minutes;
+  const moraleDelta = overtimeCommitMoraleHit(
+    state.consecutiveOvertimeCommits,
+    addWeeks,
+  );
+  const repeatLabel =
+    state.consecutiveOvertimeCommits <= 0 ? "planned flat" : "repeat ramp";
+  let next: SimState = {
+    ...state,
+    overtimeCommittedWeeksRemaining: state.overtimeCommittedWeeksRemaining + addWeeks,
+    overtimeCommittedMinutesPerWeek: committedMinutes,
+    weekPlan: { ...state.weekPlan, overtimeMinutes: committedMinutes },
+    playerOverridesOvertime: true,
+    consecutiveOvertimeCommits: state.consecutiveOvertimeCommits + 1,
+  };
+  const morale = clampMoraleScore(next.crew.morale + moraleDelta);
+  next = {
+    ...next,
+    crew: { ...next.crew, morale },
+  };
+  const detail = `Committed ${addWeeks} week(s) overtime at ${committedMinutes}m per week; ${repeatLabel} morale ${moraleDelta} (${state.crew.morale} to ${morale})`;
+  return log(next, "hr", "morale-overtime-commit", lastHrCause(next), detail);
+}
+
+export function processWeekEndOvertime(state: SimState): SimState {
+  const hadOvertime = weeklyOvertimeMinutes(state) > 0;
+  let next: SimState = state;
+  if (state.overtimeCommittedWeeksRemaining > 0) {
+    const weeksLeft = state.overtimeCommittedWeeksRemaining - 1;
+    next = {
+      ...next,
+      overtimeCommittedWeeksRemaining: weeksLeft,
+    };
+    if (weeksLeft === 0) {
+      next = {
+        ...next,
+        weekPlan: { ...next.weekPlan, overtimeMinutes: 0 },
+        playerOverridesOvertime: false,
+      };
+    }
+  }
+  if (hadOvertime) {
+    return {
+      ...next,
+      consecutiveOvertimeWeeks: next.consecutiveOvertimeWeeks + 1,
+    };
+  }
+  return applyMoraleRecoveryWeek(next);
+}
+
+function applyMoraleRecoveryWeek(state: SimState): SimState {
+  const morale = clampMoraleScore(
+    state.crew.morale + OVERTIME_MORALE_TUNING.recoveryPerOtFreeWeek,
+  );
+  const next: SimState = {
+    ...state,
+    consecutiveOvertimeCommits: 0,
+    consecutiveOvertimeWeeks: 0,
+    crew: { ...state.crew, morale },
+  };
+  return log(
+    next,
+    "hr",
+    "morale-recovery",
+    lastHrCause(next),
+    `Normal week without overtime; morale ${state.crew.morale} to ${morale}`,
+  );
+}
+
+function lastHrCause(state: SimState): string | null {
+  return state.actors.find((item) => item.id === "hr")?.lastDecisionId ?? null;
 }
 
 export function shiftCrewToMold(state: SimState, delta: number): SimState {
@@ -86,10 +192,6 @@ export function setScrapBias(state: SimState, bias: number): SimState {
 
 export function setMaintenanceDefer(state: SimState, defer: boolean): SimState {
   return { ...state, playerMaintenanceDefer: defer };
-}
-
-export function setOvertimeTonight(state: SimState, on: boolean): SimState {
-  return { ...state, overtimeTonight: on };
 }
 
 export function paceSnapshot(state: SimState): {

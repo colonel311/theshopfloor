@@ -5,35 +5,13 @@ import {
   applyWeekPlan,
   assertLedgerTies,
   createSim,
-  dailyOvertimeMinutes,
+  commitOvertimeWeeks,
   defaultWeekPlan,
   journalImbalance,
-  setOvertimeTonight,
   simulateMonth,
 } from "../src/sim";
 
 describe("v0.3b working choices", () => {
-  it("overtime tonight adds minutes when the weekly overtime plan is off", () => {
-    let state = createSim(11, "schedule-true");
-    state = applyWeekPlan(state, { overtimeMinutes: 0 });
-    state = setOvertimeTonight(state, true);
-    expect(dailyOvertimeMinutes(state)).toBe(120);
-  });
-
-  it("overtime tonight applies 120 minutes that day only, not the next", () => {
-    let state = createSim(11, "schedule-true");
-    state = applyWeekPlan(state, { overtimeMinutes: 0 });
-    state = setOvertimeTonight(state, true);
-    expect(dailyOvertimeMinutes(state)).toBe(120);
-    const laborBefore = state.actuals.laborMinutesOvertime;
-    state = advanceDay(state);
-    expect(state.overtimeTonight).toBe(false);
-    expect(dailyOvertimeMinutes(state)).toBe(0);
-    expect(state.actuals.laborMinutesOvertime).toBeGreaterThan(laborBefore);
-    state = advanceDay(state);
-    expect(dailyOvertimeMinutes(state)).toBe(0);
-  });
-
   it("does not keep last week's make target when only weekly overtime changes", () => {
     let state = createSim(11, "schedule-true");
     const week1Make = 900;
@@ -44,7 +22,7 @@ describe("v0.3b working choices", () => {
     }
     expect(state.weekResults.length).toBe(1);
     const expected = defaultWeekPlan(state).makeTarget;
-    state = applyWeekPlan(state, { overtimeMinutes: 60 });
+    state = commitOvertimeWeeks(state, 1);
     expect(state.weekPlan.makeTarget).toEqual(expected);
     expect(state.weekPlan.makeTarget).not.toBe(week1Make);
   });

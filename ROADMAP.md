@@ -56,8 +56,8 @@ The core design table. Every screen and control must justify itself against the 
 
 | Zoom | You are (scene) | You see | You choose | You do NOT see/choose |
 |---|---|---|---|---|
-| **Day** | On the floor (factory floor) | Belts, queues, pace vs. schedule, people, hopper, scrap, machine state | Move people, machine pace, maintenance, overtime tonight, rework vs. scrap | Orders, customers, money, pricing |
-| **Week** | Shift lead / scheduler (scheduling board overlooking the floor) | This week's build schedule, month backlog stacks, backlog carried in, stock piles, warehouse space | How much to make vs. schedule (build ahead or not), sequence/run length (2+ kits), material refill quantity, overtime plan, system/shift-lead investment | Order priority, allocation, prices, costs, cash |
+| **Day** | On the floor (factory floor) | Belts, queues, pace vs. schedule, people, hopper, scrap, machine state | Move people, machine pace, maintenance, rework vs. scrap | Orders, customers, money, pricing |
+| **Week** | Shift lead / scheduler (scheduling board overlooking the floor) | This week's build schedule, month backlog stacks, backlog carried in, stock piles, warehouse space | How much to make vs. schedule (build ahead or not), sequence/run length (2+ kits), material refill quantity, irreversible overtime week blocks, system/shift-lead investment | Order priority, allocation, prices, costs, cash |
 | **Month** | Plant manager (manager's office) | **The reveal — only upon reaching this zoom:** P&L, variances to standard, absorption, balance sheet, cash flow statement, scorecard, board target | Countermeasure plan, staffing levels, purchasing policy, product emphasis begins | Daily station detail (your managers hold it) |
 | **Quarter** | Operations leadership (boardroom) | Scorecard trend, capacity, customer/channel picture, capital options | Pricing, product mix, capital, capacity, vertical moves | Weekly scheduling detail |
 | **Year** | Company (portfolio view) | Full-year P&L and scorecard, board review, portfolio | Sell / continue / prestige into a new industry; later, capital allocation across industries | Everything below, unless you pay to zoom back in |
@@ -239,12 +239,12 @@ Ship as lettered slices **v0.3a → v0.3c** (one slice per PR). Open items: [doc
 
 **Goal:** Drawn floor, pace, backlog, floor-tap choices, people, playback, four-week playthrough, physical weekly review.
 
-**Known gaps (not gate-pass yet):** **overtime tonight** when weekly OT is off, and **build-ahead visibility** on the next week ghost stack — see [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md) (#1, #6).
+**Known gaps (not gate-pass yet):** **build-ahead visibility** on the next week ghost stack — see [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md) (#6).
 
 Delivered for review:
 - Canvas floor, belts, piles, scrap, shipping, warehouse on a clean grid
 - Schedule stack with pace marker; month backlog horizon strip
-- Floor-tap daily choices (people, pace, maintenance, overtime tonight, rework vs scrap bias)
+- Floor-tap daily choices (people, pace, maintenance, rework vs scrap bias); weekly overtime blocks on the schedule board
 - Weekly make quantity, resin refill, overtime plan
 - Playback and physical weekly review; no money on screen
 
@@ -252,14 +252,16 @@ Delivered for review:
 
 #### v0.3b — Working choices
 
+**Status:** Merged at `bfddf15` (PR #4).
+
 **Goal:** Floor and weekly choices behave consistently; menus dismiss; week 3 review copy correct.
 
 In scope:
-- [ ] Overtime tonight **adds overtime for that day even when the weekly overtime plan is off**
-- [ ] Resin-only or OT-only changes do not carry a stale make target
-- [ ] Make target adjusts down and up; current-week schedule stack shows tap affordance
-- [ ] Choice menu closes on week end and empty-floor tap
-- [ ] Week 3 review continue label reads Next week until month-end flow
+- [x] Overtime tonight **adds overtime for that day even when the weekly overtime plan is off** (retired in favor of full-week OT blocks; see Decision Log 2026-12-28)
+- [x] Resin-only or OT-only changes do not carry a stale make target
+- [x] Make target adjusts down and up; current-week schedule stack shows tap affordance
+- [x] Choice menu closes on week end and empty-floor tap
+- [x] Week 3 review continue label reads Next week until month-end flow
 
 **Slice acceptance gate:** [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md) items 1–5 removed. Stop for review.
 
@@ -661,4 +663,6 @@ Not scheduled. Revisit only through a design decision in the log.
 | 2026-12-25 | Reds carry zoom-relative causes; upstream reasons show as symptoms only; ignoring a red accrues downstream impact |
 | 2026-12-25 | The full factory exists and is simulated at all times; zoom unlocks knowledge/responsibility, not existence; prestige players know day-one actions impact the whole business |
 | 2026-12-28 | Milestones ship as **lettered slices** (one slice = one PR, one goal, short gate). Review rule: one fix pass per failed gate; minor leftovers → later slice in `docs/KNOWN_BUGS.md`; ledger breaks never deferred. Deferred bugs logged in KNOWN_BUGS; fixing slice removes entry. **v0.3a** = PR #3 baseline (`838cb45`); **v0.3b/c** = working choices + readable floor. **Full visible rework-vs-scrap routing** timing → **v0.4c** (day choice remains per zoom ladder). Parked ledger follow-ups → **v0.6a**. |
+| 2026-12-28 | **Daily overtime tonight retired.** Overtime is committed on the week plan as full-week (or multi-week) blocks: irreversible until each committed week completes; cash starvation still denies OT (`overtime-denied`). **Crew morale** (0–5, start 5): **-1** on each new block commit (same whether 1 or 2 weeks upfront); **-1** extra surprise penalty when committing back-to-back blocks with no normal OT-free week between; **+1** recovery (max 5) after a normal week without OT, clearing the surprise flag. HR logs morale changes. **v0.3b** merged at `bfddf15`. |
+| 2026-12-28 | **OT morale refined (tuning):** `crew.morale` **0–100**, start **100**. `consecutiveOvertimeCommits` / `consecutiveOvertimeWeeks` track back-to-back OT; reset after a normal no-OT week (**+10** recovery, cap 100). Fresh block commit: flat **-5** (same for 1- or 9-week upfront). Repeat commits ramp: quadratic on `consecutiveOvertimeCommits` plus extra weight on multi-week blocks (`OVERTIME_MORALE_TUNING`). Extending a locked block counts as another commit. Example **total morale drop** ordering (same stretch, floor at 0): **1×9 = 5**, **6+3 = 15**, **3×3 = 37**, **9×1 = 100** (floor); **1×2 = 5** vs **2×1 = 10**; **3×3** vs **3×1** = 37 vs 21. Constants in `src/sim/overtimeMorale.ts`. |
 | 2026-12-28 | Supply always uses real supplier lead time (no instant resin). Pay-to-expedite may arrive later as an optional weekly/management lever with hidden floor cost posted to the ledger. Raw-material complexity in prestige BOMs drives lead times and reorder points as data, not expedite shortcuts. |
