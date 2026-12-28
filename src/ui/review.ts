@@ -12,6 +12,12 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
   root.className = "panel review-panel";
   root.hidden = true;
 
+  const card = document.createElement("div");
+  card.className = "review-card";
+
+  const headline = document.createElement("h2");
+  headline.className = "review-headline";
+
   const list = document.createElement("dl");
   list.className = "review-facts";
 
@@ -20,14 +26,14 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
   cont.className = "btn-primary";
   cont.textContent = "Next week";
 
-  root.append(list, cont);
+  card.append(headline, list, cont);
+  root.append(card);
 
   let handler: (() => void) | null = null;
   cont.addEventListener("click", () => handler?.());
 
   function show(result: WeekResult, state: SimState): void {
     root.hidden = false;
-    root.querySelectorAll(".review-badge").forEach((node) => node.remove());
     list.replaceChildren();
     const shipped = result.shippedKits;
     const due = result.dueKits;
@@ -38,10 +44,9 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
     addFact(list, "Backlog", String(result.backlogOut));
     addFact(list, "People", `${state.crew.atMold} mold, ${state.crew.atPack} pack`);
     const met = shipped >= due;
-    const badge = document.createElement("p");
-    badge.className = met ? "review-badge ok" : "review-badge miss";
-    badge.textContent = met ? "Schedule met" : "Schedule missed";
-    root.insertBefore(badge, list);
+    const miss = Math.max(0, due - shipped);
+    headline.textContent = met ? "Schedule met" : `Missed by ${miss}`;
+    headline.className = met ? "review-headline ok" : "review-headline miss";
     const lastWeek = result.weekIndex >= state.industry.calendar.weeksPerMonth - 1;
     cont.textContent = lastWeek ? "Finish month" : "Next week";
   }
@@ -51,7 +56,6 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
     show,
     hide() {
       root.hidden = true;
-      root.querySelectorAll(".review-badge").forEach((node) => node.remove());
     },
     onContinue(h) {
       handler = h;

@@ -10,6 +10,25 @@ export interface ScheduleStrip {
   onRunWeek(handler: () => void): void;
 }
 
+const DAY_NAMES: Record<string, string> = {
+  Mon: "Monday",
+  Tue: "Tuesday",
+  Wed: "Wednesday",
+  Thu: "Thursday",
+  Fri: "Friday",
+};
+
+function paceStatus(view: FloorView): { text: string; ahead: boolean } {
+  const day = DAY_NAMES[view.dayLabel] ?? view.dayLabel;
+  if (view.aheadKits > 0) {
+    return { text: `${day}: ${view.aheadKits} kits ahead of pace`, ahead: true };
+  }
+  if (view.aheadKits < 0) {
+    return { text: `${day}: ${Math.abs(view.aheadKits)} kits behind pace`, ahead: false };
+  }
+  return { text: `${day}: on pace`, ahead: true };
+}
+
 function formatMakeTarget(state: SimState): string {
   if (state.weekPlan.makeTarget === "capacity") {
     return "full capacity";
@@ -196,21 +215,24 @@ export function mountScheduleStrip(): ScheduleStrip {
             onPlan?.(planState);
           });
         }
-        const label = document.createElement("span");
-        label.className = "week-label tabular";
+        const caption = document.createElement("span");
+        caption.className = "week-caption";
+        caption.textContent = `Wk ${i + 1}`;
+        const target = document.createElement("span");
+        target.className = "week-target tabular";
         if (i === view.weekIndex + 1 && view.bankedKits > 0) {
-          label.textContent = `${kits} +${view.bankedKits} banked`;
+          target.textContent = `${kits} +${view.bankedKits} banked`;
         } else {
-          label.textContent = String(kits);
+          target.textContent = String(kits);
         }
-        stack.append(barWrap, label);
+        stack.append(barWrap, caption, target);
         weeks.append(stack);
       }
 
       if (phase === "playback") {
-        const sign = view.aheadKits >= 0 ? "+" : "";
-        paceMade.textContent = `${view.dayLabel} ${view.weekMade} of ${view.dueKits} ${sign}${view.aheadKits}`;
-        paceMade.className = ahead ? "pace-made ahead tabular" : "pace-made behind tabular";
+        const status = paceStatus(view);
+        paceMade.textContent = status.text;
+        paceMade.className = status.ahead ? "pace-made ahead tabular" : "pace-made behind tabular";
         pace.replaceChildren(paceMade);
       }
     },

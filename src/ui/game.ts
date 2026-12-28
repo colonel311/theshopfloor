@@ -1,6 +1,6 @@
 import { floorLayout } from "../data/floor";
 import { drawFloor } from "../render/floor";
-import { hitTestFloor } from "../render/hit";
+import { floorAnchorForTap, type FloorTarget } from "../render/hit";
 import { floorRenderModel } from "../render/model";
 import { advanceDay, createSim, projectFloor } from "../sim";
 import {
@@ -60,7 +60,7 @@ export function mountGame(root: HTMLElement): void {
     state = next;
     if (phase === "week-plan") {
       schedule.setPlanState(state);
-      eventPanel.sync(state, true);
+      eventPanel.sync(state, !state.secondKit.arrived);
       secondKitPanel.sync(state, true);
     }
     paint();
@@ -115,25 +115,21 @@ export function mountGame(root: HTMLElement): void {
     msPerDay = ms;
   });
 
-  function actionsForTarget(
-    target: ReturnType<typeof hitTestFloor>,
-    x: number,
-    y: number,
-  ): void {
+  function actionsForTarget(target: FloorTarget | null, anchorX: number, anchorY: number): void {
     if (!target) {
       popover.close();
       return;
     }
     if (phase === "week-plan") {
       if (target === "resin") {
-        popover.open(x, y, [
+        popover.open(anchorX, anchorY, [
           { id: "refill+50", label: "Add 50 kg resin" },
           { id: "refill-50", label: "Remove 50 kg order" },
         ]);
         return;
       }
       if (target === "mold" || target === "worker-mold") {
-        popover.open(x, y, [
+        popover.open(anchorX, anchorY, [
           { id: "make-up", label: "Raise make target" },
           { id: "make-down", label: "Lower make target" },
         ]);
@@ -146,23 +142,28 @@ export function mountGame(root: HTMLElement): void {
     const actions =
       target === "mold"
         ? [
-            { id: "pace-up", label: "Faster" },
-            { id: "pace-down", label: "Slower" },
-            { id: "maint", label: state.playerMaintenanceDefer ? "Run maintenance" : "Skip maintenance" },
+            { id: "pace-up", label: "Run mold press faster" },
+            { id: "pace-down", label: "Run mold press slower" },
+            {
+              id: "maint",
+              label: state.playerMaintenanceDefer
+                ? "Run mold maintenance"
+                : "Skip mold maintenance",
+            },
           ]
         : target === "worker-mold" || target === "worker-pack"
           ? [
-              { id: "crew-mold", label: "Move to mold" },
-              { id: "crew-pack", label: "Move to pack" },
+              { id: "crew-mold", label: "Move crew to mold press" },
+              { id: "crew-pack", label: "Move crew to pack bench" },
             ]
           : target === "scrap"
             ? [
-                { id: "more-rework", label: "More rework" },
-                { id: "more-scrap", label: "More scrap" },
+                { id: "more-rework", label: "Send more kits to rework" },
+                { id: "more-scrap", label: "Send more kits to scrap" },
               ]
             : [];
     if (actions.length > 0) {
-      popover.open(x, y, actions);
+      popover.open(anchorX, anchorY, actions);
     }
   }
 
@@ -217,9 +218,18 @@ export function mountGame(root: HTMLElement): void {
     const rect = shell.canvas.getBoundingClientRect();
     const x = clientX - rect.left;
     const y = clientY - rect.top;
-    const target = hitTestFloor(floorLayout, rect.width, rect.height, x, y);
+    const { target, anchorX, anchorY } = floorAnchorForTap(
+      floorLayout,
+      rect.width,
+      rect.height,
+      x,
+      y,
+    );
+    const canvasRect = shell.canvas.getBoundingClientRect();
     const stageRect = shell.stage.getBoundingClientRect();
-    actionsForTarget(target, clientX - stageRect.left, clientY - stageRect.top);
+    const offsetX = canvasRect.left - stageRect.left;
+    const offsetY = canvasRect.top - stageRect.top;
+    actionsForTarget(target, anchorX + offsetX, anchorY + offsetY);
   }
 
   shell.canvas.addEventListener("click", (ev) => {
@@ -233,7 +243,15 @@ export function mountGame(root: HTMLElement): void {
     if (phase === "week-plan") {
       schedule.setPlanState(state);
     }
-    eventPanel.sync(state, phase === "week-plan");
+    const weekPlan = phase === "week-plan";
+    const eventClaimingPlan =
+      weekPlan &&
+      ((state.packaging.arrived && !state.secondKit.arrived) || state.secondKit.arrived);
+    eventPanel.sync(state, weekPlan && !state.secondKit.arrived);
+    secondKitPanel.sync(state, weekPlan);
+
+    shell.canvas.hidden = eventClaimingPlan;
+    shell.canvas.classList.toggle("floor-hidden", eventClaimingPlan);
 
     const dpr = window.devicePixelRatio || 1;
     const rect = shell.canvas.getBoundingClientRect();
