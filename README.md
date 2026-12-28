@@ -42,4 +42,4 @@ npm run preview
 15. Always a locally optimal response, never a perfect one.
 16. Agency and pacing. Decisions are not forced early.
 
-Hard constraints, the zoom ladder, slices, and the decision log are in [docs/ROADMAP.md](docs/ROADMAP.md) (mirrored at repo root). Open bugs mapped to slices: [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md). Builder rules are in [AGENTS.md](AGENTS.md).
+Hard constraints, the zoom ladder, slices, and the decision log are in [ROADMAP.md](ROADMAP.md). Open bugs mapped to slices: [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md). Builder rules are in [AGENTS.md](AGENTS.md).
