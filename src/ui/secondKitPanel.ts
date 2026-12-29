@@ -1,5 +1,7 @@
 import { distributorSecondKitEvent, type SecondKitResponseId } from "../data/events";
+import { applyWeekPlan } from "../sim/player";
 import { captainLineActive, setSecondKitResponse } from "../sim/secondKit";
+import { WeekPlanLockedError } from "../sim/weekPlan";
 import type { SimState } from "../sim/types";
 
 const SECOND_KIT_BODY =
@@ -106,17 +108,24 @@ export function mountSecondKitPanel(): SecondKitPanel {
     }
     const step = 10;
     const nextBatch = Math.max(5, current.weekPlan.batchKits - step);
-    const next = {
-      ...current,
-      weekPlan: { ...current.weekPlan, batchKits: nextBatch },
-      productionRun: {
-        ...current.productionRun,
-        batchRemaining: Math.min(current.productionRun.batchRemaining, nextBatch),
-      },
-    };
-    current = next;
-    syncBatch(next);
-    onChange?.(next);
+    try {
+      let next = applyWeekPlan(current, { batchKits: nextBatch });
+      next = {
+        ...next,
+        productionRun: {
+          ...next.productionRun,
+          batchRemaining: Math.min(next.productionRun.batchRemaining, nextBatch),
+        },
+      };
+      current = next;
+    } catch (err) {
+      if (err instanceof WeekPlanLockedError) {
+        return;
+      }
+      throw err;
+    }
+    syncBatch(current);
+    onChange?.(current);
   });
 
   batchUp.addEventListener("click", () => {
@@ -125,13 +134,16 @@ export function mountSecondKitPanel(): SecondKitPanel {
     }
     const step = 10;
     const nextBatch = Math.min(120, current.weekPlan.batchKits + step);
-    const next = {
-      ...current,
-      weekPlan: { ...current.weekPlan, batchKits: nextBatch },
-    };
-    current = next;
-    syncBatch(next);
-    onChange?.(next);
+    try {
+      current = applyWeekPlan(current, { batchKits: nextBatch });
+    } catch (err) {
+      if (err instanceof WeekPlanLockedError) {
+        return;
+      }
+      throw err;
+    }
+    syncBatch(current);
+    onChange?.(current);
   });
 
   return {

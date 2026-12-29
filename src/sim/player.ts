@@ -1,5 +1,6 @@
 import type { SimState, WeekPlan } from "./types";
 import { log } from "./actors";
+import { assertFloorTweaksAllowed } from "./scene";
 import { assertWeekPlanEditable } from "./weekPlan";
 import {
   clampMoraleScore,
@@ -206,16 +207,19 @@ export function shiftCrewToMold(state: SimState, delta: number): SimState {
 }
 
 export function setMachinePace(state: SimState, pace: number): SimState {
+  assertFloorTweaksAllowed(state);
   const p = clamp(pace, PACE_MIN, PACE_MAX);
   return { ...state, weekPlan: { ...state.weekPlan, pace: p } };
 }
 
 export function setScrapBias(state: SimState, bias: number): SimState {
+  assertFloorTweaksAllowed(state);
   const scrapBias = clamp(bias, -0.05, 0.25);
   return { ...state, weekPlan: { ...state.weekPlan, scrapBias } };
 }
 
 export function setMaintenanceDefer(state: SimState, defer: boolean): SimState {
+  assertFloorTweaksAllowed(state);
   return { ...state, playerMaintenanceDefer: defer };
 }
 

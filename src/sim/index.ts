@@ -55,6 +55,26 @@ export {
 export { standardCostCard } from "./costing";
 export { changeoverMinutes, closeWeek, shipAgainstDue, weekDue } from "./schedule";
 export { deriveStarvation } from "./starvation";
+export {
+  FloorTweakLockedError,
+  allowedPlayerInputs,
+  assertFloorTweaksAllowed,
+  buildSceneModel,
+  floorTweaksAllowed,
+  isMidWeek,
+  isPlayerInputAllowed,
+  projectWeekBoard,
+  weekPlanInputsAllowed,
+  zoomSceneForPhase,
+} from "./scene";
+export type {
+  GamePhase,
+  PlayerInputId,
+  SceneModel,
+  WeekBoardView,
+  ZoomScene,
+  ZoomTransition,
+} from "./scene";
 export { projectDebug, projectFloor } from "./views";
 export { balances, journalImbalance, trialBalanceTotals } from "./ledger";
 export { assertLedgerTies, inventoryLedgerCents } from "./statements";

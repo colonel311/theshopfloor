@@ -2,7 +2,17 @@ import { floorLayout } from "../data/floor";
 import { drawFloor } from "../render/floor";
 import { floorAnchorForTap, type FloorTarget } from "../render/hit";
 import { floorRenderModel } from "../render/model";
-import { advanceDay, createSim, projectFloor } from "../sim";
+import {
+  advanceDay,
+  buildSceneModel,
+  createSim,
+  floorTweaksAllowed,
+  isPlayerInputAllowed,
+  projectFloor,
+  projectWeekBoard,
+  weekPlanInputsAllowed,
+  zoomSceneForPhase,
+} from "../sim";
 import {
   applyWeekPlan,
   defaultWeekPlan,
@@ -11,6 +21,8 @@ import {
   setScrapBias,
   shiftCrewToMold,
 } from "../sim/player";
+import { FloorTweakLockedError } from "../sim/scene";
+import { WeekPlanLockedError } from "../sim/weekPlan";
 import type { SimState, WeekResult } from "../sim/types";
 import { mountMonthCompletePanel } from "./monthComplete";
 import { mountPlaybackBar } from "./playback";
@@ -23,6 +35,8 @@ import { mountScheduleStrip } from "./schedule";
 import { mountGameHeader } from "./header";
 import { mountShell } from "./shell";
 import { mountStarvationStrip } from "./starvationStrip";
+import { mountWeekBoardPlaceholder } from "./weekBoardPlaceholder";
+import { applyZoomSceneAttributes, runZoomTransition } from "./zoomTransition";
 
 type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
 
@@ -45,9 +59,11 @@ export function mountGame(root: HTMLElement): void {
   const monthComplete = mountMonthCompletePanel();
   const playback = mountPlaybackBar();
   const starvation = mountStarvationStrip();
+  const weekBoard = mountWeekBoardPlaceholder();
   const popover = mountPopover(shell.stage, shell.canvas);
 
   shell.stage.insertBefore(header.root, shell.canvas);
+  shell.stage.insertBefore(weekBoard.root, shell.canvas);
   shell.stage.insertBefore(schedule.root, shell.canvas);
   shell.stage.insertBefore(starvation.root, shell.canvas);
   shell.stage.insertBefore(qualityReturnsPanel.root, shell.canvas);
@@ -78,6 +94,15 @@ export function mountGame(root: HTMLElement): void {
   secondKitPanel.onChange(apply);
   qualityReturnsPanel.onChange(apply);
 
+  function startPlayback(): void {
+    phase = "playback";
+    playing = true;
+    lastTick = 0;
+    accumulator = 0;
+    playback.setPlaying(true);
+    paint();
+  }
+
   schedule.onRunWeek(() => {
     if (phase !== "week-plan") {
       return;
@@ -89,12 +114,7 @@ export function mountGame(root: HTMLElement): void {
     review.hide();
     monthComplete.hide();
     popover.close();
-    phase = "playback";
-    playing = true;
-    lastTick = 0;
-    accumulator = 0;
-    playback.setPlaying(true);
-    paint();
+    runZoomTransition(shell.stage, "day", startPlayback);
   });
 
   review.onContinue(() => {
@@ -107,9 +127,11 @@ export function mountGame(root: HTMLElement): void {
       return;
     }
     state = { ...state, playerOverridesMakeTarget: false };
-    phase = "week-plan";
-    schedule.setPlanState(state);
-    paint();
+    runZoomTransition(shell.stage, "week", () => {
+      phase = "week-plan";
+      schedule.setPlanState(state);
+      paint();
+    });
   });
 
   playback.onPause(() => {
@@ -128,7 +150,8 @@ export function mountGame(root: HTMLElement): void {
       popover.close();
       return;
     }
-    if (phase === "week-plan") {
+    const scene = zoomSceneForPhase(phase);
+    if (phase === "week-plan" && weekPlanInputsAllowed(state, scene)) {
       if (target === "resin") {
         popover.open(anchorX, anchorY, [
           { id: "refill+50", label: "Add 50 kg resin" },
@@ -144,7 +167,8 @@ export function mountGame(root: HTMLElement): void {
       }
       return;
     }
-    if (phase !== "playback") {
+    if (phase !== "playback" || !floorTweaksAllowed(state, "day")) {
+      popover.close();
       return;
     }
     const actions =
@@ -178,26 +202,28 @@ export function mountGame(root: HTMLElement): void {
   }
 
   popover.onPick((id) => {
+    const scene = zoomSceneForPhase(phase);
+  try {
     if (phase === "week-plan") {
-      if (id === "refill+50") {
+      if (id === "refill+50" && isPlayerInputAllowed(state, scene, "weekPlan.materialRefill")) {
         apply(
           applyWeekPlan(state, {
             materialRefillGrams: state.weekPlan.materialRefillGrams + 50_000,
           }),
         );
-      } else if (id === "refill-50") {
+      } else if (id === "refill-50" && isPlayerInputAllowed(state, scene, "weekPlan.materialRefill")) {
         apply(
           applyWeekPlan(state, {
             materialRefillGrams: Math.max(0, state.weekPlan.materialRefillGrams - 50_000),
           }),
         );
-      } else if (id === "make-up") {
+      } else if (id === "make-up" && isPlayerInputAllowed(state, scene, "weekPlan.makeTarget")) {
         const cur =
           state.weekPlan.makeTarget === "capacity"
             ? state.weekDue
             : (state.weekPlan.makeTarget as number);
         apply(applyWeekPlan(state, { makeTarget: cur + 25 }));
-      } else if (id === "make-down") {
+      } else if (id === "make-down" && isPlayerInputAllowed(state, scene, "weekPlan.makeTarget")) {
         const due = state.weekDue;
         const next =
           state.weekPlan.makeTarget === "capacity"
@@ -207,21 +233,27 @@ export function mountGame(root: HTMLElement): void {
       }
       return;
     }
-    if (id === "pace-up") {
+    if (id === "pace-up" && isPlayerInputAllowed(state, "day", "floor.pace")) {
       apply(setMachinePace(state, state.weekPlan.pace + 0.1));
-    } else if (id === "pace-down") {
+    } else if (id === "pace-down" && isPlayerInputAllowed(state, "day", "floor.pace")) {
       apply(setMachinePace(state, state.weekPlan.pace - 0.1));
-    } else if (id === "maint") {
+    } else if (id === "maint" && isPlayerInputAllowed(state, "day", "floor.maintenance")) {
       apply(setMaintenanceDefer(state, !state.playerMaintenanceDefer));
-    } else if (id === "crew-mold") {
+    } else if (id === "crew-mold" && isPlayerInputAllowed(state, "day", "floor.crew")) {
       apply(shiftCrewToMold(state, 1));
-    } else if (id === "crew-pack") {
+    } else if (id === "crew-pack" && isPlayerInputAllowed(state, "day", "floor.crew")) {
       apply(shiftCrewToMold(state, -1));
-    } else if (id === "more-rework") {
+    } else if (id === "more-rework" && isPlayerInputAllowed(state, "day", "floor.scrapBias")) {
       apply(setScrapBias(state, state.weekPlan.scrapBias - 0.03));
-    } else if (id === "more-scrap") {
+    } else if (id === "more-scrap" && isPlayerInputAllowed(state, "day", "floor.scrapBias")) {
       apply(setScrapBias(state, state.weekPlan.scrapBias + 0.03));
     }
+  } catch (err) {
+    if (err instanceof WeekPlanLockedError || err instanceof FloorTweakLockedError) {
+      return;
+    }
+    throw err;
+  }
   });
 
   function onCanvasTap(clientX: number, clientY: number): void {
@@ -247,10 +279,14 @@ export function mountGame(root: HTMLElement): void {
   });
 
   function paint(): void {
+    const sceneModel = buildSceneModel(state, phase);
+    applyZoomSceneAttributes(shell.stage, sceneModel.scene, sceneModel.transition);
     const view = projectFloor(state);
+    const weekView = projectWeekBoard(state, sceneModel.scene);
     header.update(view, phase);
     schedule.update(view, phase);
     starvation.sync(view);
+    weekBoard.update(weekView, sceneModel.scene === "week" && !shell.canvas.hidden);
     if (phase === "week-plan") {
       schedule.setPlanState(state);
     }
@@ -266,6 +302,10 @@ export function mountGame(root: HTMLElement): void {
 
     shell.canvas.hidden = eventClaimingPlan;
     shell.canvas.classList.toggle("floor-hidden", eventClaimingPlan);
+    shell.canvas.classList.toggle(
+      "floor-backdrop",
+      sceneModel.scene === "week" && !eventClaimingPlan,
+    );
 
     const dpr = window.devicePixelRatio || 1;
     const rect = shell.canvas.getBoundingClientRect();
@@ -332,6 +372,7 @@ export function mountGame(root: HTMLElement): void {
     paint();
   }
 
+  applyZoomSceneAttributes(shell.stage, zoomSceneForPhase(phase), "stable");
   resize();
   window.addEventListener("resize", resize);
   schedule.setPlanState(state);
