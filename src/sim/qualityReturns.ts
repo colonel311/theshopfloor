@@ -8,10 +8,10 @@ import {
   type QualityReturnsResponseId,
 } from "../data/events";
 import { log } from "./actors";
-import { standardCostCard } from "./costing";
+import { kitById, standardCostCard } from "./costing";
 import { patchKitQty, totalReturnKits, totalReworkKits, type KitInventory } from "./kitInventory";
 import { credit, debit, post } from "./ledger";
-import { addUnits, laborUnits, scaleUnits } from "./money";
+import { addUnits, asCents, centsToUnits, laborUnits, scaleUnits, subCents, type Cents } from "./money";
 import { shiftCrewToMold } from "./player";
 import { TROOPER_KIT_ID } from "./secondKit";
 import type { SimState } from "./types";
@@ -114,24 +114,52 @@ export function flushPendingReturnArrivals(state: SimState): SimState {
   return receivePendingReturns(state);
 }
 
+function reduceReceivables(state: SimState, amountCents: Cents): SimState {
+  let remaining = amountCents;
+  const receivables = state.receivables.map((invoice) => {
+    if (remaining <= asCents(0)) {
+      return invoice;
+    }
+    const take =
+      remaining <= invoice.remainingCents ? remaining : invoice.remainingCents;
+    remaining = subCents(remaining, take);
+    return { ...invoice, remainingCents: subCents(invoice.remainingCents, take) };
+  });
+  return { ...state, receivables };
+}
+
 function receivePendingReturns(state: SimState): SimState {
   const pending = state.qualityReturns.pendingReturnArrivals;
   if (pending <= 0) {
     return state;
   }
   const kitId = TROOPER_KIT_ID;
+  const trooper = kitById(state.industry, kitId);
+  const card = standardCostCard(state.industry, kitId);
+  const sellCents = asCents(pending * trooper.sellPriceCents);
+  const sellUnits = centsToUnits(sellCents);
+  const standardUnits = scaleUnits(card.totalUnits, pending);
+  const day = state.clock.dayNumber;
   const kitsInv = patchKitQty(state.inventory.kits, kitId, {
     returns: (state.inventory.kits[kitId]?.returns ?? 0) + pending,
   });
+  let ledger = post(state.ledger, day, "Customer sales return", "quality-return", [
+    debit("salesReturns", sellUnits),
+    credit("receivables", sellUnits),
+    debit("returnedGoodsInventory", standardUnits),
+    credit("cogs", standardUnits),
+  ]);
   let next: SimState = {
     ...state,
     qualityReturns: { ...state.qualityReturns, pendingReturnArrivals: 0 },
     inventory: { ...state.inventory, kits: kitsInv },
+    ledger,
     actuals: {
       ...state.actuals,
       returnKits: state.actuals.returnKits + pending,
     },
   };
+  next = reduceReceivables(next, sellCents);
   next = log(
     next,
     "floor",
@@ -177,14 +205,14 @@ function routeReturnsQueue(state: SimState): SimState {
 
 function scrapReturns(state: SimState, kitId: string, qty: number): SimState {
   const card = standardCostCard(state.industry, kitId);
-  const material = scaleUnits(card.materialUnits, qty);
+  const standardUnits = scaleUnits(card.totalUnits, qty);
   const day = state.clock.dayNumber;
   const kitsInv = patchKitQty(state.inventory.kits, kitId, {
     returns: Math.max(0, (state.inventory.kits[kitId]?.returns ?? 0) - qty),
   });
-  let ledger = post(state.ledger, day, "Scrap returned kits", "quality-scrap", [
-    debit("materialUsageVariance", material),
-    credit("cogs", material),
+  const ledger = post(state.ledger, day, "Scrap returned kits", "quality-scrap", [
+    debit("qualityScrapLoss", standardUnits),
+    credit("returnedGoodsInventory", standardUnits),
   ]);
   let next: SimState = {
     ...state,
@@ -220,7 +248,7 @@ function processReworkLoop(state: SimState): SimState {
   const card = standardCostCard(state.industry, kitId);
   const reworkMinutes = completed * qualityReworkMinutesPerKit;
   const payroll = laborUnits(reworkMinutes, state.industry.standards.laborRateCentsPerHour);
-  const packedTotal = scaleUnits(card.totalUnits, completed);
+  const standardUnits = scaleUnits(card.totalUnits, completed);
   const day = state.clock.dayNumber;
   let ledger = state.ledger;
   if (payroll > 0) {
@@ -230,8 +258,8 @@ function processReworkLoop(state: SimState): SimState {
     ]);
   }
   ledger = post(ledger, day, "Rework to finished goods", "quality-rework", [
-    debit("finishedInventory", packedTotal),
-    credit("cogs", packedTotal),
+    debit("finishedInventory", standardUnits),
+    credit("returnedGoodsInventory", standardUnits),
   ]);
   const kitsInv = patchKitQty(state.inventory.kits, kitId, {
     rework: inRework - completed,

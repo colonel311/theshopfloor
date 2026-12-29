@@ -1036,13 +1036,20 @@ function closeVariancesToCogs(state: SimState): SimState {
 function closeNominalToRetained(state: SimState): SimState {
   const bals = balances(state.ledger);
   const revenue = signedBalance("revenue", bals.revenue);
+  const salesReturns = signedBalance("salesReturns", bals.salesReturns);
   const cogs = signedBalance("cogs", bals.cogs);
+  const scrapLoss = signedBalance("qualityScrapLoss", bals.qualityScrapLoss);
   const rent = signedBalance("rentExpense", bals.rentExpense);
   const other = signedBalance("otherOperatingExpense", bals.otherOperatingExpense);
-  const profit = subUnits(revenue, addUnits(addUnits(cogs, rent), other));
+  const profit = subUnits(
+    revenue,
+    addUnits(salesReturns, addUnits(cogs, addUnits(scrapLoss, addUnits(rent, other)))),
+  );
   const lines = [
     debit("revenue", revenue),
+    credit("salesReturns", salesReturns),
     credit("cogs", cogs),
+    credit("qualityScrapLoss", scrapLoss),
     credit("rentExpense", rent),
     credit("otherOperatingExpense", other),
   ];
