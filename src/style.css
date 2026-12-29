@@ -279,6 +279,21 @@ body {
   background: var(--problem);
 }
 
+.plan-shortfall {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted, #666);
+}
+
+.starvation-placeholder {
+  margin: 0.25rem 0.5rem;
+  font-size: 0.8rem;
+}
+
+.starvation-placeholder p {
+  margin: 0.15rem 0;
+}
+
 .plan-row {
   display: flex;
   flex-wrap: wrap;

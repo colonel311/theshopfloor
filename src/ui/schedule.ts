@@ -1,6 +1,7 @@
 import type { SimState } from "../sim/types";
 import type { FloorView } from "../sim/views";
-import { commitOvertimeWeeks } from "../sim/player";
+import { applyWeekPlan, commitOvertimeWeeks } from "../sim/player";
+import { makeTargetShortfallWarning, WeekPlanLockedError } from "../sim/weekPlan";
 
 export interface ScheduleStrip {
   readonly root: HTMLElement;
@@ -75,7 +76,10 @@ export function mountScheduleStrip(): ScheduleStrip {
   const paceMade = document.createElement("span");
   paceMade.className = "pace-made tabular";
 
-  root.append(weeks, planRow, pace);
+  const shortfallLine = document.createElement("p");
+  shortfallLine.className = "plan-shortfall";
+
+  root.append(weeks, planRow, shortfallLine, pace);
 
   let planState: SimState | null = null;
   let onPlan: ((s: SimState) => void) | null = null;
@@ -114,6 +118,13 @@ export function mountScheduleStrip(): ScheduleStrip {
       otLockLine.hidden = false;
     } else {
       otLockLine.hidden = true;
+    }
+    const warn = makeTargetShortfallWarning(planState, planState.weekPlan.makeTarget);
+    if (warn) {
+      shortfallLine.textContent = `This plan makes about ${warn.expectedKits} kits; the week needs ${warn.weekNeed}. You may finish about ${warn.shortfallKits} kits short. Next week can correct.`;
+      shortfallLine.hidden = false;
+    } else {
+      shortfallLine.hidden = true;
     }
   }
 
@@ -206,11 +217,14 @@ export function mountScheduleStrip(): ScheduleStrip {
                 ? ("capacity" as const)
                 : current + 25
               : Math.max(0, current - 25);
-            planState = {
-              ...planState,
-              weekPlan: { ...planState.weekPlan, makeTarget: next },
-              playerOverridesMakeTarget: true,
-            };
+            try {
+              planState = applyWeekPlan(planState, { makeTarget: next });
+            } catch (err) {
+              if (err instanceof WeekPlanLockedError) {
+                return;
+              }
+              throw err;
+            }
             syncPlanLabels();
             onPlan?.(planState);
           });

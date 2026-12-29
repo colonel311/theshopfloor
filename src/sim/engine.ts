@@ -3,6 +3,7 @@ import { log, runWeeklyActors } from "./actors";
 import {
   packagingResponseActive,
   packLaborMinutesPerKit,
+  packLaborMinutesPool,
   postOutsourcePackFee,
   processWeekStartEvents,
   type SimCreateOptions,
@@ -226,6 +227,7 @@ export function advanceDay(state: SimState): SimState {
   if (lastDay) {
     return closeMonth(next);
   }
+  next = { ...next, starvation: deriveStarvation(next.industry, next.cashCents) };
   return startNextDay(next);
 }
 
@@ -568,11 +570,7 @@ function produceDay(state: SimState): SimState {
   let packed = 0;
   let packMinutesLeft = Number.MAX_SAFE_INTEGER;
   if (packagingResponseActive(state) && state.packaging.response !== "outsource-pack") {
-    packMinutesLeft = Math.floor(
-      state.industry.calendar.regularMinutesPerDay *
-        (state.crew.atPack / Math.max(1, state.crew.headcount)) *
-        state.crew.availability,
-    );
+    packMinutesLeft = packLaborMinutesPool(state);
   }
 
   const packOrder = [...state.industry.kits].sort((a, b) => {
@@ -1119,7 +1117,7 @@ function maintenanceDowntimeMinutes(state: SimState): number {
   return 0;
 }
 
-function dailyCapacity(state: SimState): number {
+export function dailyCapacity(state: SimState): number {
   const regularMachine = Math.floor(
     state.industry.calendar.regularMinutesPerDay * state.crew.availability,
   );

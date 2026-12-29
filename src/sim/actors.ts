@@ -52,7 +52,7 @@ function decideFinance(state: SimState): { state: SimState; starvation: Starvati
     lastId(state, "customers"),
     starvation.level === "healthy"
       ? "Cash covers near-term bills"
-      : `Cash guardrail ${starvation.level}: fill ${starvation.deliveryFillRate}, overtime ${starvation.overtimeAllowed ? "allowed" : "denied"}`,
+      : `Cash guardrail ${starvation.level}: fill ${starvation.deliveryFillRate}, overtime ${starvation.overtimeAllowed ? "allowed" : "denied"}, systems ${starvation.systemsBlocked ? "held" : "open"}`,
   );
   return { state: { ...next, starvation }, starvation };
 }
