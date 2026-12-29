@@ -58,13 +58,14 @@ describe("v0.5a zoom scenes and input gating", () => {
     expect(weekInputs).not.toContain("floor.pace");
     const dayInputs = allowedPlayerInputs(state, "day");
     expect(dayInputs).toContain("floor.pace");
-    expect(dayInputs).not.toContain("weekPlan.makeTarget");
+    expect(dayInputs).toContain("weekPlan.makeTarget");
+    expect(dayInputs).toContain("zoom.hireShiftLead");
   });
 
   it("builds scene model without financial fields on week board view", () => {
     const state = createSim(5, "schedule-true");
     const model = buildSceneModel(state, "week-plan");
-    expect(model.scene).toBe("week");
+    expect(model.scene).toBe("day");
     expect(model.weekPlanLocked).toBe(false);
     const board = projectWeekBoard(state, "week");
     expect(board.dueKits).toBeGreaterThan(0);

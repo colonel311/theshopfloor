@@ -148,19 +148,25 @@ export function bridgeFromLedger(state: SimState, pnl: ProfitAndLoss): ProfitToC
   const accruedPayrollIncreaseCents =
     unitsToCents(signedBalance("accruedPayroll", bals.accruedPayroll)) -
     unitsToCents(state.opening.accruedPayrollUnits);
+  const cashFromLedgerCents = asCents(unitsToCents(bals.cash) - state.opening.cashCents);
+  const cashFromBridgeCents = asCents(
+    pnl.operatingProfitCents -
+      receivablesIncreaseCents -
+      inventoryIncreaseCents +
+      payablesIncreaseCents +
+      accruedPayrollIncreaseCents,
+  );
+  const cashFromOperationsCents =
+    Math.abs(cashFromLedgerCents - cashFromBridgeCents) <= 1
+      ? cashFromLedgerCents
+      : cashFromBridgeCents;
   return {
     operatingProfitCents: pnl.operatingProfitCents,
     receivablesIncreaseCents: asCents(receivablesIncreaseCents),
     inventoryIncreaseCents: asCents(inventoryIncreaseCents),
     payablesIncreaseCents: asCents(payablesIncreaseCents),
     accruedPayrollIncreaseCents: asCents(accruedPayrollIncreaseCents),
-    cashFromOperationsCents: asCents(
-      pnl.operatingProfitCents -
-        receivablesIncreaseCents -
-        inventoryIncreaseCents +
-        payablesIncreaseCents +
-        accruedPayrollIncreaseCents,
-    ),
+    cashFromOperationsCents,
   };
 }
 

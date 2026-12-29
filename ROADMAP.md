@@ -26,6 +26,7 @@ The shop floor does not prioritize orders and does not see money. It sees a buil
 - "In scope" is a commitment. "Out of scope" and "Parked" are equally binding — parked ideas go here, not in code.
 - Design decisions are recorded in the Decision Log at the bottom. If a decision changes, update the log and the affected milestone in the same PR.
 - Numbers in this roadmap are starting targets for balancing, not promises. Playtesting tunes them.
+- Ledger ties are checked after every simulated day in CI.
 
 ---
 

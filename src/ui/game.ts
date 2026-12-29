@@ -36,6 +36,7 @@ import { mountGameHeader } from "./header";
 import { mountShell } from "./shell";
 import { mountStarvationStrip } from "./starvationStrip";
 import { mountWeekBoardPlaceholder } from "./weekBoardPlaceholder";
+import { mountZoomProgressPanel } from "./zoomProgressPanel";
 import { applyZoomSceneAttributes, runZoomTransition } from "./zoomTransition";
 
 type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
@@ -60,9 +61,11 @@ export function mountGame(root: HTMLElement): void {
   const playback = mountPlaybackBar();
   const starvation = mountStarvationStrip();
   const weekBoard = mountWeekBoardPlaceholder();
+  const zoomProgress = mountZoomProgressPanel();
   const popover = mountPopover(shell.stage, shell.canvas);
 
   shell.stage.insertBefore(header.root, shell.canvas);
+  shell.stage.insertBefore(zoomProgress.root, shell.canvas);
   shell.stage.insertBefore(weekBoard.root, shell.canvas);
   shell.stage.insertBefore(schedule.root, shell.canvas);
   shell.stage.insertBefore(starvation.root, shell.canvas);
@@ -93,6 +96,7 @@ export function mountGame(root: HTMLElement): void {
   eventPanel.onChange(apply);
   secondKitPanel.onChange(apply);
   qualityReturnsPanel.onChange(apply);
+  zoomProgress.onChange(apply);
 
   function startPlayback(): void {
     phase = "playback";
@@ -150,7 +154,7 @@ export function mountGame(root: HTMLElement): void {
       popover.close();
       return;
     }
-    const scene = zoomSceneForPhase(phase);
+    const scene = zoomSceneForPhase(phase, state.zoomProgress);
     if (phase === "week-plan" && weekPlanInputsAllowed(state, scene)) {
       if (target === "resin") {
         popover.open(anchorX, anchorY, [
@@ -202,7 +206,7 @@ export function mountGame(root: HTMLElement): void {
   }
 
   popover.onPick((id) => {
-    const scene = zoomSceneForPhase(phase);
+    const scene = zoomSceneForPhase(phase, state.zoomProgress);
   try {
     if (phase === "week-plan") {
       if (id === "refill+50" && isPlayerInputAllowed(state, scene, "weekPlan.materialRefill")) {
@@ -287,6 +291,7 @@ export function mountGame(root: HTMLElement): void {
     schedule.update(view, phase);
     starvation.sync(view);
     weekBoard.update(weekView, sceneModel.scene === "week" && !shell.canvas.hidden);
+    zoomProgress.sync(state, sceneModel.scene, phase);
     if (phase === "week-plan") {
       schedule.setPlanState(state);
     }
@@ -372,7 +377,7 @@ export function mountGame(root: HTMLElement): void {
     paint();
   }
 
-  applyZoomSceneAttributes(shell.stage, zoomSceneForPhase(phase), "stable");
+  applyZoomSceneAttributes(shell.stage, zoomSceneForPhase(phase, state.zoomProgress), "stable");
   resize();
   window.addEventListener("resize", resize);
   schedule.setPlanState(state);

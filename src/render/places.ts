@@ -22,6 +22,8 @@ export interface FloorPlaces {
   >;
   readonly crewMold: Point;
   readonly crewPack: Point;
+  /** Kiln hook (v0.5b): shift lead overlook anchor when weekly zoom is unlocked. */
+  readonly shiftLeadStation: Point;
 }
 
 /** Normalized layout: one snaking belt Resin → Mold → Pack → Ship, stations fill the canvas. */
@@ -69,6 +71,7 @@ export function buildFloorPlaces(width: number, height: number): FloorPlaces {
     },
     crewMold: px(0.32, 0.3),
     crewPack: px(0.5, 0.52),
+    shiftLeadStation: px(0.72, 0.18),
   };
 }
 

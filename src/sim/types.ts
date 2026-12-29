@@ -3,6 +3,7 @@ import type {
   QualityReturnsResponseId,
   SecondKitResponseId,
 } from "../data/events";
+import type { SystemHabitId } from "../data/systemHabits";
 import type { KitInventory } from "./kitInventory";
 import type { ActorId, IndustryDef } from "../data/miniatures";
 import type { Cents, Units } from "./money";
@@ -112,6 +113,15 @@ export interface CrewState {
   readonly atPack: number;
   readonly morale: number;
   readonly availability: number;
+}
+
+export type PlaybackZoomScene = "day" | "week";
+
+export interface ZoomProgressState {
+  readonly shiftLeadHired: boolean;
+  readonly habits: Readonly<Partial<Record<SystemHabitId, true>>>;
+  readonly playbackScene: PlaybackZoomScene;
+  readonly zoomInsThisWeek: number;
 }
 
 export interface MachineState {
@@ -337,4 +347,5 @@ export interface SimState {
   readonly packagingResponseOverride: PackagingResponseId | null;
   readonly secondKitResponseOverride: SecondKitResponseId | null;
   readonly qualityReturnsResponseOverride: QualityReturnsResponseId | null;
+  readonly zoomProgress: ZoomProgressState;
 }

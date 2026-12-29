@@ -75,6 +75,16 @@ export type {
   ZoomScene,
   ZoomTransition,
 } from "./scene";
+export {
+  defaultZoomProgress,
+  hireShiftLead,
+  investSystemHabit,
+  projectZoomProgress,
+  weeklyZoomUnlocked,
+  zoomInToFloor,
+  zoomOutToBoard,
+} from "./zoomProgress";
+export type { PlaybackZoomScene } from "./types";
 export { projectDebug, projectFloor } from "./views";
 export { balances, journalImbalance, trialBalanceTotals } from "./ledger";
 export { assertLedgerTies, inventoryLedgerCents } from "./statements";

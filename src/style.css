@@ -680,6 +680,21 @@ html.debug-page #app {
   font: 13px/1.4 "IBM Plex Mono", monospace;
 }
 
+/* v0.5b Kiln hooks: zoom progression panel (systems / shift lead) */
+.zoom-progress-panel {
+  font-size: 0.85rem;
+}
+
+.zoom-progress-readiness {
+  margin: 0.25rem 0;
+}
+
+.zoom-progress-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
 /* v0.5a Kiln hooks: scene zoom (not CRT glass) */
 .stage[data-zoom-scene="week"] .floor.floor-backdrop {
   opacity: 0.35;
