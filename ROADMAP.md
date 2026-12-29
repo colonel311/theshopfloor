@@ -316,9 +316,11 @@ Distributor second-kit event; sequencing and batch control appear.
 
 #### v0.4c — Quality returns + visible rework vs scrap routing
 
-Quality returns crisis path; rework loop and scrap bin **visible on the floor** (not bias-only). Removes [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md) item 10.
+Quality returns crisis path; rework loop and scrap bin **visible on the floor** (not bias-only). Removes [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md) item 11.
 
-**Slice acceptance gate:** Rework and scrap paths readable on the floor; item 10 removed. Stop for review.
+**Base for this slice:** `main` at `de3616c` (v0.4b merged).
+
+**Slice acceptance gate:** Rework and scrap paths readable on the floor; item 11 removed. Stop for review.
 
 #### v0.4d — Silent-starvation symptoms
 
@@ -670,3 +672,4 @@ Not scheduled. Revisit only through a design decision in the log.
 | 2026-12-28 | **Daily overtime tonight retired.** Overtime is committed on the week plan as full-week (or multi-week) blocks: irreversible until each committed week completes; cash starvation still denies OT (`overtime-denied`). **Crew morale** (0–5, start 5): **-1** on each new block commit (same whether 1 or 2 weeks upfront); **-1** extra surprise penalty when committing back-to-back blocks with no normal OT-free week between; **+1** recovery (max 5) after a normal week without OT, clearing the surprise flag. HR logs morale changes. **v0.3b** merged at `bfddf15`. |
 | 2026-12-28 | **OT morale refined (tuning):** `crew.morale` **0–100**, start **100**. `consecutiveOvertimeCommits` / `consecutiveOvertimeWeeks` track back-to-back OT; reset after a normal no-OT week (**+10** recovery, cap 100). Fresh block commit: flat **-5** (same for 1- or 9-week upfront). Repeat commits ramp: quadratic on `consecutiveOvertimeCommits` plus extra weight on multi-week blocks (`OVERTIME_MORALE_TUNING`). Extending a locked block counts as another commit. Example **total morale drop** ordering (same stretch, floor at 0): **1×9 = 5**, **6+3 = 15**, **3×3 = 37**, **9×1 = 100** (floor); **1×2 = 5** vs **2×1 = 10**; **3×3** vs **3×1** = 37 vs 21. Constants in `src/sim/overtimeMorale.ts`. |
 | 2026-12-28 | Supply always uses real supplier lead time (no instant resin). Pay-to-expedite may arrive later as an optional weekly/management lever with hidden floor cost posted to the ledger. Raw-material complexity in prestige BOMs drives lead times and reorder points as data, not expedite shortcuts. |
+| 2026-12-28 | **Quality returns (v0.4c):** Returns queue and rework loop tracked per kit (`returns` / `rework` buckets); floor `scrapBias` shifts rework vs scrap routing once the crisis response is chosen (mold scrap rate unchanged). Tuning in `src/data/events.ts`: `qualityReturnRateFromShip` 0.035, response rework shares 0.78 / 0.22 / 0.55, return-rate multipliers 1.0 / 1.12 / 0.82, `qualityReworkMinutesPerKit` 14, `qualityReworkCapacityPerDay` 36. |

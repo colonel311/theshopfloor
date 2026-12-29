@@ -3,6 +3,7 @@ import {
   inlinePackLaborMultiplier,
   monthOneEvents,
   outsourcePackFeeCentsPerKit,
+  qualityReturnsCrisisEvent,
   retailerPackagingEvent,
   type PackagingResponseId,
   type SecondKitResponseId,
@@ -13,6 +14,10 @@ import { log } from "./actors";
 import { credit, debit, post } from "./ledger";
 import { asCents, centsToUnits } from "./money";
 import { shiftCrewToMold } from "./player";
+import {
+  defaultQualityReturnsResponse,
+  setQualityReturnsResponse,
+} from "./qualityReturns";
 import {
   defaultSecondKitResponse,
   setSecondKitResponse,
@@ -27,6 +32,7 @@ export interface SimCreateOptions {
   readonly autoEventDefaults?: boolean;
   readonly packagingResponseOverride?: PackagingResponseId;
   readonly secondKitResponseOverride?: SecondKitResponseId;
+  readonly qualityReturnsResponseOverride?: import("../data/events").QualityReturnsResponseId;
 }
 
 export function packagingResponseActive(state: SimState): boolean {
@@ -171,6 +177,19 @@ export function processWeekStartEvents(state: SimState): SimState {
         event.description,
       );
     }
+    if (event.id === qualityReturnsCrisisEvent.id && !next.qualityReturns.arrived) {
+      next = {
+        ...next,
+        qualityReturns: { ...next.qualityReturns, arrived: true },
+      };
+      next = log(
+        next,
+        event.actor,
+        "event-arrival",
+        next.actors.find((a) => a.id === event.actor)?.lastDecisionId ?? null,
+        event.description,
+      );
+    }
   }
   if (
     next.autoEventDefaults &&
@@ -199,6 +218,20 @@ export function processWeekStartEvents(state: SimState): SimState {
     next.secondKit.response === null
   ) {
     next = setSecondKitResponse(next, defaultSecondKitResponse(next.strategy));
+  }
+  if (
+    next.autoEventDefaults &&
+    next.qualityReturns.arrived &&
+    next.qualityReturns.response === null &&
+    next.qualityReturnsResponseOverride
+  ) {
+    next = setQualityReturnsResponse(next, next.qualityReturnsResponseOverride);
+  } else if (
+    next.autoEventDefaults &&
+    next.qualityReturns.arrived &&
+    next.qualityReturns.response === null
+  ) {
+    next = setQualityReturnsResponse(next, defaultQualityReturnsResponse(next.strategy));
   }
   return next;
 }

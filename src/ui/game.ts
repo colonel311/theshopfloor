@@ -18,6 +18,7 @@ import { mountPopover } from "./popover";
 import { mountWeekReviewPanel } from "./review";
 import { mountEventPanel } from "./eventPanel";
 import { mountSecondKitPanel } from "./secondKitPanel";
+import { mountQualityReturnsPanel } from "./qualityReturnsPanel";
 import { mountScheduleStrip } from "./schedule";
 import { mountGameHeader } from "./header";
 import { mountShell } from "./shell";
@@ -38,6 +39,7 @@ export function mountGame(root: HTMLElement): void {
   const schedule = mountScheduleStrip();
   const eventPanel = mountEventPanel();
   const secondKitPanel = mountSecondKitPanel();
+  const qualityReturnsPanel = mountQualityReturnsPanel();
   const review = mountWeekReviewPanel();
   const monthComplete = mountMonthCompletePanel();
   const playback = mountPlaybackBar();
@@ -45,6 +47,7 @@ export function mountGame(root: HTMLElement): void {
 
   shell.stage.insertBefore(header.root, shell.canvas);
   shell.stage.insertBefore(schedule.root, shell.canvas);
+  shell.stage.insertBefore(qualityReturnsPanel.root, shell.canvas);
   shell.stage.insertBefore(secondKitPanel.root, shell.canvas);
   shell.stage.insertBefore(eventPanel.root, shell.canvas);
   shell.stage.append(review.root, monthComplete.root);
@@ -62,6 +65,7 @@ export function mountGame(root: HTMLElement): void {
       schedule.setPlanState(state);
       eventPanel.sync(state, !state.secondKit.arrived);
       secondKitPanel.sync(state, true);
+      qualityReturnsPanel.sync(state, true);
     }
     paint();
   }
@@ -69,6 +73,7 @@ export function mountGame(root: HTMLElement): void {
   schedule.onPlanChange(apply);
   eventPanel.onChange(apply);
   secondKitPanel.onChange(apply);
+  qualityReturnsPanel.onChange(apply);
 
   schedule.onRunWeek(() => {
     if (phase !== "week-plan") {
@@ -248,9 +253,12 @@ export function mountGame(root: HTMLElement): void {
     const weekPlan = phase === "week-plan";
     const eventClaimingPlan =
       weekPlan &&
-      ((state.packaging.arrived && !state.secondKit.arrived) || state.secondKit.arrived);
+      ((state.packaging.arrived && !state.secondKit.arrived) ||
+        state.secondKit.arrived ||
+        state.qualityReturns.arrived);
     eventPanel.sync(state, weekPlan && !state.secondKit.arrived);
     secondKitPanel.sync(state, weekPlan);
+    qualityReturnsPanel.sync(state, weekPlan);
 
     shell.canvas.hidden = eventClaimingPlan;
     shell.canvas.classList.toggle("floor-hidden", eventClaimingPlan);

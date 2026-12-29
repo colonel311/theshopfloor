@@ -4,12 +4,6 @@ Playtest and review items not yet fixed. Each entry names what you see, where it
 
 See [ROADMAP.md](../ROADMAP.md) for slice order and gates.
 
-## v0.3 — floor (playtest, 390×844 / 390×758)
-
-| # | What you see | Where found | Fix in |
-|---|---|---|---|
-| 11 | Rework vs scrap is a bias control, not visible routing to rework loop and scrap bin | Playtest | **v0.4c** (full visible routing; day choice may remain until then) |
-
 ## Parked ledger follow-ups → v0.6a
 
 | What | Detail | Fix in |

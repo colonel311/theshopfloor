@@ -26,7 +26,12 @@ const VARIANCE_ACCOUNTS: readonly { id: VarianceId; account: AccountId }[] = [
 
 export function inventoryLedgerCents(ledger: LedgerState): Cents {
   const bals = balances(ledger);
-  return unitsToCents(addUnits(addUnits(bals.rawInventory, bals.wipInventory), bals.finishedInventory));
+  return unitsToCents(
+    addUnits(
+      addUnits(addUnits(bals.rawInventory, bals.wipInventory), bals.finishedInventory),
+      bals.returnedGoodsInventory,
+    ),
+  );
 }
 
 export function variancesFromLedger(ledger: LedgerState): VarianceLine[] {
@@ -39,11 +44,17 @@ export function variancesFromLedger(ledger: LedgerState): VarianceLine[] {
 
 export function pnlFromLedger(state: SimState): ProfitAndLoss {
   const bals = balances(state.ledger);
-  const revenueUnits = signedBalance("revenue", bals.revenue);
+  const revenueUnits = subUnits(
+    signedBalance("revenue", bals.revenue),
+    signedBalance("salesReturns", bals.salesReturns),
+  );
   const cogsUnits = signedBalance("cogs", bals.cogs);
   const opexUnits = addUnits(
-    signedBalance("rentExpense", bals.rentExpense),
-    signedBalance("otherOperatingExpense", bals.otherOperatingExpense),
+    addUnits(
+      signedBalance("rentExpense", bals.rentExpense),
+      signedBalance("otherOperatingExpense", bals.otherOperatingExpense),
+    ),
+    signedBalance("qualityScrapLoss", bals.qualityScrapLoss),
   );
   let varianceTotalUnits = asUnits(0);
   for (const item of VARIANCE_ACCOUNTS) {
@@ -209,11 +220,28 @@ export function assertLedgerTies(state: SimState): void {
   if (bals.finishedInventory !== finishedUnits) {
     throw new Error("Finished goods do not match kits on hand at standard");
   }
+  let returnedGoodsUnits = asUnits(0);
+  for (const kit of state.industry.kits) {
+    const bucket = state.inventory.kits[kit.id];
+    const hold = (bucket?.returns ?? 0) + (bucket?.rework ?? 0);
+    if (hold > 0) {
+      const card = standardCostCard(state.industry, kit.id);
+      returnedGoodsUnits = addUnits(returnedGoodsUnits, scaleUnits(card.totalUnits, hold));
+    }
+  }
+  if (bals.returnedGoodsInventory !== returnedGoodsUnits) {
+    throw new Error("Returned goods inventory does not match QC buckets at standard");
+  }
   if (!state.finished) {
     return;
   }
   const assets =
-    bals.cash + bals.receivables + bals.rawInventory + bals.wipInventory + bals.finishedInventory;
+    bals.cash +
+    bals.receivables +
+    bals.rawInventory +
+    bals.wipInventory +
+    bals.finishedInventory +
+    bals.returnedGoodsInventory;
   const liabilities =
     signedBalance("payables", bals.payables) + signedBalance("accruedPayroll", bals.accruedPayroll);
   const equity =

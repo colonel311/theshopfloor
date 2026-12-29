@@ -2,6 +2,8 @@ export type PackagingResponseId = "dedicated-pack" | "outsource-pack" | "inline-
 
 export type SecondKitResponseId = "decline-premium" | "long-runs" | "short-batches";
 
+export type QualityReturnsResponseId = "rework-loop" | "scrap-fast" | "slow-inspect";
+
 export interface PackagingEventResponseDef {
   readonly id: PackagingResponseId;
   readonly label: string;
@@ -26,6 +28,17 @@ export interface EventDef {
 
 export interface SecondKitEventDef extends Omit<EventDef, "responses"> {
   readonly responses: readonly SecondKitEventResponseDef[];
+}
+
+export interface QualityReturnsEventResponseDef {
+  readonly id: QualityReturnsResponseId;
+  readonly label: string;
+  readonly summary: string;
+}
+
+export interface QualityReturnsEventDef extends Omit<EventDef, "actor" | "responses"> {
+  readonly actor: "customers";
+  readonly responses: readonly QualityReturnsEventResponseDef[];
 }
 
 /** Month-1 curated event #1: fixed at week 3 start (weekIndex 2). */
@@ -95,9 +108,62 @@ export const inlinePackLaborMultiplier = 2;
 /** Captain share of weekly ship target once the line runs two kits. */
 export const distributorCaptainShipShare = 0.3;
 
-export type MonthOneEventDef = EventDef | SecondKitEventDef;
+/** Month-1 curated event #3: week 4 start (weekIndex 3), with second kit. */
+export const qualityReturnsCrisisEvent: QualityReturnsEventDef = {
+  id: "quality-returns-crisis",
+  title: "Quality returns",
+  description:
+    "Stores are sending kits back with bad limbs and weak joints. You need a visible path for rework or scrap before those boxes ship again.",
+  actor: "customers",
+  earliestWeekIndex: 3,
+  plainHint:
+    "Rework saves material but needs bench time; scrapping clears the pile fast but wastes standard cost; slow inspection cuts how many come back.",
+  responses: [
+    {
+      id: "rework-loop",
+      label: "Rework loop first",
+      summary: "Send most returns through rework before shipping again.",
+    },
+    {
+      id: "scrap-fast",
+      label: "Scrap defects fast",
+      summary: "Scrap most returns; small rework bench only.",
+    },
+    {
+      id: "slow-inspect",
+      label: "Slow inspection",
+      summary: "Inspect carefully; fewer kits come back, queue grows slower.",
+    },
+  ],
+};
+
+/** Share of queued returns routed to rework vs scrap before applying player bias. */
+export const qualityReturnsBaseReworkShare: Readonly<Record<QualityReturnsResponseId, number>> = {
+  "rework-loop": 0.78,
+  "scrap-fast": 0.22,
+  "slow-inspect": 0.55,
+};
+
+/** Multiplier on return rate vs shipped kits (tuning). */
+export const qualityReturnsRateMultiplier: Readonly<Record<QualityReturnsResponseId, number>> = {
+  "rework-loop": 1,
+  "scrap-fast": 1.12,
+  "slow-inspect": 0.82,
+};
+
+/** Fraction of shipped kits that return once the crisis response is active (troopers). */
+export const qualityReturnRateFromShip = 0.035;
+
+/** Extra pack-bench minutes per kit in the rework loop. */
+export const qualityReworkMinutesPerKit = 14;
+
+/** Max kits cleared from rework per production day. */
+export const qualityReworkCapacityPerDay = 36;
+
+export type MonthOneEventDef = EventDef | SecondKitEventDef | QualityReturnsEventDef;
 
 export const monthOneEvents: readonly MonthOneEventDef[] = [
   retailerPackagingEvent,
   distributorSecondKitEvent,
+  qualityReturnsCrisisEvent,
 ];
