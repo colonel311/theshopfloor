@@ -6,6 +6,8 @@ export interface FloorRenderModel {
   readonly packQueue: number;
   readonly shipStack: number;
   readonly scrapCount: number;
+  readonly reworkCount: number;
+  readonly returnsCount: number;
   readonly resinHopperFill: number;
   readonly warehouseFill: number;
   readonly wear: number;
@@ -26,7 +28,9 @@ export function floorRenderModel(view: FloorView, maxWarehouse = 200): FloorRend
     moldQueue,
     packQueue,
     shipStack: Math.min(12, view.finishedKits),
-    scrapCount: Math.min(20, view.scrapKits),
+    scrapCount: Math.min(20, view.moldScrapKits + view.returnsQueue),
+    reworkCount: Math.min(16, view.reworkLoop),
+    returnsCount: Math.min(16, view.returnsQueue),
     resinHopperFill: Math.min(1, view.resinGrams / resinCap),
     warehouseFill: Math.min(1, view.finishedKits / maxWarehouse),
     wear: Math.min(1, view.machineWear / 10),

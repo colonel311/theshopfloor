@@ -8,6 +8,8 @@ const DEFAULT_MODEL: FloorRenderModel = {
   packQueue: 0,
   shipStack: 0,
   scrapCount: 0,
+  reworkCount: 0,
+  returnsCount: 0,
   resinHopperFill: 0.5,
   warehouseFill: 0,
   wear: 0,

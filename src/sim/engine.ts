@@ -9,6 +9,11 @@ import {
 } from "./events";
 import { kitInventoryFromLegacy, patchKitQty, totalFinishedKits, totalWipKits } from "./kitInventory";
 import {
+  processQualityDay,
+  qualityReturnsActive,
+  scheduleReturnsFromShipment,
+} from "./qualityReturns";
+import {
   adjustedShipDue,
   advanceRunPlan,
   captainShipTarget,
@@ -164,6 +169,12 @@ export function createSim(
     weekScrapAtStart: 0,
     packaging: { arrived: false, response: null, hintSeen: false },
     secondKit: { arrived: false, response: null, hintSeen: false },
+    qualityReturns: {
+      arrived: false,
+      response: null,
+      hintSeen: false,
+      pendingReturnArrivals: 0,
+    },
     productionRun: {
       kitId: industry.kits[0].id,
       nextKitId: industry.kits[0].id,
@@ -172,6 +183,7 @@ export function createSim(
     autoEventDefaults: options.autoEventDefaults ?? false,
     packagingResponseOverride: options.packagingResponseOverride ?? null,
     secondKitResponseOverride: options.secondKitResponseOverride ?? null,
+    qualityReturnsResponseOverride: options.qualityReturnsResponseOverride ?? null,
   };
   return startWeek(state);
 }
@@ -200,6 +212,7 @@ export function advanceDay(state: SimState): SimState {
     next = { ...next, weekResinOrderPlaced: true };
   }
   next = receiveDeliveries(next);
+  next = processQualityDay(next);
   next = produceDay(next);
   next = collectReceivables(next);
   if (next.clock.dayIndex === next.industry.calendar.daysPerWeek - 1) {
@@ -448,7 +461,7 @@ function produceDay(state: SimState): SimState {
   const scrapRate = Math.min(
     0.6,
     state.industry.baseScrapRate +
-      state.weekPlan.scrapBias +
+      (qualityReturnsActive(state) ? 0 : state.weekPlan.scrapBias) +
       state.starvation.scrapAdder +
       Math.max(0, state.weekPlan.pace - 1) * state.industry.paceScrapPerTenth * 10,
   );
@@ -737,6 +750,7 @@ function shipDay(state: SimState): SimState {
     ledger,
   };
   next = log(next, "floor", "ship", lastCause(next, "sales"), `Shipped ${shipped} kits`);
+  next = scheduleReturnsFromShipment(next, shipTrooper);
   return next;
 }
 
@@ -891,11 +905,12 @@ function finishWeek(state: SimState): SimState {
 }
 
 function closeMonth(state: SimState): SimState {
+  let next = processQualityDay(state);
   const rent = asCents(state.industry.standards.monthlyRentCents);
-  let next: SimState = {
-    ...state,
-    cashCents: subCents(state.cashCents, rent),
-    ledger: post(state.ledger, state.clock.dayNumber, "Pay rent", "rent", [
+  next = {
+    ...next,
+    cashCents: subCents(next.cashCents, rent),
+    ledger: post(next.ledger, next.clock.dayNumber, "Pay rent", "rent", [
       debit("rentExpense", centsToUnits(rent)),
       credit("cash", centsToUnits(rent)),
     ]),
@@ -1122,8 +1137,12 @@ function emptyActuals(): PeriodActuals {
     resinScrappedGrams: 0,
     goodKits: 0,
     scrapKits: 0,
+    returnKits: 0,
+    qcScrapKits: 0,
+    reworkKits: 0,
     shippedKits: 0,
     laborMinutesRegular: 0,
+    laborMinutesRework: 0,
     laborMinutesOvertime: 0,
     laborMinutesIdle: 0,
     laborMinutesChangeover: 0,

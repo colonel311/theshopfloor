@@ -1,4 +1,8 @@
-import type { PackagingResponseId, SecondKitResponseId } from "../data/events";
+import type {
+  PackagingResponseId,
+  QualityReturnsResponseId,
+  SecondKitResponseId,
+} from "../data/events";
 import type { KitInventory } from "./kitInventory";
 import type { ActorId, IndustryDef } from "../data/miniatures";
 import type { Cents, Units } from "./money";
@@ -142,8 +146,12 @@ export interface PeriodActuals {
   readonly resinScrappedGrams: number;
   readonly goodKits: number;
   readonly scrapKits: number;
+  readonly returnKits: number;
+  readonly qcScrapKits: number;
+  readonly reworkKits: number;
   readonly shippedKits: number;
   readonly laborMinutesRegular: number;
+  readonly laborMinutesRework: number;
   readonly laborMinutesOvertime: number;
   readonly laborMinutesIdle: number;
   readonly laborMinutesChangeover: number;
@@ -171,6 +179,14 @@ export interface SecondKitEventState {
   readonly arrived: boolean;
   readonly response: SecondKitResponseId | null;
   readonly hintSeen: boolean;
+}
+
+export interface QualityReturnsEventState {
+  readonly arrived: boolean;
+  readonly response: QualityReturnsResponseId | null;
+  readonly hintSeen: boolean;
+  /** Kits waiting to arrive at QC the next production day. */
+  readonly pendingReturnArrivals: number;
 }
 
 export interface ProductionRunState {
@@ -310,8 +326,10 @@ export interface SimState {
   readonly weekScrapAtStart: number;
   readonly packaging: PackagingEventState;
   readonly secondKit: SecondKitEventState;
+  readonly qualityReturns: QualityReturnsEventState;
   readonly productionRun: ProductionRunState;
   readonly autoEventDefaults: boolean;
   readonly packagingResponseOverride: PackagingResponseId | null;
   readonly secondKitResponseOverride: SecondKitResponseId | null;
+  readonly qualityReturnsResponseOverride: QualityReturnsResponseId | null;
 }

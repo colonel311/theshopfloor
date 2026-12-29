@@ -1,6 +1,7 @@
 import { unitsToCents, type Cents } from "./money";
 import { packPressureRatio } from "./events";
 import { paceSnapshot } from "./player";
+import { routingSnapshot } from "./qualityReturns";
 import type { SimState, WeekResult } from "./types";
 
 export interface FloorView {
@@ -38,6 +39,11 @@ export interface FloorView {
   readonly moldingKitId: string;
   readonly batchKits: number;
   readonly captainFinished: number;
+  readonly qualityReturnsArrived: boolean;
+  readonly qualityReturnsResponse: SimState["qualityReturns"]["response"];
+  readonly returnsQueue: number;
+  readonly reworkLoop: number;
+  readonly moldScrapKits: number;
 }
 
 export interface DebugView {
@@ -90,6 +96,10 @@ export function projectFloor(state: SimState): FloorView {
     moldingKitId: state.productionRun.kitId,
     batchKits: state.weekPlan.batchKits,
     captainFinished: state.inventory.kits.captain?.finished ?? 0,
+    qualityReturnsArrived: state.qualityReturns.arrived,
+    qualityReturnsResponse: state.qualityReturns.response,
+    ...routingSnapshot(state.inventory.kits),
+    moldScrapKits: Math.max(0, state.actuals.scrapKits - state.actuals.qcScrapKits),
   };
 }
 

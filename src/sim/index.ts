@@ -9,14 +9,25 @@ export {
   packPressureRatio,
 } from "./events";
 export type { PackagingResponseId } from "./events";
-export type { SecondKitResponseId } from "../data/events";
-export { retailerPackagingEvent, distributorSecondKitEvent } from "../data/events";
+export type { SecondKitResponseId, QualityReturnsResponseId } from "../data/events";
+export {
+  retailerPackagingEvent,
+  distributorSecondKitEvent,
+  qualityReturnsCrisisEvent,
+} from "../data/events";
 export {
   setSecondKitResponse,
   shouldShowSecondKitPanel,
   captainLineActive,
   kitCountForChangeover,
 } from "./secondKit";
+export {
+  setQualityReturnsResponse,
+  shouldShowQualityReturnsPanel,
+  qualityReturnsActive,
+  reworkShareFromPlan,
+  defaultQualityReturnsResponse,
+} from "./qualityReturns";
 export {
   applyWeekPlan,
   defaultWeekPlan,
