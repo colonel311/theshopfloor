@@ -10,6 +10,7 @@ export function deriveStarvation(industry: IndustryDef, cashCents: number): Star
       overtimeAllowed: false,
       maintenanceDeferred: true,
       scrapAdder: industry.deferredScrapAdder,
+      systemsBlocked: true,
     };
   }
   if (cashCents <= leanCashCents) {
@@ -19,6 +20,7 @@ export function deriveStarvation(industry: IndustryDef, cashCents: number): Star
       overtimeAllowed: true,
       maintenanceDeferred: false,
       scrapAdder: 0,
+      systemsBlocked: true,
     };
   }
   return {
@@ -27,5 +29,6 @@ export function deriveStarvation(industry: IndustryDef, cashCents: number): Star
     overtimeAllowed: true,
     maintenanceDeferred: false,
     scrapAdder: 0,
+    systemsBlocked: false,
   };
 }

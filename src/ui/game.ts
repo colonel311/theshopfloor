@@ -22,6 +22,7 @@ import { mountQualityReturnsPanel } from "./qualityReturnsPanel";
 import { mountScheduleStrip } from "./schedule";
 import { mountGameHeader } from "./header";
 import { mountShell } from "./shell";
+import { mountStarvationStrip } from "./starvationStrip";
 
 type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
 
@@ -43,10 +44,12 @@ export function mountGame(root: HTMLElement): void {
   const review = mountWeekReviewPanel();
   const monthComplete = mountMonthCompletePanel();
   const playback = mountPlaybackBar();
+  const starvation = mountStarvationStrip();
   const popover = mountPopover(shell.stage, shell.canvas);
 
   shell.stage.insertBefore(header.root, shell.canvas);
   shell.stage.insertBefore(schedule.root, shell.canvas);
+  shell.stage.insertBefore(starvation.root, shell.canvas);
   shell.stage.insertBefore(qualityReturnsPanel.root, shell.canvas);
   shell.stage.insertBefore(secondKitPanel.root, shell.canvas);
   shell.stage.insertBefore(eventPanel.root, shell.canvas);
@@ -247,6 +250,7 @@ export function mountGame(root: HTMLElement): void {
     const view = projectFloor(state);
     header.update(view, phase);
     schedule.update(view, phase);
+    starvation.sync(view);
     if (phase === "week-plan") {
       schedule.setPlanState(state);
     }

@@ -26,6 +26,7 @@ export interface FloorView {
   readonly deliveryFillRate: number;
   readonly overtimeAllowed: boolean;
   readonly maintenanceDeferred: boolean;
+  readonly systemsBlocked: boolean;
   readonly pace: number;
   readonly aheadKits: number;
   readonly paceRatio: number;
@@ -83,6 +84,7 @@ export function projectFloor(state: SimState): FloorView {
     deliveryFillRate: state.starvation.deliveryFillRate,
     overtimeAllowed: state.starvation.overtimeAllowed,
     maintenanceDeferred: state.playerMaintenanceDefer || state.starvation.maintenanceDeferred,
+    systemsBlocked: state.starvation.systemsBlocked,
     pace: state.weekPlan.pace,
     aheadKits: pace.aheadKits,
     paceRatio: pace.paceRatio,

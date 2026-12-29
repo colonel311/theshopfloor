@@ -125,6 +125,8 @@ export interface StarvationConstraints {
   readonly overtimeAllowed: boolean;
   readonly maintenanceDeferred: boolean;
   readonly scrapAdder: number;
+  /** New system or habit investments blocked; cash-driven. */
+  readonly systemsBlocked: boolean;
 }
 
 export interface ActorState {

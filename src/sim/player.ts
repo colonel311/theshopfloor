@@ -1,5 +1,6 @@
 import type { SimState, WeekPlan } from "./types";
 import { log } from "./actors";
+import { assertWeekPlanEditable } from "./weekPlan";
 import {
   clampMoraleScore,
   OVERTIME_MORALE_TUNING,
@@ -50,6 +51,7 @@ export function defaultWeekPlan(state: SimState): WeekPlan {
 }
 
 export function applyWeekPlan(state: SimState, patch: Partial<WeekPlan>): SimState {
+  assertWeekPlanEditable(state);
   const base = state.weekPlan;
   const lockedOt = state.overtimeCommittedWeeksRemaining > 0;
   const overtimeMinutes = lockedOt
@@ -92,8 +94,27 @@ export function commitOvertimeWeeks(
   weeks: number,
   minutesPerWeek = DEFAULT_OVERTIME_MINUTES_PER_WEEK,
 ): SimState {
+  assertWeekPlanEditable(state);
   const addWeeks = Math.max(1, Math.floor(weeks));
   const minutes = clamp(minutesPerWeek, 1, 240);
+  if (minutes > 0 && !state.starvation.overtimeAllowed) {
+    return log(
+      state,
+      "finance",
+      "overtime-commit-denied",
+      state.actors.find((item) => item.id === "finance")?.lastDecisionId ?? null,
+      "Overtime block commit denied by cash guardrail",
+    );
+  }
+  if (minutes > 0 && state.starvation.systemsBlocked) {
+    return log(
+      state,
+      "finance",
+      "systems-blocked",
+      state.actors.find((item) => item.id === "finance")?.lastDecisionId ?? null,
+      "System investments held by cash guardrail",
+    );
+  }
   const committedMinutes =
     state.overtimeCommittedWeeksRemaining > 0
       ? state.overtimeCommittedMinutesPerWeek

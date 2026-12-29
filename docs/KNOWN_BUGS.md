@@ -4,6 +4,12 @@ Playtest and review items not yet fixed. Each entry names what you see, where it
 
 See [ROADMAP.md](../ROADMAP.md) for slice order and gates.
 
+## v0.4d — inline pack (fixed in slice)
+
+| # | What you see | Detail | Fix in |
+|---|---|---|---|
+| 12 | Inline retail pack felt like ~25% of week need; no recovery | `dailyPackCapacity` used only `atPack / headcount` labor. Default 3 mold / 1 pack gave ~15 kits/day (~15% of a 500-kit week). Inline is a shared-line response; **v0.4d** uses **full-crew** labor minutes for inline pack. Seed 21 inline month ships **1350** vs **1800** default (still painful, recoverable next week). | **v0.4d** |
+
 ## Parked ledger follow-ups → v0.6a
 
 | What | Detail | Fix in |

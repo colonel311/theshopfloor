@@ -39,6 +39,22 @@ export function packagingResponseActive(state: SimState): boolean {
   return state.packaging.response !== null;
 }
 
+/** Share of the day’s labor pool that can pack kits (inline uses the whole team on the line). */
+export function packLaborShare(state: SimState): number {
+  if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
+    return 1;
+  }
+  return state.crew.atPack / Math.max(1, state.crew.headcount);
+}
+
+export function packLaborMinutesPool(state: SimState): number {
+  return Math.floor(
+    state.industry.calendar.regularMinutesPerDay *
+      packLaborShare(state) *
+      state.crew.availability,
+  );
+}
+
 export function packLaborMinutesPerKit(state: SimState, kit: KitDef): number {
   const packStep = kit.routing.find((step) => step.stationId === "pack");
   const base = packStep?.laborMinutes ?? 0;
@@ -66,10 +82,7 @@ export function dailyPackCapacity(state: SimState): number {
   if (perKit <= 0) {
     return Number.MAX_SAFE_INTEGER;
   }
-  const share = state.crew.atPack / Math.max(1, state.crew.headcount);
-  const packMinutes = Math.floor(
-    state.industry.calendar.regularMinutesPerDay * share * state.crew.availability,
-  );
+  const packMinutes = packLaborMinutesPool(state);
   return Math.floor(packMinutes / perKit);
 }
 
