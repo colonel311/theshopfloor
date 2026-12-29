@@ -22,7 +22,7 @@ export interface FloorPlaces {
   >;
   readonly crewMold: Point;
   readonly crewPack: Point;
-  /** Kiln hook (v0.5b): shift lead overlook anchor when weekly zoom is unlocked. */
+  /** Kiln hook (v0.5b): shift-lead station anchor. */
   readonly shiftLeadStation: Point;
 }
 

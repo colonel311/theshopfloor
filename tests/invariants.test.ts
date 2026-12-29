@@ -1,6 +1,7 @@
 import { describe, it } from "vitest";
 import {
   advanceDay,
+  assertBridgeTies,
   assertLedgerTies,
   createSim,
   hireShiftLead,
@@ -40,6 +41,14 @@ function simulateMonthWithDailyTies(
     }
     state = advanceDay(state);
     assertLedgerTiesOnDay(state, label);
+    if (state.finished) {
+      try {
+        assertBridgeTies(state, label);
+      } catch (err) {
+        const tie = err instanceof Error ? err.message : String(err);
+        throw new Error(`Day ${state.clock.dayNumber} (${label}): ${tie}`);
+      }
+    }
   }
 }
 

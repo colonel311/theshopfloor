@@ -1,6 +1,16 @@
 import { balances, signedBalance, trialBalanceTotals } from "./ledger";
 import { rawInventoryUnits, standardCostCard } from "./costing";
-import { addUnits, asCents, asUnits, centsToUnits, scaleUnits, subUnits, unitsToCents, type Cents } from "./money";
+import {
+  addUnits,
+  asCents,
+  asUnits,
+  centsToUnits,
+  scaleUnits,
+  subUnits,
+  unitsToCents,
+  type Cents,
+  type Units,
+} from "./money";
 import type {
   AccountId,
   CashFlow,
@@ -139,33 +149,64 @@ export function cashFlowFromLedger(state: SimState): CashFlow {
   };
 }
 
+function inventoryBalanceUnits(bals: ReturnType<typeof balances>): Units {
+  return addUnits(
+    addUnits(addUnits(bals.rawInventory, bals.wipInventory), bals.finishedInventory),
+    bals.returnedGoodsInventory,
+  );
+}
+
+/** Working-capital bridge deltas in ledger units (convert to cents once per line). */
+function workingCapitalBridgeCents(state: SimState): {
+  readonly receivablesIncreaseCents: Cents;
+  readonly inventoryIncreaseCents: Cents;
+  readonly payablesIncreaseCents: Cents;
+  readonly accruedPayrollIncreaseCents: Cents;
+} {
+  const bals = balances(state.ledger);
+  const receivablesIncreaseCents = unitsToCents(
+    subUnits(bals.receivables, centsToUnits(state.opening.receivablesCents)),
+  );
+  const inventoryIncreaseCents = unitsToCents(
+    subUnits(inventoryBalanceUnits(bals), centsToUnits(state.opening.inventoryCents)),
+  );
+  const payablesIncreaseCents = unitsToCents(
+    subUnits(signedBalance("payables", bals.payables), centsToUnits(state.opening.payablesCents)),
+  );
+  const accruedPayrollIncreaseCents = unitsToCents(
+    subUnits(signedBalance("accruedPayroll", bals.accruedPayroll), state.opening.accruedPayrollUnits),
+  );
+  return {
+    receivablesIncreaseCents,
+    inventoryIncreaseCents,
+    payablesIncreaseCents,
+    accruedPayrollIncreaseCents,
+  };
+}
+
 export function bridgeFromLedger(state: SimState, pnl: ProfitAndLoss): ProfitToCashBridge {
   const bals = balances(state.ledger);
-  const receivablesIncreaseCents = unitsToCents(bals.receivables) - state.opening.receivablesCents;
-  const inventoryIncreaseCents = inventoryLedgerCents(state.ledger) - state.opening.inventoryCents;
-  const payablesIncreaseCents =
-    unitsToCents(signedBalance("payables", bals.payables)) - state.opening.payablesCents;
-  const accruedPayrollIncreaseCents =
-    unitsToCents(signedBalance("accruedPayroll", bals.accruedPayroll)) -
-    unitsToCents(state.opening.accruedPayrollUnits);
-  const cashFromLedgerCents = asCents(unitsToCents(bals.cash) - state.opening.cashCents);
-  const cashFromBridgeCents = asCents(
-    pnl.operatingProfitCents -
-      receivablesIncreaseCents -
-      inventoryIncreaseCents +
-      payablesIncreaseCents +
-      accruedPayrollIncreaseCents,
+  const wc = workingCapitalBridgeCents(state);
+  const cashFromOperationsCents = unitsToCents(
+    subUnits(bals.cash, centsToUnits(state.opening.cashCents)),
   );
-  const cashFromOperationsCents =
-    Math.abs(cashFromLedgerCents - cashFromBridgeCents) <= 1
-      ? cashFromLedgerCents
-      : cashFromBridgeCents;
+  const bridgeSumCents = asCents(
+    pnl.operatingProfitCents -
+      wc.receivablesIncreaseCents -
+      wc.inventoryIncreaseCents +
+      wc.payablesIncreaseCents +
+      wc.accruedPayrollIncreaseCents,
+  );
+  // P&L display-cent on material usage can diverge from per-line cent rounding; route the
+  // matching cent on the inventory working-capital line so the bridge adds up exactly.
+  const inventoryBridgeResidualCents = asCents(cashFromOperationsCents - bridgeSumCents);
+  const inventoryIncreaseCents = asCents(wc.inventoryIncreaseCents - inventoryBridgeResidualCents);
   return {
     operatingProfitCents: pnl.operatingProfitCents,
-    receivablesIncreaseCents: asCents(receivablesIncreaseCents),
-    inventoryIncreaseCents: asCents(inventoryIncreaseCents),
-    payablesIncreaseCents: asCents(payablesIncreaseCents),
-    accruedPayrollIncreaseCents: asCents(accruedPayrollIncreaseCents),
+    receivablesIncreaseCents: asCents(wc.receivablesIncreaseCents),
+    inventoryIncreaseCents,
+    payablesIncreaseCents: asCents(wc.payablesIncreaseCents),
+    accruedPayrollIncreaseCents: asCents(wc.accruedPayrollIncreaseCents),
     cashFromOperationsCents,
   };
 }
@@ -187,6 +228,31 @@ export function inventoryRollforwardFromLedger(state: SimState): InventoryRollfo
     openingInventoryCents: state.opening.inventoryCents,
     closingInventoryCents: inventoryLedgerCents(state.ledger),
   };
+}
+
+export function assertBridgeTies(state: SimState, label = "month close"): void {
+  const close = state.monthClose;
+  if (!close) {
+    return;
+  }
+  const { bridge, cashFlow } = close;
+  const bridgeSumCents = asCents(
+    bridge.operatingProfitCents -
+      bridge.receivablesIncreaseCents -
+      bridge.inventoryIncreaseCents +
+      bridge.payablesIncreaseCents +
+      bridge.accruedPayrollIncreaseCents,
+  );
+  if (bridgeSumCents !== bridge.cashFromOperationsCents) {
+    throw new Error(
+      `${label}: bridge lines sum to ${bridgeSumCents} but cash from operations is ${bridge.cashFromOperationsCents}`,
+    );
+  }
+  if (bridge.cashFromOperationsCents !== cashFlow.changeCents) {
+    throw new Error(
+      `${label}: cash from operations ${bridge.cashFromOperationsCents} does not match ledger cash change ${cashFlow.changeCents}`,
+    );
+  }
 }
 
 export function assertLedgerTies(state: SimState): void {

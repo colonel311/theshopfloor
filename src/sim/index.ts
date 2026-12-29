@@ -87,7 +87,7 @@ export {
 export type { PlaybackZoomScene } from "./types";
 export { projectDebug, projectFloor } from "./views";
 export { balances, journalImbalance, trialBalanceTotals } from "./ledger";
-export { assertLedgerTies, inventoryLedgerCents } from "./statements";
+export { assertBridgeTies, assertLedgerTies, inventoryLedgerCents } from "./statements";
 export {
   packLaborMinutesPerKit,
   packLaborMinutesPool,
