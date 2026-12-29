@@ -679,3 +679,45 @@ html.debug-page #app {
   white-space: pre-wrap;
   font: 13px/1.4 "IBM Plex Mono", monospace;
 }
+
+/* v0.5a Kiln hooks: scene zoom (not CRT glass) */
+.stage[data-zoom-scene="week"] .floor.floor-backdrop {
+  opacity: 0.35;
+}
+
+.stage[data-zoom-scene="day"] .floor {
+  opacity: 1;
+}
+
+.stage[data-zoom-transition="active"] .floor,
+.stage[data-zoom-transition="active"] .week-board-placeholder {
+  transition: opacity 260ms ease;
+}
+
+.week-board-placeholder {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: 120px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+  padding: 12px;
+  text-align: center;
+}
+
+.week-board-placeholder-title {
+  margin: 0;
+  font-size: 17px;
+}
+
+.week-board-placeholder-detail {
+  margin: 0;
+  font-size: 15px;
+  color: var(--muted);
+}
