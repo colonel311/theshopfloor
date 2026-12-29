@@ -8,11 +8,6 @@ See [ROADMAP.md](../ROADMAP.md) for slice order and gates.
 
 | # | What you see | Where found | Fix in |
 |---|---|---|---|
-| 6 | Build-ahead banking is hard to read on the next week’s ghost stack | Playtest | **v0.3c** |
-| 7 | Worker dots overlap Mold / Pack station labels | Playtest | **v0.3c** |
-| 8 | Abbreviated labels (OT, WH, Make capacity) instead of plain English | Playtest | **v0.3c** |
-| 9 | Nested borders on floor choice menus | Playtest | **v0.3c** |
-| 10 | Current-week schedule bar uses left/right tap for make target but shows no left/right cue | Playtest | **v0.3c** |
 | 11 | Rework vs scrap is a bias control, not visible routing to rework loop and scrap bin | Playtest | **v0.4c** (full visible routing; day choice may remain until then) |
 
 ## Parked ledger follow-ups → v0.6a

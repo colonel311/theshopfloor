@@ -1,6 +1,21 @@
-import type { BeltDef, FloorLayout, StationDef, StationId } from "../data/floor";
-import { fitGridView, type GridView } from "./layout";
 import type { FloorRenderModel } from "./model";
+import {
+  buildFloorPlaces,
+  pathLength,
+  pointOnPath,
+  type FloorPlaces,
+} from "./places";
+
+const BG = "#07110B";
+const PHOSPHOR = "#E6FAEC";
+const MUTED = "#8AC49D";
+const HAIR = "#1C3E2A";
+const GREEN = "#34E87A";
+const SLATE = "#2D6E46";
+const DARK = "#0A1810";
+const AMBER = "#F5B33B";
+const RED = "#F26B5B";
+const TAG_FONT = '"Share Tech Mono", monospace';
 
 const DEFAULT_MODEL: FloorRenderModel = {
   beltSpeed: 1,
@@ -18,344 +33,451 @@ const DEFAULT_MODEL: FloorRenderModel = {
 
 export function drawFloor(
   ctx: CanvasRenderingContext2D,
-  layout: FloorLayout,
+  _layout: unknown,
   width: number,
   height: number,
   timeMs: number,
   model: FloorRenderModel = DEFAULT_MODEL,
 ): void {
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = "#2b3036";
+  ctx.fillStyle = BG;
   ctx.fillRect(0, 0, width, height);
 
-  ctx.save();
-  const view = fitGridView(layout, width, height);
-  drawGrid(ctx, layout, view);
-  drawWarehouse(ctx, layout, view, model);
-  drawScrapBin(ctx, layout, view, model);
-  drawResinHopper(ctx, layout, view, model);
-  for (const belt of layout.belts) {
-    drawBelt(ctx, layout, belt, view, timeMs, model);
-  }
-  for (const station of layout.stations) {
-    drawStation(ctx, station, view, model);
-  }
-  drawQueues(ctx, layout, view, model);
-  drawWorkers(ctx, layout, view, model);
-  ctx.restore();
+  const places = buildFloorPlaces(width, height);
+  drawBeltPath(ctx, places, timeMs, model);
+  drawResinHopper(ctx, places, model);
+  drawMoldPress(ctx, places, model);
+  drawPackBench(ctx, places, model);
+  drawShipDock(ctx, places, model);
+  drawScrapBin(ctx, places, model);
+  drawWarehouseRack(ctx, places, model);
+  drawQueues(ctx, places, model);
+  drawCrew(ctx, places, model);
+  drawTags(ctx, places, model, width, height);
 }
 
-function cellCenter(view: GridView, col: number, row: number): { x: number; y: number } {
-  return {
-    x: view.originX + (col + 0.5) * view.cell,
-    y: view.originY + (row + 0.5) * view.cell,
-  };
-}
-
-function stationById(layout: FloorLayout, id: StationId): StationDef {
-  const station = layout.stations.find((item) => item.id === id);
-  if (!station) {
-    throw new Error(`Unknown station ${id}`);
-  }
-  return station;
-}
-
-function drawGrid(ctx: CanvasRenderingContext2D, layout: FloorLayout, view: GridView): void {
-  ctx.strokeStyle = "#3c434b";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let col = 0; col <= layout.cols; col += 1) {
-    const x = view.originX + col * view.cell;
-    ctx.moveTo(x, view.originY);
-    ctx.lineTo(x, view.originY + layout.rows * view.cell);
-  }
-  for (let row = 0; row <= layout.rows; row += 1) {
-    const y = view.originY + row * view.cell;
-    ctx.moveTo(view.originX, y);
-    ctx.lineTo(view.originX + layout.cols * view.cell, y);
-  }
-  ctx.stroke();
-}
-
-function drawBelt(
+function drawBeltPath(
   ctx: CanvasRenderingContext2D,
-  layout: FloorLayout,
-  belt: BeltDef,
-  view: GridView,
+  places: FloorPlaces,
   timeMs: number,
   model: FloorRenderModel,
 ): void {
-  const from = stationById(layout, belt.from);
-  const to = stationById(layout, belt.to);
-  const fromCenter = cellCenter(view, from.cell.col, from.cell.row);
-  const toCenter = cellCenter(view, to.cell.col, to.cell.row);
-  const dx = toCenter.x - fromCenter.x;
-  const dy = toCenter.y - fromCenter.y;
-  const span = Math.hypot(dx, dy);
-  const angle = Math.atan2(dy, dx);
-  const inset = view.cell * 0.5;
-  const start = {
-    x: fromCenter.x + Math.cos(angle) * inset,
-    y: fromCenter.y + Math.sin(angle) * inset,
-  };
-  const length = Math.max(0, span - inset * 2);
-  const beltW = view.cell * 0.42;
-  const speed = 22 / Math.max(0.5, model.beltSpeed);
-
-  const beltLayer = ctx;
-  beltLayer.save();
-  beltLayer.translate(start.x, start.y);
-  beltLayer.rotate(angle);
-
-  beltLayer.fillStyle = "#1c2024";
-  beltLayer.fillRect(0, -beltW / 2, length, beltW);
-  beltLayer.fillStyle = "#c4a35a";
-  beltLayer.fillRect(0, -beltW / 2, length, 3);
-  beltLayer.fillRect(0, beltW / 2 - 3, length, 3);
-
-  beltLayer.beginPath();
-  beltLayer.rect(0, -beltW / 2, length, beltW);
-  beltLayer.clip();
-
-  const treadGap = view.cell * 0.28;
-  const offset = ((timeMs / (18 / model.beltSpeed)) % treadGap + treadGap) % treadGap;
-  beltLayer.strokeStyle = "#4a5158";
-  beltLayer.lineWidth = 2;
-  beltLayer.beginPath();
-  for (let x = -treadGap + offset; x < length; x += treadGap) {
-    beltLayer.moveTo(x, -beltW / 2 + 4);
-    beltLayer.lineTo(x + treadGap * 0.35, beltW / 2 - 4);
-  }
-  beltLayer.stroke();
-
-  const kitGap = view.cell * 0.9;
-  const kitOffset = ((timeMs / speed) % kitGap + kitGap) % kitGap;
-  for (let x = kitOffset; x < length - view.cell * 0.2; x += kitGap) {
-    drawKit(beltLayer, x, 0, view.cell * 0.22);
-  }
-
-  beltLayer.restore();
-}
-
-function drawKit(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
-  ctx.fillStyle = "#7d858e";
-  ctx.fillRect(x - size * 0.28, y - size * 0.08, size * 0.56, size * 0.42);
-  ctx.fillStyle = "#9aa3ad";
+  const path = places.belt;
+  const beltW = places.scale * 0.38;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = SLATE;
+  ctx.lineWidth = beltW;
   ctx.beginPath();
-  ctx.arc(x, y - size * 0.22, size * 0.26, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#3d444c";
-  ctx.fillRect(x - size * 0.18, y - size * 0.28, size * 0.36, size * 0.1);
-  ctx.fillStyle = "#6d747c";
-  ctx.fillRect(x - size * 0.42, y - size * 0.02, size * 0.16, size * 0.28);
-  ctx.fillRect(x + size * 0.26, y - size * 0.02, size * 0.16, size * 0.28);
+  ctx.moveTo(path[0]!.x, path[0]!.y);
+  for (let i = 1; i < path.length; i += 1) {
+    ctx.lineTo(path[i]!.x, path[i]!.y);
+  }
+  ctx.stroke();
+
+  ctx.strokeStyle = GREEN;
+  ctx.lineWidth = Math.max(2, beltW * 0.12);
+  ctx.globalAlpha = 0.55;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  const len = pathLength(path);
+  const tread = places.scale * 0.55;
+  const offset = ((timeMs / (16 / model.beltSpeed)) % tread) + tread;
+  for (let d = -tread + offset; d < len; d += tread) {
+    const { point, angle } = pointOnPath(path, Math.max(0, d));
+    ctx.save();
+    ctx.translate(point.x, point.y);
+    ctx.rotate(angle);
+    ctx.strokeStyle = GREEN;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-beltW * 0.35, -beltW * 0.35);
+    ctx.lineTo(beltW * 0.35, beltW * 0.35);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const kitSpacing = places.scale * 1.15;
+  const speed = 28 / Math.max(0.5, model.beltSpeed);
+  const travel = ((timeMs / speed) % kitSpacing) + kitSpacing;
+  for (let d = travel; d < len - places.scale * 0.3; d += kitSpacing) {
+    const { point, angle } = pointOnPath(path, d);
+    ctx.save();
+    ctx.translate(point.x, point.y);
+    ctx.rotate(angle);
+    drawKitOnBelt(ctx, places.scale * 0.22);
+    ctx.restore();
+  }
 }
 
-function drawStation(
+function drawKitOnBelt(ctx: CanvasRenderingContext2D, size: number): void {
+  ctx.fillStyle = MUTED;
+  ctx.fillRect(-size * 0.4, -size * 0.22, size * 0.8, size * 0.35);
+  ctx.fillStyle = PHOSPHOR;
+  ctx.fillRect(-size * 0.28, -size * 0.38, size * 0.56, size * 0.2);
+  ctx.strokeStyle = HAIR;
+  ctx.strokeRect(-size * 0.4, -size * 0.22, size * 0.8, size * 0.35);
+}
+
+function isoBlock(
   ctx: CanvasRenderingContext2D,
-  station: StationDef,
-  view: GridView,
-  model: FloorRenderModel,
+  cx: number,
+  cy: number,
+  w: number,
+  d: number,
+  h: number,
+  top: string,
+  left: string,
+  right: string,
 ): void {
-  const { x, y } = cellCenter(view, station.cell.col, station.cell.row);
-  const size = view.cell * 0.78;
-
-  if (station.id === "mold") {
-    drawMold(ctx, x, y, size, model.wear);
-  } else if (station.id === "pack") {
-    drawPack(ctx, x, y, size);
-  } else {
-    drawShip(ctx, x, y, size, model.shipStack);
-  }
-
-  ctx.fillStyle = "#d7dbe0";
-  ctx.font = `${Math.max(10, view.cell * 0.2)}px sans-serif`;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillText(station.label, x + size * 0.58, y);
-}
-
-function drawMold(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, wear: number): void {
-  ctx.fillStyle = "#5c6570";
-  roundRect(ctx, x - size * 0.42, y - size * 0.28, size * 0.84, size * 0.62, 4);
-  ctx.fill();
-  if (wear > 0.5) {
-    ctx.fillStyle = "rgba(200, 80, 80, 0.35)";
-    roundRect(ctx, x - size * 0.42, y - size * 0.28, size * 0.84, size * 0.62, 4);
-    ctx.fill();
-  }
-  ctx.fillStyle = "#3f4750";
-  ctx.fillRect(x - size * 0.18, y - size * 0.5, size * 0.36, size * 0.24);
-  ctx.fillStyle = "#c4a35a";
+  const hw = w / 2;
+  const hd = d / 2;
+  ctx.fillStyle = left;
   ctx.beginPath();
-  ctx.moveTo(x - size * 0.22, y - size * 0.5);
-  ctx.lineTo(x + size * 0.22, y - size * 0.5);
-  ctx.lineTo(x + size * 0.12, y - size * 0.62);
-  ctx.lineTo(x - size * 0.12, y - size * 0.62);
+  ctx.moveTo(cx - hw, cy);
+  ctx.lineTo(cx, cy + hd);
+  ctx.lineTo(cx, cy + hd - h);
+  ctx.lineTo(cx - hw, cy - h);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = "#9aa3ad";
-  ctx.fillRect(x - size * 0.12, y - size * 0.08, size * 0.24, size * 0.18);
+  ctx.fillStyle = right;
+  ctx.beginPath();
+  ctx.moveTo(cx + hw, cy);
+  ctx.lineTo(cx, cy + hd);
+  ctx.lineTo(cx, cy + hd - h);
+  ctx.lineTo(cx + hw, cy - h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = top;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - hd - h);
+  ctx.lineTo(cx + hw, cy - h);
+  ctx.lineTo(cx, cy + hd - h);
+  ctx.lineTo(cx - hw, cy - h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = HAIR;
+  ctx.lineWidth = 1;
+  ctx.stroke();
 }
 
-function drawPack(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
-  ctx.fillStyle = "#6a5a45";
-  roundRect(ctx, x - size * 0.46, y - size * 0.12, size * 0.92, size * 0.28, 3);
+function drawResinHopper(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: FloorRenderModel): void {
+  const { x, y } = places.stations.resin;
+  const s = places.scale;
+  const w = s * 1.35;
+  const h = s * 1.75;
+  ctx.fillStyle = DARK;
+  ctx.strokeStyle = GREEN;
+  ctx.lineWidth = 1;
+  roundRect(ctx, x - w / 2, y - h * 0.35, w, h, 5);
   ctx.fill();
-  ctx.fillStyle = "#8a7358";
-  ctx.fillRect(x - size * 0.4, y + size * 0.16, size * 0.12, size * 0.28);
-  ctx.fillRect(x + size * 0.28, y + size * 0.16, size * 0.12, size * 0.28);
-  ctx.fillStyle = "#b08958";
-  ctx.fillRect(x - size * 0.18, y - size * 0.34, size * 0.28, size * 0.22);
-  ctx.fillStyle = "#c4a06a";
-  ctx.fillRect(x + size * 0.02, y - size * 0.28, size * 0.22, size * 0.16);
+  ctx.stroke();
+  const fillH = (h - 12) * model.resinHopperFill;
+  ctx.fillStyle = AMBER;
+  ctx.globalAlpha = 0.85;
+  ctx.fillRect(x - w / 2 + 6, y - h * 0.35 + h - 8 - fillH, w - 12, fillH);
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  ctx.moveTo(x - w * 0.42, y - h * 0.38);
+  ctx.lineTo(x + w * 0.42, y - h * 0.38);
+  ctx.lineTo(x + w * 0.28, y - h * 0.55);
+  ctx.lineTo(x - w * 0.28, y - h * 0.55);
+  ctx.closePath();
+  ctx.fillStyle = SLATE;
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = GREEN;
+  ctx.beginPath();
+  ctx.arc(x, y - h * 0.35 + h - 4, s * 0.14, 0, Math.PI * 2);
+  ctx.fill();
 }
 
-function drawShip(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  size: number,
-  stack: number,
-): void {
-  ctx.fillStyle = "#4d5964";
-  roundRect(ctx, x - size * 0.48, y - size * 0.08, size * 0.96, size * 0.42, 3);
-  ctx.fill();
-  const boxes = Math.min(5, stack);
+function drawMoldPress(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: FloorRenderModel): void {
+  const { x, y } = places.stations.mold;
+  const s = places.scale * 1.35;
+  isoBlock(ctx, x, y, s * 1.15, s * 0.85, s * 0.55, SLATE, DARK, "#163322");
+  ctx.fillStyle = GREEN;
+  ctx.globalAlpha = 0.4;
+  ctx.fillRect(x - s * 0.2, y - s * 0.55, s * 0.4, s * 0.18);
+  ctx.globalAlpha = 1;
+  if (model.wear > 0.4) {
+    ctx.fillStyle = model.downtimeFlash ? RED : AMBER;
+    ctx.globalAlpha = 0.28;
+    roundRect(ctx, x - s * 0.5, y - s * 0.65, s, s * 0.75, 6);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawPackBench(ctx: CanvasRenderingContext2D, places: FloorPlaces, _model: FloorRenderModel): void {
+  const { x, y } = places.stations.pack;
+  const s = places.scale * 1.25;
+  isoBlock(ctx, x, y + s * 0.08, s * 1.2, s * 0.75, s * 0.28, "#3A5C45", DARK, "#254532");
+  ctx.strokeStyle = GREEN;
+  ctx.strokeRect(x - s * 0.35, y - s * 0.05, s * 0.7, s * 0.32);
+  ctx.fillStyle = AMBER;
+  ctx.globalAlpha = 0.65;
+  ctx.fillRect(x - s * 0.25, y + s * 0.12, s * 0.22, s * 0.18);
+  ctx.fillRect(x + s * 0.05, y + s * 0.08, s * 0.2, s * 0.16);
+  ctx.globalAlpha = 1;
+}
+
+function drawShipDock(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: FloorRenderModel): void {
+  const { x, y } = places.stations.ship;
+  const s = places.scale * 1.2;
+  isoBlock(ctx, x, y, s * 1.3, s * 0.85, s * 0.32, SLATE, DARK, "#163322");
+  ctx.fillStyle = HAIR;
+  ctx.fillRect(x + s * 0.45, y - s * 0.35, s * 0.12, s * 0.65);
+  const boxes = Math.min(6, model.shipStack);
   for (let i = 0; i < boxes; i += 1) {
-    const oy = -size * 0.32 - i * size * 0.1;
-    ctx.fillStyle = i % 2 === 0 ? "#b08958" : "#8a7358";
-    ctx.fillRect(x - size * 0.26 + (i % 2) * size * 0.14, y + oy, size * 0.22, size * 0.2);
+    const ox = (i % 2) * s * 0.22 - s * 0.11;
+    const oy = -s * 0.42 - Math.floor(i / 2) * s * 0.14;
+    ctx.fillStyle = i % 2 === 0 ? AMBER : "#C9922F";
+    ctx.fillRect(x + ox, y + oy, s * 0.2, s * 0.14);
   }
 }
 
-function drawQueues(
-  ctx: CanvasRenderingContext2D,
-  layout: FloorLayout,
-  view: GridView,
-  model: FloorRenderModel,
-): void {
-  const mold = stationById(layout, "mold");
-  const pack = stationById(layout, "pack");
-  const mc = cellCenter(view, mold.cell.col + 1, mold.cell.row);
-  const pc = cellCenter(view, pack.cell.col + 1, pack.cell.row);
-  drawPile(ctx, mc.x, mc.y, model.moldQueue, view.cell * 0.18);
-  drawPile(ctx, pc.x, pc.y, model.packQueue, view.cell * 0.16);
-}
-
-function drawPile(ctx: CanvasRenderingContext2D, x: number, y: number, count: number, size: number): void {
-  const n = Math.min(6, count);
-  for (let i = 0; i < n; i += 1) {
-    drawKit(ctx, x + (i % 2) * size * 0.35, y + Math.floor(i / 2) * size * 0.25, size);
-  }
-}
-
-function drawScrapBin(
-  ctx: CanvasRenderingContext2D,
-  _layout: FloorLayout,
-  view: GridView,
-  model: FloorRenderModel,
-): void {
-  const { x, y } = cellCenter(view, 0, 5);
-  const w = view.cell * 0.7;
-  ctx.fillStyle = "#3f4750";
-  roundRect(ctx, x - w / 2, y - w * 0.35, w, w * 0.7, 3);
+function drawScrapBin(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: FloorRenderModel): void {
+  const { x, y } = places.stations.scrap;
+  const s = places.scale;
+  const rise = Math.min(1, model.scrapCount / 16);
+  const h = s * (0.55 + rise * 0.95);
+  ctx.fillStyle = DARK;
+  ctx.strokeStyle = GREEN;
+  roundRect(ctx, x - s * 0.55, y - h / 2, s * 1.1, h, 4);
   ctx.fill();
-  ctx.fillStyle = "#d7dbe0";
-  ctx.font = `${Math.max(9, view.cell * 0.16)}px sans-serif`;
-  ctx.textAlign = "center";
-  ctx.fillText("Scrap", x, y - w * 0.42);
+  ctx.stroke();
   if (model.scrapCount > 0) {
-    ctx.fillStyle = "#e06666";
-    ctx.fillText(String(model.scrapCount), x, y + w * 0.05);
+    ctx.fillStyle = MUTED;
+    ctx.globalAlpha = 0.45 + rise * 0.4;
+    for (let i = 0; i < Math.min(5, model.scrapCount); i += 1) {
+      ctx.fillRect(x - s * 0.4, y + h / 2 - 8 - i * (s * 0.14), s * 0.8, s * 0.08);
+    }
+    ctx.globalAlpha = 1;
   }
 }
 
-function drawResinHopper(
-  ctx: CanvasRenderingContext2D,
-  layout: FloorLayout,
-  view: GridView,
-  model: FloorRenderModel,
-): void {
-  const mold = stationById(layout, "mold");
-  const { x, y } = cellCenter(view, 0, mold.cell.row);
-  const w = view.cell * 0.65;
-  const h = view.cell * 1.1;
-  ctx.fillStyle = "#3f4750";
-  roundRect(ctx, x - w / 2, y - h / 2, w, h, 3);
-  ctx.fill();
-  ctx.fillStyle = "#5a8f6a";
-  const fillH = h * 0.75 * model.resinHopperFill;
-  ctx.fillRect(x - w / 2 + 4, y + h / 2 - 4 - fillH, w - 8, fillH);
-  ctx.fillStyle = "#d7dbe0";
-  ctx.font = `${Math.max(9, view.cell * 0.16)}px sans-serif`;
-  ctx.textAlign = "center";
-  ctx.fillText("Resin", x, y - h / 2 - view.cell * 0.12);
-}
-
-function drawWarehouse(
-  ctx: CanvasRenderingContext2D,
-  layout: FloorLayout,
-  view: GridView,
-  model: FloorRenderModel,
-): void {
-  const ship = stationById(layout, "ship");
-  const { x, y } = cellCenter(view, layout.cols - 1, ship.cell.row);
-  const w = view.cell * 0.9;
-  const h = view.cell * 2;
-  ctx.strokeStyle = "#4a5158";
+function drawWarehouseRack(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: FloorRenderModel): void {
+  const { x, y } = places.stations.warehouse;
+  const s = places.scale * 1.15;
+  const w = s * 0.95;
+  const h = s * 2.1;
+  ctx.strokeStyle = GREEN;
   ctx.strokeRect(x - w / 2, y - h / 2, w, h);
-  ctx.fillStyle = "#353b42";
+  ctx.fillStyle = DARK;
   ctx.fillRect(x - w / 2 + 2, y - h / 2 + 2, w - 4, h - 4);
-  const rows = 4;
+  const rows = 5;
   const filled = Math.floor(rows * model.warehouseFill);
   for (let r = 0; r < rows; r += 1) {
     if (r >= filled) {
       continue;
     }
-    ctx.fillStyle = "#6d747c";
-    ctx.fillRect(x - w / 2 + 6, y + h / 2 - 8 - (r + 1) * (h / rows - 4), w - 12, h / rows - 6);
+    const rowY = y + h / 2 - 12 - (r + 1) * (h / rows - 4);
+    ctx.fillStyle = SLATE;
+    ctx.fillRect(x - w / 2 + 8, rowY, w - 16, h / rows - 6);
+    ctx.fillStyle = AMBER;
+    ctx.globalAlpha = 0.5;
+    ctx.fillRect(x - w / 2 + 12, rowY + 2, w - 24, (h / rows - 6) * 0.4);
+    ctx.globalAlpha = 1;
   }
-  ctx.fillStyle = "#d7dbe0";
-  ctx.font = `${Math.max(9, view.cell * 0.16)}px sans-serif`;
-  ctx.textAlign = "center";
-  ctx.fillText("WH", x, y - h / 2 - view.cell * 0.1);
 }
 
-function drawWorkers(
-  ctx: CanvasRenderingContext2D,
-  layout: FloorLayout,
-  view: GridView,
-  model: FloorRenderModel,
-): void {
-  const mold = stationById(layout, "mold");
-  const pack = stationById(layout, "pack");
-  const moldBase = cellCenter(view, mold.cell.col + 0.72, mold.cell.row);
-  const packBase = cellCenter(view, pack.cell.col + 0.72, pack.cell.row);
-  const dot = view.cell * 0.11;
+function drawQueues(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: FloorRenderModel): void {
+  const pack = places.stations.pack;
+  const mq = places.stations.mold;
+  drawPile(ctx, mq.x + places.scale * 0.75, mq.y + places.scale * 0.2, model.moldQueue, places.scale * 0.18);
+  drawPile(ctx, pack.x + places.scale * 0.65, pack.y + places.scale * 0.15, model.packQueue, places.scale * 0.16);
+}
+
+function drawPile(ctx: CanvasRenderingContext2D, x: number, y: number, count: number, size: number): void {
+  const n = Math.min(5, count);
+  for (let i = 0; i < n; i += 1) {
+    ctx.save();
+    ctx.translate(x + (i % 2) * size * 0.5, y + Math.floor(i / 2) * size * 0.35);
+    drawKitOnBelt(ctx, size);
+    ctx.restore();
+  }
+}
+
+function drawCrew(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: FloorRenderModel): void {
+  const gap = places.scale * 0.28;
   for (let i = 0; i < model.crewAtMold; i += 1) {
-    drawWorkerDot(ctx, moldBase.x, moldBase.y + (i - 1) * dot * 1.6, dot);
+    const ox = (i - (model.crewAtMold - 1) / 2) * gap * 0.65;
+    drawCrewSilhouette(ctx, places.crewMold.x + ox, places.crewMold.y, places.scale * 0.2);
   }
   for (let i = 0; i < model.crewAtPack; i += 1) {
-    drawWorkerDot(ctx, packBase.x, packBase.y + (i - 0.5) * dot * 1.6, dot);
-  }
-  if (model.downtimeFlash) {
-    ctx.fillStyle = "#e06666";
-    ctx.font = `${Math.max(9, view.cell * 0.14)}px sans-serif`;
-    ctx.textAlign = "center";
-    ctx.fillText("Down", moldBase.x, moldBase.y - view.cell * 0.35);
+    const ox = (i - (model.crewAtPack - 1) / 2) * gap * 0.65;
+    drawCrewSilhouette(ctx, places.crewPack.x + ox, places.crewPack.y, places.scale * 0.2);
   }
 }
 
-function drawWorkerDot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  ctx.fillStyle = "#9aa3ad";
+function drawCrewSilhouette(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  ctx.fillStyle = GREEN;
   ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.ellipse(x, y + size * 0.42, size * 0.38, size * 0.24, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#d7dbe0";
+  ctx.fillStyle = SLATE;
+  ctx.fillRect(x - size * 0.32, y - size * 0.05, size * 0.64, size * 0.48);
+  ctx.fillStyle = PHOSPHOR;
   ctx.beginPath();
-  ctx.arc(x, y - r * 1.3, r * 0.75, 0, Math.PI * 2);
+  ctx.arc(x, y - size * 0.22, size * 0.24, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = HAIR;
+  ctx.stroke();
+}
+
+interface TagSpec {
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+  readonly align: CanvasTextAlign;
+}
+
+function drawTags(
+  ctx: CanvasRenderingContext2D,
+  places: FloorPlaces,
+  model: FloorRenderModel,
+  width: number,
+  height: number,
+): void {
+  const s = places.scale;
+  const scrapLabel = model.scrapCount > 0 ? `Scrap ${model.scrapCount}` : "Scrap";
+  const tags: TagSpec[] = [
+    {
+      text: "Resin",
+      x: places.stations.resin.x,
+      y: places.stations.resin.y + s * 1.05,
+      align: "center",
+    },
+    {
+      text: "Mold",
+      x: places.stations.mold.x + s * 0.72,
+      y: places.stations.mold.y - s * 0.15,
+      align: "left",
+    },
+    {
+      text: "Pack",
+      x: places.stations.pack.x - s * 0.62,
+      y: places.stations.pack.y + s * 0.05,
+      align: "right",
+    },
+    {
+      text: "Ship",
+      x: places.stations.ship.x - s * 0.72,
+      y: places.stations.ship.y - s * 0.35,
+      align: "right",
+    },
+    {
+      text: scrapLabel,
+      x: places.stations.scrap.x,
+      y: places.stations.scrap.y - s * 0.85,
+      align: "center",
+    },
+    {
+      text: "Warehouse",
+      x: places.stations.warehouse.x,
+      y: places.stations.warehouse.y - s * 1.38,
+      align: "center",
+    },
+  ];
+  if (model.downtimeFlash) {
+    tags.push({
+      text: "Down",
+      x: places.stations.mold.x + s * 0.72,
+      y: places.stations.mold.y - s * 0.55,
+      align: "left",
+    });
+  }
+  const fontSize = Math.max(12, s * 0.2);
+  const gap = 8;
+  const boxes = tags.map((tag) => measureTagBox(ctx, tag, fontSize, width, height));
+  for (let i = 0; i < boxes.length; i += 1) {
+    for (let j = i + 1; j < boxes.length; j += 1) {
+      const a = boxes[i]!;
+      const b = boxes[j]!;
+      const overlapY = a.bottom + gap > b.top && b.bottom + gap > a.top;
+      const overlapX = a.right + gap > b.left && b.right + gap > a.left;
+      if (overlapX && overlapY) {
+        const shift = a.bottom + gap - b.top;
+        boxes[j] = { ...b, top: b.top + shift, bottom: b.bottom + shift };
+        tags[j] = { ...tags[j]!, y: tags[j]!.y + shift };
+      }
+    }
+  }
+  for (let i = 0; i < tags.length; i += 1) {
+    const tag = tags[i]!;
+    const box = boxes[i]!;
+    drawTagBox(ctx, tag.text, box, tag.align);
+  }
+}
+
+interface TagBox {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly tw: number;
+  readonly th: number;
+}
+
+function measureTagBox(
+  ctx: CanvasRenderingContext2D,
+  tag: TagSpec,
+  fontSize: number,
+  width: number,
+  height: number,
+): TagBox {
+  ctx.font = `${fontSize}px ${TAG_FONT}`;
+  const metrics = ctx.measureText(tag.text);
+  const padX = 6;
+  const padY = 4;
+  const tw = metrics.width + padX * 2;
+  const th = fontSize + padY * 2;
+  let left = tag.x - tw / 2;
+  if (tag.align === "left") {
+    left = tag.x;
+  } else if (tag.align === "right") {
+    left = tag.x - tw;
+  }
+  const top = tag.y - th / 2;
+  const clampedLeft = Math.max(4, Math.min(width - tw - 4, left));
+  const clampedTop = Math.max(4, Math.min(height - th - 4, top));
+  return {
+    left: clampedLeft,
+    top: clampedTop,
+    right: clampedLeft + tw,
+    bottom: clampedTop + th,
+    tw,
+    th,
+  };
+}
+
+function drawTagBox(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  box: TagBox,
+  align: CanvasTextAlign,
+): void {
+  const padX = 6;
+  ctx.fillStyle = BG;
+  ctx.strokeStyle = GREEN;
+  ctx.lineWidth = 1;
+  roundRect(ctx, box.left, box.top, box.tw, box.th, 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = PHOSPHOR;
+  const textY = box.top + box.th / 2;
+  if (align === "left") {
+    ctx.textAlign = "left";
+    ctx.fillText(text, box.left + padX, textY);
+  } else if (align === "right") {
+    ctx.textAlign = "right";
+    ctx.fillText(text, box.left + box.tw - padX, textY);
+  } else {
+    ctx.textAlign = "center";
+    ctx.fillText(text, box.left + box.tw / 2, textY);
+  }
 }
 
 function roundRect(
