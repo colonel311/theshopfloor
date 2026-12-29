@@ -4,16 +4,6 @@ Playtest and review items not yet fixed. Each entry names what you see, where it
 
 See [ROADMAP.md](../ROADMAP.md) for slice order and gates.
 
-## v0.3 — floor (playtest, 390×844 / 390×758)
-
-| # | What you see | Where found | Fix in |
-|---|---|---|---|
-| 6 | Build-ahead banking is hard to read on the next week’s ghost stack | Playtest | **v0.3c** |
-| 7 | Worker dots overlap Mold / Pack station labels | Playtest | **v0.3c** |
-| 8 | Abbreviated labels (OT, WH, Make capacity) instead of plain English | Playtest | **v0.3c** |
-| 9 | Nested borders on floor choice menus | Playtest | **v0.3c** |
-| 10 | Current-week schedule bar uses left/right tap for make target but shows no left/right cue | Playtest | **v0.3c** |
-
 ## Parked ledger follow-ups → v0.6a
 
 | What | Detail | Fix in |

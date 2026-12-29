@@ -2,6 +2,9 @@ import { distributorSecondKitEvent, type SecondKitResponseId } from "../data/eve
 import { captainLineActive, setSecondKitResponse } from "../sim/secondKit";
 import type { SimState } from "../sim/types";
 
+const SECOND_KIT_BODY =
+  "A distributor wants a captain kit molded alongside troopers. Every switch costs press time.";
+
 export interface SecondKitPanel {
   readonly root: HTMLElement;
   sync(state: SimState, visible: boolean): void;
@@ -19,8 +22,15 @@ export function mountSecondKitPanel(): SecondKitPanel {
   const body = document.createElement("p");
   body.className = "event-body";
 
+  const hintToggle = document.createElement("button");
+  hintToggle.type = "button";
+  hintToggle.className = "hint-link";
+  hintToggle.textContent = "Show tradeoffs";
+  hintToggle.hidden = true;
+
   const hint = document.createElement("p");
   hint.className = "event-hint";
+  hint.hidden = true;
 
   const choices = document.createElement("div");
   choices.className = "event-choices";
@@ -34,18 +44,27 @@ export function mountSecondKitPanel(): SecondKitPanel {
 
   const batchDown = document.createElement("button");
   batchDown.type = "button";
+  batchDown.className = "btn-secondary";
   batchDown.textContent = "Smaller batch";
 
   const batchUp = document.createElement("button");
   batchUp.type = "button";
+  batchUp.className = "btn-secondary";
   batchUp.textContent = "Larger batch";
 
   batchRow.append(batchLabel, batchDown, batchUp);
 
-  root.append(title, body, hint, choices, batchRow);
+  root.append(title, body, hintToggle, hint, choices, batchRow);
 
   let current: SimState | null = null;
   let onChange: ((s: SimState) => void) | null = null;
+  let hintOpen = false;
+
+  hintToggle.addEventListener("click", () => {
+    hintOpen = !hintOpen;
+    hint.hidden = !hintOpen;
+    hintToggle.textContent = hintOpen ? "Hide tradeoffs" : "Show tradeoffs";
+  });
 
   function rebuildChoices(state: SimState): void {
     choices.replaceChildren();
@@ -53,6 +72,7 @@ export function mountSecondKitPanel(): SecondKitPanel {
     for (const response of distributorSecondKitEvent.responses) {
       const btn = document.createElement("button");
       btn.type = "button";
+      btn.className = "btn-secondary event-choice";
       btn.textContent = response.label;
       if (selected === response.id) {
         btn.classList.add("selected");
@@ -124,10 +144,17 @@ export function mountSecondKitPanel(): SecondKitPanel {
         return;
       }
       title.textContent = distributorSecondKitEvent.title;
-      body.textContent = distributorSecondKitEvent.description;
-      const firstTime = !state.secondKit.hintSeen && state.secondKit.response === null;
-      hint.textContent = firstTime ? distributorSecondKitEvent.plainHint : "";
-      hint.hidden = !firstTime;
+      body.textContent = SECOND_KIT_BODY;
+      const showHintControl = !state.secondKit.hintSeen && state.secondKit.response === null;
+      hintToggle.hidden = !showHintControl;
+      hint.textContent = distributorSecondKitEvent.plainHint;
+      if (!showHintControl) {
+        hint.hidden = true;
+        hintOpen = false;
+        hintToggle.textContent = "Show tradeoffs";
+      } else if (!hintOpen) {
+        hint.hidden = true;
+      }
       rebuildChoices(state);
       syncBatch(state);
     },

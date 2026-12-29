@@ -10,6 +10,32 @@ export interface ScheduleStrip {
   onRunWeek(handler: () => void): void;
 }
 
+const DAY_NAMES: Record<string, string> = {
+  Mon: "Monday",
+  Tue: "Tuesday",
+  Wed: "Wednesday",
+  Thu: "Thursday",
+  Fri: "Friday",
+};
+
+function paceStatus(view: FloorView): { text: string; ahead: boolean } {
+  const day = DAY_NAMES[view.dayLabel] ?? view.dayLabel;
+  if (view.aheadKits > 0) {
+    return { text: `${day}: ${view.aheadKits} kits ahead of pace`, ahead: true };
+  }
+  if (view.aheadKits < 0) {
+    return { text: `${day}: ${Math.abs(view.aheadKits)} kits behind pace`, ahead: false };
+  }
+  return { text: `${day}: on pace`, ahead: true };
+}
+
+function formatMakeTarget(state: SimState): string {
+  if (state.weekPlan.makeTarget === "capacity") {
+    return "full capacity";
+  }
+  return `${state.weekPlan.makeTarget} kits`;
+}
+
 export function mountScheduleStrip(): ScheduleStrip {
   const root = document.createElement("div");
   root.className = "schedule";
@@ -28,17 +54,17 @@ export function mountScheduleStrip(): ScheduleStrip {
 
   const ot1Btn = document.createElement("button");
   ot1Btn.type = "button";
-  ot1Btn.className = "plan-ot";
-  ot1Btn.textContent = "OT 1 week";
+  ot1Btn.className = "btn-secondary";
+  ot1Btn.textContent = "Overtime 1 week";
 
   const ot2Btn = document.createElement("button");
   ot2Btn.type = "button";
-  ot2Btn.className = "plan-ot";
-  ot2Btn.textContent = "OT 2 weeks";
+  ot2Btn.className = "btn-secondary";
+  ot2Btn.textContent = "Overtime 2 weeks";
 
   const runBtn = document.createElement("button");
   runBtn.type = "button";
-  runBtn.className = "primary";
+  runBtn.className = "btn-primary";
   runBtn.textContent = "Run week";
 
   planRow.append(makeLine, otLockLine, ot1Btn, ot2Btn, runBtn);
@@ -47,7 +73,7 @@ export function mountScheduleStrip(): ScheduleStrip {
   pace.className = "schedule-pace";
 
   const paceMade = document.createElement("span");
-  paceMade.className = "pace-made";
+  paceMade.className = "pace-made tabular";
 
   root.append(weeks, planRow, pace);
 
@@ -79,15 +105,12 @@ export function mountScheduleStrip(): ScheduleStrip {
     if (!planState) {
       return;
     }
-    const target =
-      planState.weekPlan.makeTarget === "capacity"
-        ? "capacity"
-        : String(planState.weekPlan.makeTarget);
+    const target = formatMakeTarget(planState);
     const refill = Math.round(planState.weekPlan.materialRefillGrams / 1000);
-    makeLine.textContent = `Make ${target}, +${refill} kg resin`;
+    makeLine.textContent = `Make ${target}, order ${refill} kg resin`;
     const locked = planState.overtimeCommittedWeeksRemaining;
     if (locked > 0) {
-      otLockLine.textContent = `OT locked ${locked} wk, ${planState.overtimeCommittedMinutesPerWeek}m per week`;
+      otLockLine.textContent = `Overtime locked ${locked} week${locked === 1 ? "" : "s"}, ${planState.overtimeCommittedMinutesPerWeek} min per week`;
       otLockLine.hidden = false;
     } else {
       otLockLine.hidden = true;
@@ -125,6 +148,8 @@ export function mountScheduleStrip(): ScheduleStrip {
         }
         const kits = schedule[i] ?? 0;
         const h = barHeight(kits);
+        const barWrap = document.createElement("div");
+        barWrap.className = "week-bar-wrap";
         const bar = document.createElement("div");
         bar.className = "week-bar";
         bar.style.height = `${h}px`;
@@ -132,6 +157,17 @@ export function mountScheduleStrip(): ScheduleStrip {
           bar.classList.add("current");
         } else if (i > view.weekIndex) {
           bar.classList.add("future");
+        }
+        if (phase === "week-plan" && i === view.weekIndex) {
+          const cueL = document.createElement("span");
+          cueL.className = "week-tap-cue week-tap-left";
+          cueL.setAttribute("aria-hidden", "true");
+          cueL.textContent = "‹";
+          const cueR = document.createElement("span");
+          cueR.className = "week-tap-cue week-tap-right";
+          cueR.setAttribute("aria-hidden", "true");
+          cueR.textContent = "›";
+          barWrap.append(cueL, cueR);
         }
         if (i === view.weekIndex && view.backlogIn > 0) {
           const red = document.createElement("div");
@@ -142,7 +178,8 @@ export function mountScheduleStrip(): ScheduleStrip {
         if (i === view.weekIndex + 1 && view.bankedKits > 0) {
           const bank = document.createElement("div");
           bank.className = "banked-segment";
-          bank.style.height = `${Math.min(h - 2, barHeight(view.bankedKits))}px`;
+          const bankH = Math.min(h - 2, barHeight(view.bankedKits));
+          bank.style.height = `${bankH}px`;
           bar.append(bank);
         }
         if (i === view.weekIndex && phase === "playback") {
@@ -151,6 +188,7 @@ export function mountScheduleStrip(): ScheduleStrip {
           marker.style.bottom = `${Math.round(progress * h)}px`;
           bar.append(marker);
         }
+        barWrap.append(bar);
         if (phase === "week-plan" && i === view.weekIndex) {
           bar.addEventListener("click", (ev) => {
             if (!planState) {
@@ -177,17 +215,24 @@ export function mountScheduleStrip(): ScheduleStrip {
             onPlan?.(planState);
           });
         }
-        const label = document.createElement("span");
-        label.className = "week-label";
-        label.textContent = String(kits);
-        stack.append(bar, label);
+        const caption = document.createElement("span");
+        caption.className = "week-caption";
+        caption.textContent = `Wk ${i + 1}`;
+        const target = document.createElement("span");
+        target.className = "week-target tabular";
+        if (i === view.weekIndex + 1 && view.bankedKits > 0) {
+          target.textContent = `${kits} +${view.bankedKits} banked`;
+        } else {
+          target.textContent = String(kits);
+        }
+        stack.append(barWrap, caption, target);
         weeks.append(stack);
       }
 
       if (phase === "playback") {
-        const sign = view.aheadKits >= 0 ? "+" : "";
-        paceMade.textContent = `${view.dayLabel} ${view.weekMade} of ${view.dueKits} ${sign}${view.aheadKits}`;
-        paceMade.className = ahead ? "pace-made ahead" : "pace-made behind";
+        const status = paceStatus(view);
+        paceMade.textContent = status.text;
+        paceMade.className = status.ahead ? "pace-made ahead tabular" : "pace-made behind tabular";
         pace.replaceChildren(paceMade);
       }
     },
