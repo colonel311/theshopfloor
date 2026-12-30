@@ -15,7 +15,6 @@ import {
 } from "../sim";
 import {
   applyWeekPlan,
-  commitPendingCrewAtRunWeek,
   commitPendingOvertimeAtRunWeek,
   defaultWeekPlan,
   setMachinePace,
@@ -30,10 +29,9 @@ import { mountMonthCompletePanel } from "./monthComplete";
 import { mountPlaybackBar } from "./playback";
 import { mountPopover } from "./popover";
 import { mountWeekReviewPanel } from "./review";
-import { mountEventPanel } from "./eventPanel";
-import { mountSecondKitPanel } from "./secondKitPanel";
-import { mountQualityReturnsPanel } from "./qualityReturnsPanel";
 import { mountScheduleStrip } from "./schedule";
+import { canRunWeek, runWeekBlockedByEvents } from "./weekPlanEventModel";
+import { mountWeekPlanEvents } from "./weekPlanEvents";
 import { mountGameHeader } from "./header";
 import { mountShell } from "./shell";
 import { mountStarvationStrip } from "./starvationStrip";
@@ -55,9 +53,7 @@ export function mountGame(root: HTMLElement): void {
   const shell = mountShell(root);
   const header = mountGameHeader();
   const schedule = mountScheduleStrip();
-  const eventPanel = mountEventPanel();
-  const secondKitPanel = mountSecondKitPanel();
-  const qualityReturnsPanel = mountQualityReturnsPanel();
+  const weekPlanEvents = mountWeekPlanEvents(schedule.eventSummaryHost);
   const review = mountWeekReviewPanel();
   const monthComplete = mountMonthCompletePanel();
   const playback = mountPlaybackBar();
@@ -66,14 +62,17 @@ export function mountGame(root: HTMLElement): void {
   const weekPlanCrew = mountWeekPlanCrew();
   const popover = mountPopover(shell.stage, shell.canvas);
 
+  const frame = shell.crtGlass.querySelector(".frame");
+  if (!frame) {
+    throw new Error("Shell frame missing");
+  }
+  frame.append(weekPlanEvents.modalLayer);
+
   shell.stage.insertBefore(header.root, shell.canvas);
   shell.stage.insertBefore(weekBoard.root, shell.canvas);
   shell.stage.insertBefore(weekPlanCrew.root, shell.canvas);
   shell.stage.insertBefore(schedule.root, shell.canvas);
   shell.stage.insertBefore(starvation.root, shell.canvas);
-  shell.stage.insertBefore(qualityReturnsPanel.root, shell.canvas);
-  shell.stage.insertBefore(secondKitPanel.root, shell.canvas);
-  shell.stage.insertBefore(eventPanel.root, shell.canvas);
   shell.stage.append(review.root, monthComplete.root);
   shell.footer.append(playback.root);
 
@@ -88,18 +87,13 @@ export function mountGame(root: HTMLElement): void {
     if (phase === "week-plan") {
       schedule.setPlanState(state);
       weekPlanCrew.sync(state);
-      eventPanel.sync(state, !state.secondKit.arrived);
-      secondKitPanel.sync(state, true);
-      qualityReturnsPanel.sync(state, true);
     }
     paint();
   }
 
   schedule.onPlanChange(apply);
   weekPlanCrew.onChange(apply);
-  eventPanel.onChange(apply);
-  secondKitPanel.onChange(apply);
-  qualityReturnsPanel.onChange(apply);
+  weekPlanEvents.onChange(apply);
 
   function startPlayback(): void {
     phase = "playback";
@@ -114,12 +108,14 @@ export function mountGame(root: HTMLElement): void {
     if (phase !== "week-plan") {
       return;
     }
+    if (!canRunWeek(state)) {
+      return;
+    }
     if (!state.playerOverridesMakeTarget) {
       const fresh = defaultWeekPlan(state);
       state = { ...state, weekPlan: { ...state.weekPlan, makeTarget: fresh.makeTarget } };
     }
     try {
-      state = commitPendingCrewAtRunWeek(state);
       state = commitPendingOvertimeAtRunWeek(state);
     } catch (err) {
       if (err instanceof WeekPlanLockedError) {
@@ -302,25 +298,24 @@ export function mountGame(root: HTMLElement): void {
     header.update(view, phase);
     schedule.update(view, phase);
     starvation.sync(view);
-    weekBoard.update(weekView, sceneModel.scene === "week" && !shell.canvas.hidden);
     if (phase === "week-plan") {
       schedule.setPlanState(state);
+      weekPlanCrew.sync(state);
     }
     const weekPlan = phase === "week-plan";
-    const eventClaimingPlan =
-      weekPlan &&
-      ((state.packaging.arrived && !state.secondKit.arrived) ||
-        state.secondKit.arrived ||
-        state.qualityReturns.arrived);
-    eventPanel.sync(state, weekPlan && !state.secondKit.arrived);
-    secondKitPanel.sync(state, weekPlan);
-    qualityReturnsPanel.sync(state, weekPlan);
+    weekPlanEvents.sync(state, phase);
+    const runGate = runWeekBlockedByEvents(state);
+    schedule.setRunWeekGate(!canRunWeek(state), runGate.reason);
 
-    shell.canvas.hidden = eventClaimingPlan;
-    shell.canvas.classList.toggle("floor-hidden", eventClaimingPlan);
+    const modalOpen = !weekPlanEvents.modalLayer.hidden;
+    const weekBoardVisible = sceneModel.scene === "week" && weekPlan && !modalOpen;
+    weekBoard.update(weekView, weekBoardVisible);
+
+    shell.canvas.hidden = false;
+    shell.canvas.classList.remove("floor-hidden");
     shell.canvas.classList.toggle(
       "floor-backdrop",
-      sceneModel.scene === "week" && !eventClaimingPlan,
+      sceneModel.scene === "week" && weekPlan,
     );
 
     const dpr = window.devicePixelRatio || 1;
