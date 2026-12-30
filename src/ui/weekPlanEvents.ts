@@ -383,9 +383,15 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
     sync(state, nextPhase) {
       current = state;
       phase = nextPhase;
-      if (phase !== "week-plan") {
+      if (phase === "week-review" || phase === "month-complete") {
         closeModal();
         summaryHost.replaceChildren();
+        return;
+      }
+
+      if (phase === "playback") {
+        closeModal();
+        rebuildSummaries(state);
         return;
       }
 

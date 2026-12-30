@@ -408,12 +408,19 @@ button.menu-item {
   min-height: 42px;
 }
 
+.plan-row .plan-ot-clear.btn-secondary {
+  flex: 1 1 calc(50% - 4px);
+  min-height: 42px;
+  font-size: 15px;
+}
+
 .event-summaries {
-  flex: 1 1 100%;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   gap: 0;
   margin: 4px 0 2px;
+  padding: 0 24px;
 }
 
 .event-summary-row {

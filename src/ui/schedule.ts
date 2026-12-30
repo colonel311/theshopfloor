@@ -1,6 +1,6 @@
 import type { SimState } from "../sim/types";
 import type { FloorView } from "../sim/views";
-import { applyWeekPlan, commitOvertimeWeeks } from "../sim/player";
+import { applyWeekPlan, setPendingOvertimeWeeks } from "../sim/player";
 import { makeTargetShortfallWarning, WeekPlanLockedError } from "../sim/weekPlan";
 
 export interface ScheduleStrip {
@@ -65,6 +65,11 @@ export function mountScheduleStrip(): ScheduleStrip {
   ot2Btn.className = "btn-secondary";
   ot2Btn.textContent = "Overtime 2 weeks";
 
+  const otClearBtn = document.createElement("button");
+  otClearBtn.type = "button";
+  otClearBtn.className = "btn-secondary";
+  otClearBtn.textContent = "Remove overtime";
+
   const runBtn = document.createElement("button");
   runBtn.type = "button";
   runBtn.className = "btn-primary";
@@ -77,7 +82,8 @@ export function mountScheduleStrip(): ScheduleStrip {
   runGateLine.className = "run-gate-reason";
   runGateLine.hidden = true;
 
-  planRow.append(makeLine, otLockLine, ot1Btn, ot2Btn, eventSummaryHost, runBtn, runGateLine);
+  otClearBtn.className = "btn-secondary plan-ot-clear";
+  planRow.append(makeLine, otLockLine, ot1Btn, ot2Btn, otClearBtn, runBtn, runGateLine);
 
   const pace = document.createElement("div");
   pace.className = "schedule-pace";
@@ -88,7 +94,7 @@ export function mountScheduleStrip(): ScheduleStrip {
   const shortfallLine = document.createElement("p");
   shortfallLine.className = "plan-shortfall";
 
-  root.append(weeks, planRow, shortfallLine, pace);
+  root.append(weeks, planRow, eventSummaryHost, shortfallLine, pace);
 
   let planState: SimState | null = null;
   let onPlan: ((s: SimState) => void) | null = null;
@@ -105,7 +111,7 @@ export function mountScheduleStrip(): ScheduleStrip {
     if (!planState) {
       return;
     }
-    planState = commitOvertimeWeeks(planState, 1);
+    planState = setPendingOvertimeWeeks(planState, 1);
     syncPlanLabels();
     onPlan?.(planState);
   });
@@ -114,7 +120,16 @@ export function mountScheduleStrip(): ScheduleStrip {
     if (!planState) {
       return;
     }
-    planState = commitOvertimeWeeks(planState, 2);
+    planState = setPendingOvertimeWeeks(planState, 2);
+    syncPlanLabels();
+    onPlan?.(planState);
+  });
+
+  otClearBtn.addEventListener("click", () => {
+    if (!planState) {
+      return;
+    }
+    planState = setPendingOvertimeWeeks(planState, 0);
     syncPlanLabels();
     onPlan?.(planState);
   });
@@ -127,11 +142,31 @@ export function mountScheduleStrip(): ScheduleStrip {
     const refill = Math.round(planState.weekPlan.materialRefillGrams / 1000);
     makeLine.textContent = `Make ${target}, order ${refill} kg resin`;
     const locked = planState.overtimeCommittedWeeksRemaining;
+    const pending = planState.pendingOvertime.weeks;
     if (locked > 0) {
-      otLockLine.textContent = `Overtime locked ${locked} week${locked === 1 ? "" : "s"}, ${planState.overtimeCommittedMinutesPerWeek} min per week`;
+      const lockText = `Overtime locked ${locked} week${locked === 1 ? "" : "s"}, ${planState.overtimeCommittedMinutesPerWeek} min per week`;
+      otLockLine.textContent =
+        pending > 0
+          ? `${lockText}. Extend ${pending} week${pending === 1 ? "" : "s"} planned`
+          : lockText;
       otLockLine.hidden = false;
+      ot1Btn.hidden = false;
+      ot2Btn.hidden = false;
+      otClearBtn.hidden = pending === 0;
+      otClearBtn.textContent = "Remove planned extension";
+    } else if (pending > 0) {
+      otLockLine.textContent = `Overtime planned ${pending} week${pending === 1 ? "" : "s"}, ${planState.pendingOvertime.minutesPerWeek} min per week`;
+      otLockLine.hidden = false;
+      ot1Btn.hidden = false;
+      ot2Btn.hidden = false;
+      otClearBtn.hidden = false;
+      otClearBtn.textContent = "Remove overtime";
     } else {
       otLockLine.hidden = true;
+      ot1Btn.hidden = false;
+      ot2Btn.hidden = false;
+      otClearBtn.hidden = true;
+      otClearBtn.textContent = "Remove overtime";
     }
     const warn = makeTargetShortfallWarning(planState, planState.weekPlan.makeTarget);
     if (warn) {
@@ -171,6 +206,7 @@ export function mountScheduleStrip(): ScheduleStrip {
     },
     update(view, phase) {
       planRow.hidden = phase !== "week-plan";
+      eventSummaryHost.hidden = phase !== "week-plan" && phase !== "playback";
       pace.hidden = phase !== "playback";
       weeks.replaceChildren();
       const schedule = view.monthSchedule;

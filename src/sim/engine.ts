@@ -51,6 +51,7 @@ import { createRng, nextFloat } from "./rng";
 import {
   crewAvailability,
   defaultCrew,
+  emptyPendingOvertimePlan,
   processWeekEndOvertime,
   weeklyOvertimeMinutes,
 } from "./player";
@@ -164,6 +165,7 @@ export function createSim(
     playerMaintenanceDefer: false,
     overtimeCommittedWeeksRemaining: 0,
     overtimeCommittedMinutesPerWeek: 0,
+    pendingOvertime: emptyPendingOvertimePlan(),
     consecutiveOvertimeCommits: 0,
     consecutiveOvertimeWeeks: 0,
     weekResinOrderPlaced: false,
@@ -287,6 +289,7 @@ function startWeek(state: SimState): SimState {
     weekDue: due,
     weekMade: 0,
     weekShipped: 0,
+    pendingOvertime: emptyPendingOvertimePlan(),
     weekPlan,
     weekScrapAtStart: state.actuals.scrapKits,
     crew: {

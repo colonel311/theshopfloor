@@ -15,6 +15,7 @@ import {
 } from "../sim";
 import {
   applyWeekPlan,
+  commitPendingOvertimeAtRunWeek,
   defaultWeekPlan,
   setMachinePace,
   setMaintenanceDefer,
@@ -108,6 +109,14 @@ export function mountGame(root: HTMLElement): void {
     if (!state.playerOverridesMakeTarget) {
       const fresh = defaultWeekPlan(state);
       state = { ...state, weekPlan: { ...state.weekPlan, makeTarget: fresh.makeTarget } };
+    }
+    try {
+      state = commitPendingOvertimeAtRunWeek(state);
+    } catch (err) {
+      if (err instanceof WeekPlanLockedError) {
+        return;
+      }
+      throw err;
     }
     review.hide();
     monthComplete.hide();
