@@ -4,7 +4,8 @@ import {
   type SecondKitResponseId,
 } from "../data/events";
 import { log } from "./actors";
-import { shiftCrewToMold } from "./player";
+import { setPendingCrewAtMold } from "./player";
+import { assertWeekPlanEditable } from "./weekPlan";
 import type { SimState } from "./types";
 
 export type { SecondKitResponseId };
@@ -63,6 +64,7 @@ export function defaultSecondKitResponse(strategy: SimState["strategy"]): Second
 }
 
 export function setSecondKitResponse(state: SimState, responseId: SecondKitResponseId): SimState {
+  assertWeekPlanEditable(state);
   const prior = state.secondKit.response;
   const batchKits = responseId === "decline-premium" ? 9999 : defaultBatchKits(responseId);
   const runOrder = responseId === "short-batches" ? ("alternate" as const) : ("trooper-first" as const);
@@ -81,7 +83,7 @@ export function setSecondKitResponse(state: SimState, responseId: SecondKitRespo
   };
   next = { ...next, productionRun: initRunPlan(next) };
   if (responseId === "long-runs") {
-    next = shiftCrewToMold(next, 1);
+    next = setPendingCrewAtMold(next, Math.min(next.crew.headcount - 1, next.crew.atMold + 1));
   }
   const def = distributorSecondKitEvent.responses.find((item) => item.id === responseId);
   const detail = def?.summary ?? responseId;

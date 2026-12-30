@@ -1,6 +1,10 @@
 import {
+  dedicatedPackBenchMinutesPerKit,
   distributorSecondKitEvent,
   inlinePackLaborMultiplier,
+  inlinePackMoldCapacityMultiplier,
+  inlinePackMoldLaborMultiplier,
+  inlinePackScrapRateAdder,
   monthOneEvents,
   outsourcePackFeeCentsPerKit,
   qualityReturnsCrisisEvent,
@@ -13,7 +17,7 @@ import { kitById } from "./costing";
 import { log } from "./actors";
 import { credit, debit, post } from "./ledger";
 import { asCents, centsToUnits } from "./money";
-import { shiftCrewToMold } from "./player";
+import { assertWeekPlanEditable } from "./weekPlan";
 import {
   defaultQualityReturnsResponse,
   setQualityReturnsResponse,
@@ -28,6 +32,8 @@ import type { SimState, StrategyId } from "./types";
 export type { PackagingResponseId };
 
 export interface SimCreateOptions {
+  /** Headless month sims stage strategy crew on week 1 before the first Run week. */
+  readonly applyHeadlessStrategyCrew?: boolean;
   /** Headless month sims auto-pick event responses when an event arrives. */
   readonly autoEventDefaults?: boolean;
   readonly packagingResponseOverride?: PackagingResponseId;
@@ -39,6 +45,11 @@ export function packagingResponseActive(state: SimState): boolean {
   return state.packaging.response !== null;
 }
 
+/** Pack labor applies from day 1; outsource is the only zero-labor pack path. */
+export function packLaborEnforced(state: SimState): boolean {
+  return state.packaging.response !== "outsource-pack";
+}
+
 /** Share of the day’s labor pool that can pack kits (inline uses the whole team on the line). */
 export function packLaborShare(state: SimState): number {
   if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
@@ -48,32 +59,35 @@ export function packLaborShare(state: SimState): number {
 }
 
 export function packLaborMinutesPool(state: SimState): number {
-  return Math.floor(
-    state.industry.calendar.regularMinutesPerDay *
-      packLaborShare(state) *
-      state.crew.availability,
-  );
+  if (!state.crew.assigned) {
+    return 0;
+  }
+  const avail = state.crew.availability;
+  const dayMin = state.industry.calendar.regularMinutesPerDay * avail;
+  if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
+    return Math.floor(dayMin * state.crew.headcount);
+  }
+  return Math.floor(dayMin * Math.max(1, state.crew.atPack));
 }
 
 export function packLaborMinutesPerKit(state: SimState, kit: KitDef): number {
   const packStep = kit.routing.find((step) => step.stationId === "pack");
   const base = packStep?.laborMinutes ?? 0;
-  if (!packagingResponseActive(state)) {
-    return base;
-  }
-  if (state.packaging.response === "inline-pack") {
-    return Math.max(1, Math.round(base * inlinePackLaborMultiplier));
-  }
   if (state.packaging.response === "outsource-pack") {
     return 0;
+  }
+  if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
+    return Math.max(1, Math.round(base * inlinePackLaborMultiplier));
+  }
+  if (packagingResponseActive(state) && state.packaging.response === "dedicated-pack") {
+    const kitId = kit.id as "trooper" | "captain";
+    const bench = dedicatedPackBenchMinutesPerKit[kitId];
+    return bench !== undefined ? bench : base;
   }
   return base;
 }
 
 export function dailyPackCapacity(state: SimState): number {
-  if (!packagingResponseActive(state)) {
-    return Number.MAX_SAFE_INTEGER;
-  }
   if (state.packaging.response === "outsource-pack") {
     return Number.MAX_SAFE_INTEGER;
   }
@@ -97,6 +111,7 @@ export function setPackagingResponse(
   state: SimState,
   responseId: PackagingResponseId,
 ): SimState {
+  assertWeekPlanEditable(state);
   const prior = state.packaging.response;
   let next: SimState = {
     ...state,
@@ -106,11 +121,6 @@ export function setPackagingResponse(
       hintSeen: true,
     },
   };
-  if (responseId === "dedicated-pack") {
-    const targetMold = 1;
-    const delta = targetMold - next.crew.atMold;
-    next = shiftCrewToMold(next, delta);
-  }
   const def = retailerPackagingEvent.responses.find((item) => item.id === responseId);
   const detail = def?.summary ?? responseId;
   if (prior === null) {
@@ -255,6 +265,27 @@ export function shouldShowPackagingPanel(state: SimState): boolean {
 
 function lastCustomerCause(state: SimState): string | null {
   return state.actors.find((item) => item.id === "customers")?.lastDecisionId ?? null;
+}
+
+export function moldCapacityMultiplier(state: SimState): number {
+  if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
+    return inlinePackMoldCapacityMultiplier;
+  }
+  return 1;
+}
+
+export function inlinePackScrapAdder(state: SimState): number {
+  if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
+    return inlinePackScrapRateAdder;
+  }
+  return 0;
+}
+
+export function inlinePackMoldLaborMultiplierFor(state: SimState): number {
+  if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
+    return inlinePackMoldLaborMultiplier;
+  }
+  return 1;
 }
 
 export function packPressureRatio(state: SimState, wipKits: number): number {

@@ -183,6 +183,16 @@ export function inventoryRollforwardFromLedger(state: SimState): InventoryRollfo
   };
 }
 
+export function assertBridgeTies(state: SimState): void {
+  const close = state.monthClose;
+  if (!close) {
+    throw new Error("Month is not closed");
+  }
+  if (close.bridge.cashFromOperationsCents !== close.cashFlow.changeCents) {
+    throw new Error("Profit-to-cash bridge does not match the change in cash");
+  }
+}
+
 export function assertLedgerTies(state: SimState): void {
   const bals = balances(state.ledger);
   const trial = trialBalanceTotals(state.ledger);

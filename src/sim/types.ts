@@ -98,6 +98,11 @@ export interface PendingOvertimePlan {
   readonly minutesPerWeek: number;
 }
 
+/** Week-board mold/pack split before Run week; `null` = not staged yet. */
+export interface PendingCrewPlan {
+  readonly atMold: number | null;
+}
+
 export interface Clock {
   readonly monthIndex: number;
   readonly weekIndex: number;
@@ -114,6 +119,8 @@ export interface InventoryQty {
 
 export interface CrewState {
   readonly headcount: number;
+  /** False until the first Run-week commit; unassigned crew do not work. */
+  readonly assigned: boolean;
   readonly atMold: number;
   readonly atPack: number;
   readonly morale: number;
@@ -332,6 +339,7 @@ export interface SimState {
   readonly overtimeCommittedWeeksRemaining: number;
   readonly overtimeCommittedMinutesPerWeek: number;
   readonly pendingOvertime: PendingOvertimePlan;
+  readonly pendingCrew: PendingCrewPlan;
   readonly consecutiveOvertimeCommits: number;
   readonly consecutiveOvertimeWeeks: number;
   readonly weekResinOrderPlaced: boolean;
@@ -340,6 +348,7 @@ export interface SimState {
   readonly secondKit: SecondKitEventState;
   readonly qualityReturns: QualityReturnsEventState;
   readonly productionRun: ProductionRunState;
+  readonly applyHeadlessStrategyCrew: boolean;
   readonly autoEventDefaults: boolean;
   readonly packagingResponseOverride: PackagingResponseId | null;
   readonly secondKitResponseOverride: SecondKitResponseId | null;

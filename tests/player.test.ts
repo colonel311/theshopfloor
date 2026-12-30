@@ -19,7 +19,7 @@ describe("player actions", () => {
   });
 
   it("moving crew off mold lowers availability", () => {
-    const state = createSim(3, "schedule-true");
+    const state = { ...createSim(3, "schedule-true"), crew: defaultCrew(4) };
     const drained = shiftCrewToMold(state, -1);
     expect(drained.crew.atMold).toBeLessThan(state.crew.atMold);
     expect(drained.crew.availability).toBeLessThan(state.crew.availability);

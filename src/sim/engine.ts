@@ -1,7 +1,10 @@
 import { miniaturesIndustry, type ActorId, type IndustryDef } from "../data/miniatures";
 import { log, runWeeklyActors } from "./actors";
 import {
-  packagingResponseActive,
+  inlinePackMoldLaborMultiplierFor,
+  inlinePackScrapAdder,
+  moldCapacityMultiplier,
+  packLaborEnforced,
   packLaborMinutesPerKit,
   packLaborMinutesPool,
   postOutsourcePackFee,
@@ -46,11 +49,18 @@ import {
   subCents,
   subUnits,
   unitsToCents,
+  type Units,
 } from "./money";
 import { createRng, nextFloat } from "./rng";
 import {
   crewAvailability,
-  defaultCrew,
+  draftPendingCrewFromCommitted,
+  effectiveCrewAvailability,
+  strategyHeadlessAtMold,
+  unassignedCrew,
+  commitPendingCrewAtRunWeek,
+  commitPendingOvertimeAtRunWeek,
+  emptyPendingCrewPlan,
   emptyPendingOvertimePlan,
   processWeekEndOvertime,
   weeklyOvertimeMinutes,
@@ -133,7 +143,8 @@ export function createSim(
         industry.kits[0].id,
       ),
     },
-    crew: defaultCrew(industry.crewHeadcount),
+    crew: unassignedCrew(industry.crewHeadcount),
+    applyHeadlessStrategyCrew: options.applyHeadlessStrategyCrew ?? false,
     machine: { wear: 0, currentKitId: industry.kits[0].id },
     cashCents: asCents(industry.starting.cashCents),
     receivables: [],
@@ -166,6 +177,7 @@ export function createSim(
     overtimeCommittedWeeksRemaining: 0,
     overtimeCommittedMinutesPerWeek: 0,
     pendingOvertime: emptyPendingOvertimePlan(),
+    pendingCrew: emptyPendingCrewPlan(),
     consecutiveOvertimeCommits: 0,
     consecutiveOvertimeWeeks: 0,
     weekResinOrderPlaced: false,
@@ -197,7 +209,10 @@ export function simulateMonth(
   industry: IndustryDef = miniaturesIndustry,
   options: SimCreateOptions = {},
 ): SimState {
-  let state = createSim(seed, strategy, industry, options);
+  let state = createSim(seed, strategy, industry, {
+    ...options,
+    applyHeadlessStrategyCrew: options.applyHeadlessStrategyCrew ?? true,
+  });
   const days = industry.calendar.weeksPerMonth * industry.calendar.daysPerWeek;
   for (let i = 0; i < days; i += 1) {
     state = advanceDay(state);
@@ -210,6 +225,12 @@ export function advanceDay(state: SimState): SimState {
     return state;
   }
   let next = state;
+  if (next.clock.dayIndex === 0) {
+    next = commitPendingCrewAtRunWeek(next);
+    if (next.pendingOvertime.weeks > 0) {
+      next = commitPendingOvertimeAtRunWeek(next);
+    }
+  }
   if (next.clock.dayIndex === 0 && !next.weekResinOrderPlaced) {
     next = placeResinOrder(next, next.starvation.deliveryFillRate);
     next = { ...next, weekResinOrderPlaced: true };
@@ -268,6 +289,21 @@ export function planFor(strategy: StrategyId, dueKits: number, finishedKits: num
   };
 }
 
+function resolvePendingCrewForWeekStart(state: SimState): import("./types").PendingCrewPlan {
+  let pending = draftPendingCrewFromCommitted(state);
+  if (
+    state.applyHeadlessStrategyCrew &&
+    state.clock.weekIndex === 0 &&
+    !state.crew.assigned &&
+    pending.atMold === null
+  ) {
+    return {
+      atMold: strategyHeadlessAtMold(state.strategy, state.crew.headcount),
+    };
+  }
+  return pending;
+}
+
 function startWeek(state: SimState): SimState {
   const due = weekDue(state.schedule[state.clock.weekIndex] ?? 0, state.backlog);
   const autoPlan = planFor(state.strategy, due, state.inventory.finishedKits);
@@ -290,11 +326,14 @@ function startWeek(state: SimState): SimState {
     weekMade: 0,
     weekShipped: 0,
     pendingOvertime: emptyPendingOvertimePlan(),
+    pendingCrew: resolvePendingCrewForWeekStart(state),
     weekPlan,
     weekScrapAtStart: state.actuals.scrapKits,
     crew: {
       ...state.crew,
-      availability: crewAvailability(state.crew.atMold, state.crew.atPack, state.crew.headcount),
+      availability: state.crew.assigned
+        ? crewAvailability(state.crew.atMold, state.crew.atPack, state.crew.headcount)
+        : 0,
     },
   };
   const turned = runWeeklyActors(planned);
@@ -433,9 +472,10 @@ function receiveDeliveries(state: SimState): SimState {
 function produceDay(state: SimState): SimState {
   const run = state.productionRun;
   const kit = kitById(state.industry, run.kitId);
-  const card = standardCostCard(state.industry, kit.id);
   const gramsEach = resinGramsPerKit(kit);
-  const laborEach = laborMinutesPerKit(kit);
+  const laborEach = Math.round(
+    laborMinutesPerKit(kit) * inlinePackMoldLaborMultiplierFor(state),
+  );
   const changeover = changeoverMinutes(
     kitCountForChangeover(state),
     state.machine.currentKitId,
@@ -453,12 +493,12 @@ function produceDay(state: SimState): SimState {
     );
   }
   const regularMachine = Math.floor(
-    state.industry.calendar.regularMinutesPerDay * state.crew.availability,
+    state.industry.calendar.regularMinutesPerDay * effectiveCrewAvailability(state),
   );
   const downtime = maintenanceDowntimeMinutes(state);
   const machineAvailable = Math.max(0, regularMachine + overtimeMinutes - changeover - downtime);
   const cycle = Math.max(1, Math.round(state.industry.cycleMinutes / state.weekPlan.pace));
-  const capacity = Math.floor(machineAvailable / cycle);
+  const capacity = Math.floor((machineAvailable / cycle) * moldCapacityMultiplier(state));
   const remainingGood =
     state.weekPlan.makeTarget === "capacity"
       ? capacity
@@ -466,6 +506,7 @@ function produceDay(state: SimState): SimState {
   const scrapRate = Math.min(
     0.6,
     state.industry.baseScrapRate +
+      inlinePackScrapAdder(state) +
       (qualityReturnsActive(state) ? 0 : state.weekPlan.scrapBias) +
       state.starvation.scrapAdder +
       Math.max(0, state.weekPlan.pace - 1) * state.industry.paceScrapPerTenth * 10,
@@ -542,17 +583,6 @@ function produceDay(state: SimState): SimState {
       credit("wipInventory", scrapMaterialUnits),
     ]);
   }
-  if (starts > 0) {
-    const wipMaterialTarget = scaleUnits(card.materialUnits, good);
-    const wipMaterialNow = balances(ledger).wipInventory;
-    const wipDelta = subUnits(wipMaterialTarget, wipMaterialNow);
-    if (wipDelta !== asUnits(0)) {
-      ledger = post(ledger, day, "WIP material rounding", "round", [
-        debit("wipInventory", wipDelta),
-        credit("materialUsageVariance", wipDelta),
-      ]);
-    }
-  }
   if (payroll > 0) {
     ledger = post(ledger, day, "Labor incurred", "labor", [
       debit("laborEfficiencyVariance", payroll),
@@ -570,9 +600,19 @@ function produceDay(state: SimState): SimState {
   let kitsInv = state.inventory.kits;
   kitsInv = patchKitQty(kitsInv, kit.id, { wip: (kitsInv[kit.id]?.wip ?? 0) + moldedGood });
 
+  const wipMaterialTarget = wipInventoryUnitsForKits(state.industry, kitsInv);
+  const wipMaterialNow = balances(ledger).wipInventory;
+  const wipDelta = subUnits(wipMaterialTarget, wipMaterialNow);
+  if (wipDelta !== asUnits(0)) {
+    ledger = post(ledger, day, "WIP material rounding", "round", [
+      debit("wipInventory", wipDelta),
+      credit("materialUsageVariance", wipDelta),
+    ]);
+  }
+
   let packed = 0;
   let packMinutesLeft = Number.MAX_SAFE_INTEGER;
-  if (packagingResponseActive(state) && state.packaging.response !== "outsource-pack") {
+  if (packLaborEnforced(state)) {
     packMinutesLeft = packLaborMinutesPool(state);
   }
 
@@ -614,6 +654,16 @@ function produceDay(state: SimState): SimState {
       finished: (kitsInv[packKit.id]?.finished ?? 0) + cap,
     });
     packed += cap;
+  }
+
+  const wipMaterialAfterPack = wipInventoryUnitsForKits(state.industry, kitsInv);
+  const wipLedgerAfterPack = balances(ledger).wipInventory;
+  const wipTail = subUnits(wipMaterialAfterPack, wipLedgerAfterPack);
+  if (wipTail !== asUnits(0)) {
+    ledger = post(ledger, day, "WIP material after pack", "round", [
+      debit("wipInventory", wipTail),
+      credit("materialUsageVariance", wipTail),
+    ]);
   }
 
   const wipAfter = totalWipKits(kitsInv);
@@ -1065,6 +1115,21 @@ function closeNominalToRetained(state: SimState): SimState {
   };
 }
 
+function wipInventoryUnitsForKits(
+  industry: IndustryDef,
+  kitsInv: SimState["inventory"]["kits"],
+): Units {
+  let total = asUnits(0);
+  for (const kitDef of industry.kits) {
+    const wip = kitsInv[kitDef.id]?.wip ?? 0;
+    if (wip > 0) {
+      const card = standardCostCard(industry, kitDef.id);
+      total = addUnits(total, scaleUnits(card.materialUnits, wip));
+    }
+  }
+  return total;
+}
+
 function trueUpRawInventory(
   ledger: SimState["ledger"],
   day: number,
@@ -1122,10 +1187,10 @@ function maintenanceDowntimeMinutes(state: SimState): number {
 
 export function dailyCapacity(state: SimState): number {
   const regularMachine = Math.floor(
-    state.industry.calendar.regularMinutesPerDay * state.crew.availability,
+    state.industry.calendar.regularMinutesPerDay * effectiveCrewAvailability(state),
   );
   const cycle = Math.max(1, Math.round(state.industry.cycleMinutes / state.weekPlan.pace));
-  return Math.floor(regularMachine / cycle);
+  return Math.floor((regularMachine / cycle) * moldCapacityMultiplier(state));
 }
 
 function inboundGrams(state: SimState): number {

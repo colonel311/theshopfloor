@@ -30,12 +30,13 @@ import { mountPlaybackBar } from "./playback";
 import { mountPopover } from "./popover";
 import { mountWeekReviewPanel } from "./review";
 import { mountScheduleStrip } from "./schedule";
-import { canRunWeek, runWeekBlockedByEvents } from "./weekPlanEventModel";
+import { canRunWeek, runWeekBlockedByCrew, runWeekBlockedByEvents } from "./weekPlanEventModel";
 import { mountWeekPlanEvents } from "./weekPlanEvents";
 import { mountGameHeader } from "./header";
 import { mountShell } from "./shell";
 import { mountStarvationStrip } from "./starvationStrip";
 import { mountWeekBoardPlaceholder } from "./weekBoardPlaceholder";
+import { mountWeekPlanCrew } from "./weekPlanCrew";
 import { applyZoomSceneAttributes, runZoomTransition } from "./zoomTransition";
 
 type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
@@ -58,6 +59,7 @@ export function mountGame(root: HTMLElement): void {
   const playback = mountPlaybackBar();
   const starvation = mountStarvationStrip();
   const weekBoard = mountWeekBoardPlaceholder();
+  const weekPlanCrew = mountWeekPlanCrew();
   const popover = mountPopover(shell.stage, shell.canvas);
 
   const frame = shell.crtGlass.querySelector(".frame");
@@ -68,6 +70,7 @@ export function mountGame(root: HTMLElement): void {
 
   shell.stage.insertBefore(header.root, shell.canvas);
   shell.stage.insertBefore(weekBoard.root, shell.canvas);
+  shell.stage.insertBefore(weekPlanCrew.root, shell.canvas);
   shell.stage.insertBefore(schedule.root, shell.canvas);
   shell.stage.insertBefore(starvation.root, shell.canvas);
   shell.stage.append(review.root, monthComplete.root);
@@ -83,11 +86,13 @@ export function mountGame(root: HTMLElement): void {
     state = next;
     if (phase === "week-plan") {
       schedule.setPlanState(state);
+      weekPlanCrew.sync(state);
     }
     paint();
   }
 
   schedule.onPlanChange(apply);
+  weekPlanCrew.onChange(apply);
   weekPlanEvents.onChange(apply);
 
   function startPlayback(): void {
@@ -295,11 +300,15 @@ export function mountGame(root: HTMLElement): void {
     starvation.sync(view);
     if (phase === "week-plan") {
       schedule.setPlanState(state);
+      weekPlanCrew.sync(state);
     }
     const weekPlan = phase === "week-plan";
     weekPlanEvents.sync(state, phase);
-    const runGate = runWeekBlockedByEvents(state);
-    schedule.setRunWeekGate(!canRunWeek(state), runGate.reason);
+    const eventGate = runWeekBlockedByEvents(state);
+    const crewGate = runWeekBlockedByCrew(state);
+    const runBlocked = !canRunWeek(state);
+    const runReason = eventGate.blocked ? eventGate.reason : crewGate.reason;
+    schedule.setRunWeekGate(runBlocked, runReason);
 
     const modalOpen = !weekPlanEvents.modalLayer.hidden;
     const weekBoardVisible = sceneModel.scene === "week" && weekPlan && !modalOpen;

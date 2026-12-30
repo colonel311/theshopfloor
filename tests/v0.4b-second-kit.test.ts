@@ -36,14 +36,12 @@ describe("v0.4b distributor second kit", () => {
 
   it("logs response switches when changed mid-month", () => {
     let state = createSim(8, "schedule-true");
-    for (let i = 0; i < daysToWeekStart(3) + 1; i += 1) {
+    for (let i = 0; i < daysToWeekStart(3); i += 1) {
       state = advanceDay(state);
     }
     expect(state.secondKit.arrived).toBe(true);
+    expect(state.clock.dayIndex).toBe(0);
     state = setSecondKitResponse(state, "long-runs");
-    for (let i = 0; i < 5; i += 1) {
-      state = advanceDay(state);
-    }
     state = setSecondKitResponse(state, "short-batches");
     expect(
       state.log.some(

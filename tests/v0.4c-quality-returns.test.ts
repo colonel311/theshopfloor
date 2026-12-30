@@ -52,13 +52,11 @@ describe("v0.4c quality returns", () => {
 
   it("logs response switches when changed mid-month", () => {
     let state = createSim(8, "schedule-true");
-    for (let i = 0; i < daysToWeekStart(3) + 1; i += 1) {
+    for (let i = 0; i < daysToWeekStart(3); i += 1) {
       state = advanceDay(state);
     }
+    expect(state.clock.dayIndex).toBe(0);
     state = setQualityReturnsResponse(state, "rework-loop");
-    for (let i = 0; i < 3; i += 1) {
-      state = advanceDay(state);
-    }
     state = setQualityReturnsResponse(state, "scrap-fast");
     expect(
       state.log.some(
@@ -106,7 +104,7 @@ describe("v0.4c quality returns", () => {
   });
 
   function stateWithQualityResponse(seed: number, response: QualityReturnsResponseId) {
-    let state = createSim(seed, "schedule-true");
+    let state = createSim(seed, "schedule-true", undefined, { applyHeadlessStrategyCrew: true });
     for (let i = 0; i < daysToWeekStart(3); i += 1) {
       state = advanceDay(state);
     }

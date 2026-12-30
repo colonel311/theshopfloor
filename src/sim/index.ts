@@ -39,6 +39,10 @@ export {
   applyWeekPlan,
   defaultWeekPlan,
   defaultCrew,
+  unassignedCrew,
+  crewAssignmentComplete,
+  stagedAtMold,
+  effectiveCrewAvailability,
   crewAvailability,
   shiftCrewToMold,
   setMachinePace,
@@ -46,7 +50,10 @@ export {
   setMaintenanceDefer,
   commitOvertimeWeeks,
   commitPendingOvertimeAtRunWeek,
+  commitPendingCrewAtRunWeek,
+  emptyPendingCrewPlan,
   emptyPendingOvertimePlan,
+  setPendingCrewAtMold,
   setPendingOvertimeWeeks,
   weeklyOvertimeMinutes,
   processWeekEndOvertime,
@@ -80,7 +87,7 @@ export type {
 } from "./scene";
 export { projectDebug, projectFloor } from "./views";
 export { balances, journalImbalance, trialBalanceTotals } from "./ledger";
-export { assertLedgerTies, inventoryLedgerCents } from "./statements";
+export { assertBridgeTies, assertLedgerTies, inventoryLedgerCents } from "./statements";
 export {
   packLaborMinutesPerKit,
   packLaborMinutesPool,
@@ -98,4 +105,4 @@ export {
 export { rawInventoryUnits } from "./costing";
 export { unitsToCents } from "./money";
 export type { FloorView, DebugView } from "./views";
-export type { SimState, StrategyId, MonthClose, PendingOvertimePlan } from "./types";
+export type { SimState, StrategyId, MonthClose, PendingCrewPlan, PendingOvertimePlan } from "./types";

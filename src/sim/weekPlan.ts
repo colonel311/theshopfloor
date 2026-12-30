@@ -1,3 +1,4 @@
+import { dailyPackCapacity } from "./events";
 import type { SimState, WeekPlan } from "./types";
 
 function dailyMoldCapacityKits(state: SimState): number {
@@ -17,9 +18,19 @@ export class WeekPlanLockedError extends Error {
   }
 }
 
+function dailyThroughputCapKits(state: SimState): number {
+  const mold = dailyMoldCapacityKits(state);
+  const pack = dailyPackCapacity(state);
+  if (pack >= Number.MAX_SAFE_INTEGER / 2) {
+    return mold;
+  }
+  return Math.min(mold, pack);
+}
+
 export function estimateWeeklyMakeKits(state: SimState, makeTarget: WeekPlan["makeTarget"]): number {
+  const days = state.industry.calendar.daysPerWeek;
   if (makeTarget === "capacity") {
-    return dailyMoldCapacityKits(state) * state.industry.calendar.daysPerWeek;
+    return dailyThroughputCapKits(state) * days;
   }
   return Math.max(0, makeTarget);
 }

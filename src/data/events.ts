@@ -65,7 +65,7 @@ export const retailerPackagingEvent: EventDef = {
     {
       id: "inline-pack",
       label: "Pack inline, slower pace",
-      summary: "Same line, more pack minutes per kit.",
+      summary: "Pack on the molding line; the press runs slower while boxes get sealed.",
     },
   ],
 };
@@ -100,10 +100,33 @@ export const distributorSecondKitEvent: SecondKitEventDef = {
 };
 
 /** Outsource fee per kit packed (cents); no floor dollars shown. */
-export const outsourcePackFeeCentsPerKit = 45;
+export const outsourcePackFeeCentsPerKit = 58;
 
 /** Inline pack labor multiplier vs standard routing. */
-export const inlinePackLaborMultiplier = 2;
+export const inlinePackLaborMultiplier = 1.4;
+
+/** Mold minutes scale while packing on the shared line (slow-burn throughput cost). */
+export const inlinePackMoldCapacityMultiplier = 0.92;
+
+/** Mold labor minutes scale on the shared line (hand packing steals press attention). */
+export const inlinePackMoldLaborMultiplier = 1.06;
+
+/** Extra scrap probability while troopers are packed on the molding line. */
+export const inlinePackScrapRateAdder = 0.008;
+
+/** Dedicated retail bench: pack minutes per kit (faster sealing than floor boxing). */
+export const dedicatedPackBenchMinutesPerKit: Readonly<Record<"trooper" | "captain", number>> = {
+  trooper: 2,
+  captain: 3,
+};
+
+/** Plain-hint mold crew counts only; sim does not auto-stage on event pick. */
+export const packagingResponseCrewHintAtMold: Readonly<Record<PackagingResponseId, number | null>> =
+  {
+    "dedicated-pack": 3,
+    "outsource-pack": null,
+    "inline-pack": 3,
+  };
 
 /** Captain share of weekly ship target once the line runs two kits. */
 export const distributorCaptainShipShare = 0.3;
