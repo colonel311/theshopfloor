@@ -1,6 +1,5 @@
 import {
-  dedicatedPackBenchThroughputMultiplier,
-  dedicatedPackMinutesPerPackerPerDay,
+  dedicatedPackBenchMinutesPerKit,
   distributorSecondKitEvent,
   inlinePackLaborMultiplier,
   monthOneEvents,
@@ -58,12 +57,6 @@ export function packLaborShare(state: SimState): number {
 
 export function packLaborMinutesPool(state: SimState): number {
   const avail = state.crew.availability;
-  if (packagingResponseActive(state) && state.packaging.response === "dedicated-pack") {
-    const perPacker = dedicatedPackMinutesPerPackerPerDay;
-    return Math.floor(
-      state.crew.atPack * perPacker * avail * dedicatedPackBenchThroughputMultiplier,
-    );
-  }
   const dayMin = state.industry.calendar.regularMinutesPerDay * avail;
   if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
     return Math.floor(dayMin * state.crew.headcount);
@@ -79,6 +72,11 @@ export function packLaborMinutesPerKit(state: SimState, kit: KitDef): number {
   }
   if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
     return Math.max(1, Math.round(base * inlinePackLaborMultiplier));
+  }
+  if (packagingResponseActive(state) && state.packaging.response === "dedicated-pack") {
+    const kitId = kit.id as "trooper" | "captain";
+    const bench = dedicatedPackBenchMinutesPerKit[kitId];
+    return bench !== undefined ? bench : base;
   }
   return base;
 }

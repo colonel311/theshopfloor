@@ -97,9 +97,9 @@ describe("v0.4c quality returns", () => {
     const month = simulateMonth(21, "schedule-true");
     const close = month.monthClose;
     expect(close).not.toBeNull();
-    expect(month.actuals.shippedKits).toBe(1730);
-    expect(month.cashCents).toBe(2_152_000);
-    expect(close?.pnl.operatingProfitCents).toBe(3_048_960);
+    expect(month.actuals.shippedKits).toBe(1800);
+    expect(month.cashCents).toBe(2_376_000);
+    expect(close?.pnl.operatingProfitCents).toBe(3_268_240);
     assertLedgerTies(month);
   });
 

@@ -84,7 +84,7 @@ describe("v0.4b distributor second kit", () => {
 
   it("keeps golden headless month unchanged without event overrides", () => {
     const month = simulateMonth(21, "schedule-true");
-    expect(month.actuals.shippedKits).toBe(1730);
+    expect(month.actuals.shippedKits).toBe(1800);
     assertLedgerTies(month);
   });
 });

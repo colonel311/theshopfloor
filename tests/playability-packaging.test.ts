@@ -1,85 +1,22 @@
 import { describe, expect, it } from "vitest";
-import type { PackagingResponseId } from "../src/data/events";
 import {
   advanceDay,
-  applyWeekPlan,
   assertLedgerTies,
   createSim,
-  defaultWeekPlan,
   setPackagingResponse,
   simulateMonth,
 } from "../src/sim";
 import {
-  commitPendingCrewAtRunWeek,
-  commitPendingOvertimeAtRunWeek,
-  setPendingCrewAtMold,
-  setPendingOvertimeWeeks,
-} from "../src/sim/player";
+  applyBadPackagingPolicy,
+  applyGoodPackagingPolicy,
+  countOvertimeCommits,
+  PACKAGING_RESPONSES,
+  simulatePackagingMonth,
+  starvationFloorCents,
+} from "./playabilityPackagingHarness";
 import { setQualityReturnsResponse } from "../src/sim/qualityReturns";
 import { setSecondKitResponse } from "../src/sim/secondKit";
 import { WeekPlanLockedError } from "../src/sim/weekPlan";
-
-const PACKAGING_RESPONSES: readonly PackagingResponseId[] = [
-  "dedicated-pack",
-  "outsource-pack",
-  "inline-pack",
-];
-
-function planWeekStart(state: ReturnType<typeof createSim>): ReturnType<typeof createSim> {
-  const plan = defaultWeekPlan(state);
-  return applyWeekPlan(state, { makeTarget: plan.makeTarget });
-}
-
-function reasonablePackagingPolicy(
-  state: ReturnType<typeof createSim>,
-  response: PackagingResponseId,
-): ReturnType<typeof createSim> {
-  if (response === "dedicated-pack") {
-    if (state.clock.weekIndex === 1) {
-      return setPendingOvertimeWeeks(state, 1, 120);
-    }
-    if (state.clock.weekIndex === 2) {
-      return setPendingOvertimeWeeks(state, 2, 120);
-    }
-  }
-  return state;
-}
-
-function badDedicatedPolicy(state: ReturnType<typeof createSim>): ReturnType<typeof createSim> {
-  if (state.clock.weekIndex === 2) {
-    return setPendingCrewAtMold(state, 2);
-  }
-  return state;
-}
-
-function simulateUiMonth(seed: number, response: PackagingResponseId, policy: "good" | "bad") {
-  let state = createSim(seed, "schedule-true");
-  const days = state.industry.calendar.weeksPerMonth * state.industry.calendar.daysPerWeek;
-  for (let day = 0; day < days; day += 1) {
-    if (
-      state.clock.weekIndex === 2 &&
-      state.clock.dayIndex === 0 &&
-      state.packaging.arrived &&
-      state.packaging.response === null
-    ) {
-      state = setPackagingResponse(state, response);
-    }
-    if (state.clock.dayIndex === 0) {
-      state = planWeekStart(state);
-      state =
-        policy === "good"
-          ? reasonablePackagingPolicy(state, response)
-          : badDedicatedPolicy(state);
-      state = commitPendingCrewAtRunWeek(state);
-      if (state.pendingOvertime.weeks > 0) {
-        state = commitPendingOvertimeAtRunWeek(state);
-      }
-    }
-    state = advanceDay(state);
-  }
-  return state;
-}
-
 describe("playability packaging winnability", () => {
   it("event responses switch freely before Run week then lock", () => {
     let state = createSim(7, "schedule-true");
@@ -120,37 +57,90 @@ describe("playability packaging winnability", () => {
   for (const response of PACKAGING_RESPONSES) {
     for (const seed of [7, 21] as const) {
       it(`seed ${seed} ${response} good policy meets week 3 at ≥95% with month OP > 0`, () => {
-        const month = simulateUiMonth(seed, response, "good");
+        const month = simulatePackagingMonth({ seed, response, policy: "good" });
         const w3 = month.weekResults[2];
         expect(w3.shippedKits / w3.dueKits).toBeGreaterThanOrEqual(0.95);
         expect(month.monthClose?.pnl.operatingProfitCents ?? 0).toBeGreaterThan(0);
         assertLedgerTies(month);
       });
+
+      it(`seed ${seed} ${response} bad policy keeps week 3 ≥70% and recoverable month`, () => {
+        const good = simulatePackagingMonth({ seed, response, policy: "good" });
+        const bad = simulatePackagingMonth({ seed, response, policy: "bad" });
+        const w3 = bad.weekResults[2];
+        expect(w3.shippedKits / w3.dueKits).toBeGreaterThanOrEqual(0.7);
+        const badOp = bad.monthClose?.pnl.operatingProfitCents ?? 0;
+        const goodOp = good.monthClose?.pnl.operatingProfitCents ?? 0;
+        expect(badOp).toBeLessThan(goodOp);
+        expect(badOp > 0 || bad.cashCents > starvationFloorCents()).toBe(true);
+      });
     }
   }
 
-  it("dedicated bad crew policy is weaker than good but not below 70% on week 3", () => {
-    const good = simulateUiMonth(21, "dedicated-pack", "good");
-    const bad = simulateUiMonth(21, "dedicated-pack", "bad");
-    const goodRate = good.weekResults[2].shippedKits / good.weekResults[2].dueKits;
-    const badRate = bad.weekResults[2].shippedKits / bad.weekResults[2].dueKits;
-    expect(badRate).toBeGreaterThanOrEqual(0.7);
-    expect(goodRate).toBeGreaterThan(badRate);
+  for (const response of PACKAGING_RESPONSES) {
+    it(`${response} good week 4 after bad week 3 beats staying bad on week 4 ship`, () => {
+      const recovered = simulatePackagingMonth({
+        seed: 21,
+        response,
+        policy: "good",
+        weekPolicy: (weekIndex, state) => {
+          if (weekIndex === 2) {
+            return applyBadPackagingPolicy(state, response);
+          }
+          return applyGoodPackagingPolicy(state, response);
+        },
+      });
+      const stayedBadOnWeek4 = simulatePackagingMonth({
+        seed: 21,
+        response,
+        policy: "good",
+        weekPolicy: (weekIndex, state) => {
+          if (weekIndex >= 2) {
+            return applyBadPackagingPolicy(state, response, true);
+          }
+          return applyGoodPackagingPolicy(state, response);
+        },
+      });
+      const recoveredScore =
+        recovered.actuals.shippedKits +
+        (recovered.monthClose?.pnl.operatingProfitCents ?? 0) / 100_000;
+      const stayedScore =
+        stayedBadOnWeek4.actuals.shippedKits +
+        (stayedBadOnWeek4.monthClose?.pnl.operatingProfitCents ?? 0) / 100_000;
+      expect(recoveredScore).toBeGreaterThan(stayedScore);
+    });
+  }
+
+  it("good policies produce distinct month outcomes across responses on seed 21", () => {
+    const rows = PACKAGING_RESPONSES.map((response) => {
+      const month = simulatePackagingMonth({ seed: 21, response, policy: "good" });
+      return {
+        response,
+        op: month.monthClose?.pnl.operatingProfitCents ?? 0,
+        fee: month.actuals.packagingFeeCents,
+        ot: countOvertimeCommits(month),
+      };
+    });
+    const ops = new Set(rows.map((row) => row.op));
+    expect(ops.size).toBeGreaterThanOrEqual(2);
+    const outsource = rows.find((row) => row.response === "outsource-pack");
+    expect(outsource?.fee ?? 0).toBeGreaterThan(0);
   });
 
-  it("30-seed sweep ships full month schedule with reasonable dedicated policy", () => {
-    const rates: number[] = [];
-    for (let seed = 1; seed <= 30; seed += 1) {
-      const month = simulateUiMonth(seed, "dedicated-pack", "good");
-      rates.push(month.actuals.shippedKits);
-      assertLedgerTies(month);
-    }
-    expect(rates.every((kits) => kits === 1730)).toBe(true);
-  });
+  for (const response of PACKAGING_RESPONSES) {
+    it(`30-seed sweep ${response} good policy ships full month schedule`, () => {
+      const dueTotal = 400 + 450 + 500 + 450;
+      for (let seed = 1; seed <= 30; seed += 1) {
+        const month = simulatePackagingMonth({ seed, response, policy: "good" });
+        expect(month.actuals.shippedKits).toBe(dueTotal);
+        assertLedgerTies(month);
+      }
+    });
+  }
 
-  it("headless schedule-true golden month ties ledger daily at close", () => {
+  it("headless schedule-true golden month ties ledger at close", () => {
     const month = simulateMonth(21, "schedule-true");
     assertLedgerTies(month);
-    expect(month.actuals.shippedKits).toBe(1730);
+    expect(month.actuals.shippedKits).toBe(1800);
   });
 });

@@ -67,25 +67,25 @@ describe("accounting tie-out", () => {
     if (!close) {
       return;
     }
-    expect(month.actuals.shippedKits).toBe(1730);
-    expect(month.actuals.goodKits).toBe(1730);
-    expect(month.actuals.scrapKits).toBe(58);
-    expect(month.cashCents).toBe(2_152_000);
-    expect(close.pnl.operatingProfitCents).toBe(3_048_960);
+    expect(month.actuals.shippedKits).toBe(1800);
+    expect(month.actuals.goodKits).toBe(1801);
+    expect(month.actuals.scrapKits).toBe(59);
+    expect(month.cashCents).toBe(2_376_000);
+    expect(close.pnl.operatingProfitCents).toBe(3_268_240);
     expect(close.pnl.variances).toEqual([
       { id: "materialPrice", amountCents: 0 },
-      { id: "materialUsage", amountCents: 4640 },
+      { id: "materialUsage", amountCents: 4720 },
       { id: "laborRate", amountCents: 0 },
-      { id: "laborEfficiency", amountCents: 268_000 },
+      { id: "laborEfficiency", amountCents: 239_600 },
       { id: "variableOhSpending", amountCents: 0 },
-      { id: "variableOhEfficiency", amountCents: 107_200 },
+      { id: "variableOhEfficiency", amountCents: 95_840 },
       { id: "fixedOhSpending", amountCents: 0 },
-      { id: "fixedOhVolume", amountCents: 108_000 },
+      { id: "fixedOhVolume", amountCents: 79_600 },
     ]);
-    expect(close.inventory.closingInventoryCents).toBe(70_256);
-    expect(close.bridge.cashFromOperationsCents).toBe(152_000);
+    expect(close.inventory.closingInventoryCents).toBe(71_130);
+    expect(close.bridge.cashFromOperationsCents).toBe(376_000);
     expect(unitsToCents(signedBalance("retainedEarnings", balances(month.ledger).retainedEarnings))).toBe(
-      3_048_960,
+      3_268_240,
     );
   });
 
@@ -161,9 +161,9 @@ describe("accounting tie-out", () => {
     expect(vohRound.reduce((sum, line) => sum + line.debitUnits - line.creditUnits, 0)).not.toBe(0);
 
     const example = simulateMonth(21, "schedule-true", withMaterialPrice(333));
-    expect(example.monthClose?.pnl.cogsStandardCents).toBe(1_776_018);
-    expect(example.monthClose?.pnl.grossMarginCents).toBe(3_272_919);
-    expect(example.monthClose?.pnl.operatingProfitCents).toBe(3_072_919);
+    expect(example.monthClose?.pnl.cogsStandardCents).toBe(1_847_880);
+    expect(example.monthClose?.pnl.grossMarginCents).toBe(3_493_150);
+    expect(example.monthClose?.pnl.operatingProfitCents).toBe(3_293_150);
     expectVisiblePnlAddsUp(example);
   });
 

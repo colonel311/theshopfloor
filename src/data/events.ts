@@ -100,16 +100,16 @@ export const distributorSecondKitEvent: SecondKitEventDef = {
 };
 
 /** Outsource fee per kit packed (cents); no floor dollars shown. */
-export const outsourcePackFeeCentsPerKit = 52;
+export const outsourcePackFeeCentsPerKit = 58;
 
 /** Inline pack labor multiplier vs standard routing. */
-export const inlinePackLaborMultiplier = 1.35;
+export const inlinePackLaborMultiplier = 1.4;
 
-/** Dedicated bench: effective pack labor minutes per assigned packer per day. */
-export const dedicatedPackMinutesPerPackerPerDay = 480;
-
-/** Multiplier on dedicated bench pack throughput (parallel sealing stations). */
-export const dedicatedPackBenchThroughputMultiplier = 2.1;
+/** Dedicated retail bench: pack minutes per kit (faster sealing than floor boxing). */
+export const dedicatedPackBenchMinutesPerKit: Readonly<Record<"trooper" | "captain", number>> = {
+  trooper: 2,
+  captain: 3,
+};
 
 /** Default mold crew count staged on the week plan when a packaging response is picked. */
 export const packagingResponseDefaultCrewAtMold: Readonly<

@@ -14,4 +14,4 @@ Pack labor (routing minutes per kit) is enforced on every production day once th
 
 Curated event responses (`setPackagingResponse`, `setSecondKitResponse`, `setQualityReturnsResponse`) may change freely while `dayIndex === 0`; after the week runs, `assertWeekPlanEditable` blocks switches.
 
-Packaging throughput and month-1 schedule curve are tuned in `src/data/events.ts` and `monthScheduleKits` (weeks 1–2 softer, week 3 still 500) so each packaging choice can meet the peak week with a reasonable plan and different longer-term costs (outsource fee, dedicated OT/bench tuning, inline labor multiplier).
+Customer demand stays `monthScheduleKits` `[400, 450, 500, 450]`. Packaging throughput is tuned in `src/data/events.ts` (outsource fee, dedicated bench minutes per kit, inline labor multiplier) so each choice meets the peak week with a reasonable plan and different longer-term costs.

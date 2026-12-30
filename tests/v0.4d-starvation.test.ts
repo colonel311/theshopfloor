@@ -53,7 +53,7 @@ describe("v0.4d silent starvation", () => {
   it("diverges greedy vs schedule-true physically while schedule-true stays solvent", () => {
     const honest = simulateMonth(21, "schedule-true");
     expect(honest.cashCents).toBeGreaterThan(miniaturesIndustry.starvation.leanCashCents);
-    expect(honest.actuals.shippedKits).toBe(1730);
+    expect(honest.actuals.shippedKits).toBe(1800);
     assertLedgerTies(honest);
 
     const leanStart = {
@@ -121,7 +121,7 @@ describe("v0.4d inline pack capacity", () => {
       packagingResponseOverride: "inline-pack",
     });
     expect(inline.actuals.shippedKits).toBeGreaterThan(1200);
-    expect(inline.actuals.shippedKits).toBeLessThan(1730);
+    expect(inline.actuals.shippedKits).toBeLessThan(1800);
     assertLedgerTies(inline);
   });
 });

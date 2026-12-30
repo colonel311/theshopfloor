@@ -237,13 +237,13 @@ describe("weekly overtime commitments", () => {
       expect(() => assertLedgerTies(month)).not.toThrow();
     }
     const schedule = simulateMonth(21, "schedule-true");
-    expect(schedule.actuals.shippedKits).toBe(1730);
-    expect(schedule.cashCents).toBe(2_152_000);
-    expect(schedule.monthClose?.pnl.operatingProfitCents).toBe(3_048_960);
+    expect(schedule.actuals.shippedKits).toBe(1800);
+    expect(schedule.cashCents).toBe(2_376_000);
+    expect(schedule.monthClose?.pnl.operatingProfitCents).toBe(3_268_240);
     const usage =
       schedule.monthClose?.pnl.variances.find((line) => line.id === "materialUsage")?.amountCents ??
       0;
-    expect(usage).toBe(4640);
+    expect(usage).toBe(4720);
   });
 
   it("month with overtime commitments still reconciles ledger", () => {
