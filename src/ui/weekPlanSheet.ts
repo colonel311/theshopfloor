@@ -213,7 +213,7 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
   crewPlacePrompt.textContent = "Place your crew";
 
   const crewMoldText = document.createElement("span");
-  crewMoldText.className = "crew-balancer-end tabular";
+  crewMoldText.className = "crew-balancer-end crew-slot-mold tabular";
 
   const crewToPack = document.createElement("button");
   crewToPack.type = "button";
@@ -228,7 +228,7 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
   crewToMold.setAttribute("aria-label", "Move one person to mold");
 
   const crewPackText = document.createElement("span");
-  crewPackText.className = "crew-balancer-end tabular";
+  crewPackText.className = "crew-balancer-end crew-slot-pack tabular";
 
   const crewArrows = document.createElement("div");
   crewArrows.className = "crew-balancer-arrows";
@@ -427,16 +427,24 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
 
     if (!crewComplete && !locked) {
       crewPlacePrompt.hidden = false;
-      crewMoldText.hidden = true;
-      crewPackText.hidden = true;
+      const reserveMold = Math.ceil(headcount / 2);
+      const reservePack = headcount - reserveMold;
+      crewMoldText.hidden = false;
+      crewPackText.hidden = false;
+      crewMoldText.style.visibility = "hidden";
+      crewPackText.style.visibility = "hidden";
+      crewMoldText.textContent = `Mold ${reserveMold}`;
+      crewPackText.textContent = `${reservePack} Pack`;
       crewArrows.hidden = false;
       crewRow.label.title = "";
       crewSplitBar.hidden = true;
     } else {
       crewPlacePrompt.hidden = true;
       crewMoldText.hidden = false;
+      crewMoldText.style.visibility = "";
       crewArrows.hidden = false;
       crewPackText.hidden = false;
+      crewPackText.style.visibility = "";
       const moldN = mold ?? 0;
       const packN = headcount - moldN;
       crewMoldText.textContent = `Mold ${moldN}`;
