@@ -791,6 +791,12 @@ html.debug-page #app {
   display: none;
 }
 
+/* Kiln: copy hidden until scheduling-board art ships; hook stays in DOM. */
+.week-board-placeholder-title,
+.week-board-placeholder-detail {
+  display: none;
+}
+
 .week-board-placeholder-title {
   margin: 0;
   font-size: 17px;
