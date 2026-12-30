@@ -102,6 +102,8 @@ export {
   estimateWeeklyMakeKits,
   makeTargetShortfallWarning,
 } from "./weekPlan";
+export { forecastWeek, forecastCrewFromPending } from "./weekForecast";
+export type { WeekForecast, WeekForecastBottleneck, WeekForecastDay } from "./weekForecast";
 export { rawInventoryUnits } from "./costing";
 export { unitsToCents } from "./money";
 export type { FloorView, DebugView } from "./views";

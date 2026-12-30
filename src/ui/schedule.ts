@@ -1,7 +1,9 @@
 import type { SimState } from "../sim/types";
 import type { FloorView } from "../sim/views";
 import { applyWeekPlan, setPendingOvertimeWeeks } from "../sim/player";
+import { forecastWeek } from "../sim/weekForecast";
 import { makeTargetShortfallWarning, WeekPlanLockedError } from "../sim/weekPlan";
+import { formatWeekForecastLine } from "./weekPlanForecast";
 
 export interface ScheduleStrip {
   readonly root: HTMLElement;
@@ -97,7 +99,11 @@ export function mountScheduleStrip(): ScheduleStrip {
   const shortfallLine = document.createElement("p");
   shortfallLine.className = "plan-shortfall";
 
-  root.append(weeks, planControls, eventSummaryHost, planActions, shortfallLine, pace);
+  const forecastLine = document.createElement("p");
+  forecastLine.id = "week-plan-forecast";
+  forecastLine.className = "plan-forecast tabular";
+
+  root.append(weeks, planControls, eventSummaryHost, planActions, shortfallLine, forecastLine, pace);
 
   let planState: SimState | null = null;
   let onPlan: ((s: SimState) => void) | null = null;
@@ -178,6 +184,8 @@ export function mountScheduleStrip(): ScheduleStrip {
     } else {
       shortfallLine.hidden = true;
     }
+    forecastLine.textContent = formatWeekForecastLine(forecastWeek(planState));
+    forecastLine.hidden = false;
   }
 
   function barHeight(kits: number): number {
@@ -210,6 +218,8 @@ export function mountScheduleStrip(): ScheduleStrip {
     update(view, phase) {
       planControls.hidden = phase !== "week-plan";
       planActions.hidden = phase !== "week-plan";
+      forecastLine.hidden = phase !== "week-plan";
+      shortfallLine.hidden = phase !== "week-plan" || shortfallLine.hidden;
       eventSummaryHost.hidden = phase !== "week-plan" && phase !== "playback";
       pace.hidden = phase !== "playback";
       weeks.replaceChildren();
