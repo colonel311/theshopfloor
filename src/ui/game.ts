@@ -62,13 +62,19 @@ export function mountGame(root: HTMLElement): void {
   const weekBoard = mountWeekBoardPlaceholder();
   const popover = mountPopover(shell.stage, shell.canvas);
 
+  const eventsStack = document.createElement("div");
+  eventsStack.className = "events-stack";
+
   shell.stage.insertBefore(header.root, shell.canvas);
   shell.stage.insertBefore(weekBoard.root, shell.canvas);
   shell.stage.insertBefore(schedule.root, shell.canvas);
   shell.stage.insertBefore(starvation.root, shell.canvas);
-  shell.stage.insertBefore(qualityReturnsPanel.root, shell.canvas);
-  shell.stage.insertBefore(secondKitPanel.root, shell.canvas);
-  shell.stage.insertBefore(eventPanel.root, shell.canvas);
+  shell.stage.insertBefore(eventsStack, shell.canvas);
+  eventsStack.append(
+    eventPanel.root,
+    secondKitPanel.root,
+    qualityReturnsPanel.root,
+  );
   shell.stage.append(review.root, monthComplete.root);
   shell.footer.append(playback.root);
 
@@ -278,6 +284,49 @@ export function mountGame(root: HTMLElement): void {
     onCanvasTap(ev.clientX, ev.clientY);
   });
 
+  function layoutEventPanels(weekPlan: boolean): void {
+    if (!weekPlan) {
+      return;
+    }
+    type Entry = {
+      root: HTMLElement;
+      visible: boolean;
+      needsChoice: boolean;
+      order: number;
+    };
+    const entries: Entry[] = [
+      {
+        root: eventPanel.root,
+        visible: !eventPanel.root.hidden,
+        needsChoice: state.packaging.arrived && state.packaging.response === null,
+        order: 0,
+      },
+      {
+        root: secondKitPanel.root,
+        visible: !secondKitPanel.root.hidden,
+        needsChoice: state.secondKit.arrived && state.secondKit.response === null,
+        order: 1,
+      },
+      {
+        root: qualityReturnsPanel.root,
+        visible: !qualityReturnsPanel.root.hidden,
+        needsChoice: state.qualityReturns.arrived && state.qualityReturns.response === null,
+        order: 2,
+      },
+    ];
+    const sorted = entries
+      .filter((entry) => entry.visible)
+      .sort((a, b) => {
+        if (a.needsChoice !== b.needsChoice) {
+          return a.needsChoice ? -1 : 1;
+        }
+        return a.order - b.order;
+      });
+    for (const entry of sorted) {
+      eventsStack.append(entry.root);
+    }
+  }
+
   function paint(): void {
     const sceneModel = buildSceneModel(state, phase);
     applyZoomSceneAttributes(shell.stage, sceneModel.scene, sceneModel.transition);
@@ -286,7 +335,6 @@ export function mountGame(root: HTMLElement): void {
     header.update(view, phase);
     schedule.update(view, phase);
     starvation.sync(view);
-    weekBoard.update(weekView, sceneModel.scene === "week" && !shell.canvas.hidden);
     if (phase === "week-plan") {
       schedule.setPlanState(state);
     }
@@ -299,6 +347,18 @@ export function mountGame(root: HTMLElement): void {
     eventPanel.sync(state, weekPlan && !state.secondKit.arrived);
     secondKitPanel.sync(state, weekPlan);
     qualityReturnsPanel.sync(state, weekPlan);
+    layoutEventPanels(weekPlan);
+
+    const visibleEventPanels = [
+      eventPanel.root,
+      secondKitPanel.root,
+      qualityReturnsPanel.root,
+    ].filter((el) => !el.hidden).length;
+    shell.stage.classList.toggle("events-busy", weekPlan && visibleEventPanels > 1);
+
+    const weekBoardVisible =
+      sceneModel.scene === "week" && weekPlan && !eventClaimingPlan;
+    weekBoard.update(weekView, weekBoardVisible);
 
     shell.canvas.hidden = eventClaimingPlan;
     shell.canvas.classList.toggle("floor-hidden", eventClaimingPlan);

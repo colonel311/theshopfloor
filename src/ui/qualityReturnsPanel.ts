@@ -19,8 +19,15 @@ export function mountQualityReturnsPanel(): QualityReturnsPanel {
   const body = document.createElement("p");
   body.className = "event-body";
 
+  const hintToggle = document.createElement("button");
+  hintToggle.type = "button";
+  hintToggle.className = "hint-link";
+  hintToggle.textContent = "Show tradeoffs";
+  hintToggle.hidden = true;
+
   const hint = document.createElement("p");
   hint.className = "event-hint";
+  hint.hidden = true;
 
   const choices = document.createElement("div");
   choices.className = "event-choices";
@@ -28,10 +35,17 @@ export function mountQualityReturnsPanel(): QualityReturnsPanel {
   const routing = document.createElement("p");
   routing.className = "event-routing";
 
-  root.append(title, body, hint, choices, routing);
+  root.append(title, body, hintToggle, hint, choices, routing);
 
   let current: SimState | null = null;
   let onChange: ((s: SimState) => void) | null = null;
+  let hintOpen = false;
+
+  hintToggle.addEventListener("click", () => {
+    hintOpen = !hintOpen;
+    hint.hidden = !hintOpen;
+    hintToggle.textContent = hintOpen ? "Hide tradeoffs" : "Show tradeoffs";
+  });
 
   function rebuildChoices(state: SimState): void {
     choices.replaceChildren();
@@ -39,6 +53,7 @@ export function mountQualityReturnsPanel(): QualityReturnsPanel {
     for (const response of qualityReturnsCrisisEvent.responses) {
       const btn = document.createElement("button");
       btn.type = "button";
+      btn.className = "btn-secondary event-choice";
       btn.textContent = response.label;
       if (selected === response.id) {
         btn.classList.add("selected");
@@ -79,9 +94,17 @@ export function mountQualityReturnsPanel(): QualityReturnsPanel {
       }
       title.textContent = qualityReturnsCrisisEvent.title;
       body.textContent = qualityReturnsCrisisEvent.description;
-      const firstTime = !state.qualityReturns.hintSeen && state.qualityReturns.response === null;
-      hint.textContent = firstTime ? qualityReturnsCrisisEvent.plainHint : "";
-      hint.hidden = !firstTime;
+      const showHintControl =
+        !state.qualityReturns.hintSeen && state.qualityReturns.response === null;
+      hintToggle.hidden = !showHintControl;
+      hint.textContent = qualityReturnsCrisisEvent.plainHint;
+      if (!showHintControl) {
+        hint.hidden = true;
+        hintOpen = false;
+        hintToggle.textContent = "Show tradeoffs";
+      } else if (!hintOpen) {
+        hint.hidden = true;
+      }
       rebuildChoices(state);
       syncRouting(state);
     },
