@@ -3,6 +3,9 @@ import type { SimState } from "../sim/types";
 
 export type WeekEventKind = "packaging" | "secondKit" | "qualityReturns";
 
+/** Mid-week label on answered event rows (week plan locked, playback visible). */
+export const EVENT_SUMMARY_COMMITTED_LABEL = "Committed";
+
 export const WEEK_EVENT_ORDER: readonly WeekEventKind[] = [
   "packaging",
   "secondKit",

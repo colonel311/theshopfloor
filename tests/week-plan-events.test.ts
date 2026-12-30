@@ -5,6 +5,7 @@ import { processWeekStartEvents } from "../src/sim/events";
 import {
   answeredWeekEvents,
   canRunWeek,
+  EVENT_SUMMARY_COMMITTED_LABEL,
   eventResponsesLockedForUi,
   pendingWeekEvents,
   runWeekBlockedByEvents,
@@ -39,6 +40,10 @@ describe("week plan event modal model", () => {
     expect(runWeekBlockedByEvents(state).blocked).toBe(false);
     expect(canRunWeek(state)).toBe(true);
     expect(answeredWeekEvents(state)).toEqual(["packaging"]);
+  });
+
+  it("uses Committed as the mid-week event summary label", () => {
+    expect(EVENT_SUMMARY_COMMITTED_LABEL).toBe("Committed");
   });
 
   it("locks event change UI once the week is running (dayIndex > 0)", () => {

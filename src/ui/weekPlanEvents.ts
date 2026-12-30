@@ -14,6 +14,7 @@ import { WeekPlanLockedError } from "../sim/weekPlan";
 import type { SimState } from "../sim/types";
 import {
   answeredWeekEvents,
+  EVENT_SUMMARY_COMMITTED_LABEL,
   eventResponsesLockedForUi,
   pendingWeekEvents,
   weekEventPending,
@@ -354,8 +355,8 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
         text.append(rowTitle, pick);
         const lockLabel = document.createElement("span");
         lockLabel.className = "event-summary-locked";
-        lockLabel.textContent = "Final";
-        lockLabel.setAttribute("aria-label", "Final");
+        lockLabel.textContent = EVENT_SUMMARY_COMMITTED_LABEL;
+        lockLabel.setAttribute("aria-label", EVENT_SUMMARY_COMMITTED_LABEL);
         row.append(text, lockLabel);
       } else {
         const textBtn = document.createElement("button");
