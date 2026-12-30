@@ -46,8 +46,8 @@ export function mountScheduleStrip(): ScheduleStrip {
   const weeks = document.createElement("div");
   weeks.className = "schedule-weeks";
 
-  const planRow = document.createElement("div");
-  planRow.className = "plan-row";
+  const planControls = document.createElement("div");
+  planControls.className = "plan-row plan-controls";
 
   const makeLine = document.createElement("span");
   makeLine.className = "plan-make";
@@ -67,23 +67,26 @@ export function mountScheduleStrip(): ScheduleStrip {
 
   const otClearBtn = document.createElement("button");
   otClearBtn.type = "button";
-  otClearBtn.className = "btn-secondary";
+  otClearBtn.className = "btn-secondary plan-ot-clear";
   otClearBtn.textContent = "Remove overtime";
+
+  const eventSummaryHost = document.createElement("div");
+  eventSummaryHost.className = "event-summaries";
+
+  const planActions = document.createElement("div");
+  planActions.className = "plan-row plan-actions";
 
   const runBtn = document.createElement("button");
   runBtn.type = "button";
   runBtn.className = "btn-primary";
   runBtn.textContent = "Run week";
 
-  const eventSummaryHost = document.createElement("div");
-  eventSummaryHost.className = "event-summaries";
-
   const runGateLine = document.createElement("p");
   runGateLine.className = "run-gate-reason";
   runGateLine.hidden = true;
 
-  otClearBtn.className = "btn-secondary plan-ot-clear";
-  planRow.append(makeLine, otLockLine, ot1Btn, ot2Btn, otClearBtn, runBtn, runGateLine);
+  planControls.append(makeLine, otLockLine, ot1Btn, ot2Btn, otClearBtn);
+  planActions.append(runBtn, runGateLine);
 
   const pace = document.createElement("div");
   pace.className = "schedule-pace";
@@ -94,7 +97,7 @@ export function mountScheduleStrip(): ScheduleStrip {
   const shortfallLine = document.createElement("p");
   shortfallLine.className = "plan-shortfall";
 
-  root.append(weeks, planRow, eventSummaryHost, shortfallLine, pace);
+  root.append(weeks, planControls, eventSummaryHost, planActions, shortfallLine, pace);
 
   let planState: SimState | null = null;
   let onPlan: ((s: SimState) => void) | null = null;
@@ -205,7 +208,8 @@ export function mountScheduleStrip(): ScheduleStrip {
       onRun = handler;
     },
     update(view, phase) {
-      planRow.hidden = phase !== "week-plan";
+      planControls.hidden = phase !== "week-plan";
+      planActions.hidden = phase !== "week-plan";
       eventSummaryHost.hidden = phase !== "week-plan" && phase !== "playback";
       pace.hidden = phase !== "playback";
       weeks.replaceChildren();
