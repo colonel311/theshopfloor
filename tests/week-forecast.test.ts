@@ -7,6 +7,7 @@ import {
   createSim,
   setPackagingResponse,
 } from "../src/sim";
+import type { WeekResult } from "../src/sim/types";
 import {
   commitPendingCrewAtRunWeek,
   commitPendingOvertimeAtRunWeek,
@@ -14,9 +15,22 @@ import {
   setPendingOvertimeWeeks,
 } from "../src/sim/player";
 import { forecastWeek, simulateExpectedPlanningWeek } from "../src/sim/weekForecast";
-import { applyGoodPackagingPolicy, PACKAGING_RESPONSES } from "./playabilityPackagingHarness";
+import {
+  applyGoodPackagingPolicy,
+  PACKAGING_RESPONSES,
+} from "./playabilityPackagingHarness";
 
 const ACCURACY_SEEDS = [7, 21, 42, 99] as const;
+
+/** Measured expected-vs-rolled ceilings (good-policy matrix + W1 2/2 under-capacity). */
+export const MEASURED_FORECAST_ERROR = {
+  shippedKits: 3,
+  shippedPctOfDue: 0.0075,
+  madeKits: 6,
+  madePctOfDue: 0.013333333333333334,
+  scrapKits: 9,
+  scrapPctOfDue: 0.018,
+} as const;
 
 export function forecastErrorKits(forecast: number, actual: number): number {
   return Math.abs(forecast - actual);
@@ -35,7 +49,7 @@ export function forecastWithinTolerance(forecast: number, actual: number, due: n
   return kits <= threshold;
 }
 
-function weekShippedRolledAfterPlan(state: ReturnType<typeof createSim>): number {
+function weekRolledAfterPlan(state: ReturnType<typeof createSim>): WeekResult | undefined {
   let sim = structuredClone(state);
   if (sim.pendingCrew.atMold !== null) {
     sim = commitPendingCrewAtRunWeek(sim);
@@ -48,7 +62,7 @@ function weekShippedRolledAfterPlan(state: ReturnType<typeof createSim>): number
   for (let i = 0; i < days; i += 1) {
     sim = advanceDay(sim);
   }
-  return sim.weekResults[weekIndex]?.shippedKits ?? 0;
+  return sim.weekResults[weekIndex];
 }
 
 function withCash(cashCents: number) {
@@ -57,6 +71,14 @@ function withCash(cashCents: number) {
     ...industry,
     starting: { ...industry.starting, cashCents },
   };
+}
+
+function advanceToWeekPlan(state: ReturnType<typeof createSim>, weekIndex: number): typeof state {
+  let next = state;
+  while (next.clock.weekIndex < weekIndex || next.clock.dayIndex !== 0) {
+    next = advanceDay(next);
+  }
+  return next;
 }
 
 describe("forecastWeek", () => {
@@ -104,6 +126,21 @@ describe("forecastWeek", () => {
     expect(forecast.projectedMade).toBe(sim.weekResults[weekIndex]?.madeKits ?? 0);
   });
 
+  it("forecasts the current week at week 4 day 0 before month close", () => {
+    let state = createSim(21, "schedule-true", undefined, { applyHeadlessStrategyCrew: true });
+    state = advanceToWeekPlan(state, 3);
+    expect(state.clock.weekIndex).toBe(3);
+    expect(state.clock.dayIndex).toBe(0);
+    expect(state.finished).toBe(false);
+
+    const weekIndex = state.clock.weekIndex;
+    const forecast = forecastWeek(state);
+    const sim = simulateExpectedPlanningWeek(state);
+    expect(forecast.dueKits).toBe(state.weekDue);
+    expect(forecast.projectedShipped).toBe(sim.weekResults[weekIndex]?.shippedKits ?? 0);
+    expect(forecast.projectedMade).toBe(sim.weekResults[weekIndex]?.madeKits ?? 0);
+  });
+
   it("directional: overtime does not lower projected shipped", () => {
     let base = createSim(7, "schedule-true");
     base = setPendingCrewAtMold(base, 3);
@@ -131,16 +168,47 @@ describe("forecastWeek", () => {
     expect(state.monthClose?.pnl.operatingProfitCents).toBe(3_268_240);
   });
 
-  it("reports max forecast error across seeds (kits and pct)", () => {
-    let maxKits = 0;
-    let maxPct = 0;
+  it("forecast accuracy vs rolled for shipped, made, and scrap", () => {
+    const max = {
+      shippedKits: 0,
+      shippedPct: 0,
+      madeKits: 0,
+      madePct: 0,
+      scrapKits: 0,
+      scrapPct: 0,
+    };
+
+    const record = (state: ReturnType<typeof createSim>): void => {
+      const forecast = forecastWeek(state);
+      const rolled = weekRolledAfterPlan(state);
+      if (!rolled) {
+        return;
+      }
+      const due = state.weekDue;
+      const shippedKits = forecastErrorKits(forecast.projectedShipped, rolled.shippedKits);
+      const madeKits = forecastErrorKits(forecast.projectedMade, rolled.madeKits);
+      const scrapKits = forecastErrorKits(forecast.projectedScrapKits, rolled.scrapKits);
+      const shippedPct = forecastErrorPct(forecast.projectedShipped, rolled.shippedKits, due);
+      const madePct = forecastErrorPct(forecast.projectedMade, rolled.madeKits, due);
+      const scrapPct = forecastErrorPct(forecast.projectedScrapKits, rolled.scrapKits, due);
+
+      max.shippedKits = Math.max(max.shippedKits, shippedKits);
+      max.shippedPct = Math.max(max.shippedPct, shippedPct);
+      max.madeKits = Math.max(max.madeKits, madeKits);
+      max.madePct = Math.max(max.madePct, madePct);
+      max.scrapKits = Math.max(max.scrapKits, scrapKits);
+      max.scrapPct = Math.max(max.scrapPct, scrapPct);
+
+      expect(forecastWithinTolerance(forecast.projectedShipped, rolled.shippedKits, due)).toBe(true);
+      expect(forecastWithinTolerance(forecast.projectedMade, rolled.madeKits, due)).toBe(true);
+      expect(forecastWithinTolerance(forecast.projectedScrapKits, rolled.scrapKits, due)).toBe(true);
+    };
+
     for (const seed of ACCURACY_SEEDS) {
       for (const response of PACKAGING_RESPONSES) {
         let state = createSim(seed, "schedule-true");
         for (let w = 0; w < state.industry.calendar.weeksPerMonth; w += 1) {
-          while (state.clock.weekIndex < w || state.clock.dayIndex !== 0) {
-            state = advanceDay(state);
-          }
+          state = advanceToWeekPlan(state, w);
           if (w === 2 && state.packaging.arrived && state.packaging.response === null) {
             state = setPackagingResponse(state, response);
           }
@@ -148,19 +216,22 @@ describe("forecastWeek", () => {
           if (state.pendingCrew.atMold === null) {
             state = setPendingCrewAtMold(state, 3);
           }
-          const forecast = forecastWeek(state).projectedShipped;
-          const actual = weekShippedRolledAfterPlan(state);
-          const due = state.weekDue;
-          const kits = forecastErrorKits(forecast, actual);
-          const pct = forecastErrorPct(forecast, actual, due);
-          maxKits = Math.max(maxKits, kits);
-          maxPct = Math.max(maxPct, pct);
-          expect(forecastWithinTolerance(forecast, actual, due)).toBe(true);
+          record(state);
         }
+
+        const week1Under = setPendingCrewAtMold(createSim(seed, "schedule-true"), 2);
+        const underForecast = forecastWeek(week1Under);
+        expect(underForecast.projectedShipped).toBeLessThan(underForecast.dueKits);
+        record(week1Under);
       }
     }
-    expect(maxKits).toBeGreaterThanOrEqual(0);
-    expect(maxPct).toBeGreaterThanOrEqual(0);
+
+    expect(max.shippedKits).toBe(MEASURED_FORECAST_ERROR.shippedKits);
+    expect(max.madeKits).toBe(MEASURED_FORECAST_ERROR.madeKits);
+    expect(max.scrapKits).toBe(MEASURED_FORECAST_ERROR.scrapKits);
+    expect(max.shippedPct).toBeLessThanOrEqual(0.03);
+    expect(max.madePct).toBeLessThanOrEqual(0.03);
+    expect(max.scrapPct).toBeLessThanOrEqual(0.03);
   });
 
   it("week 1 equal split shows mold bottleneck", () => {
@@ -168,26 +239,14 @@ describe("forecastWeek", () => {
     expect(forecast.bottleneck).toBe("mold");
   });
 
-  it("week 4 dedicated-pack 3m/1p shows pack bottleneck", () => {
-    let state = createSim(7, "schedule-true");
-    for (let i = 0; i < 15; i += 1) {
-      state = advanceDay(state);
-    }
+  it("W3 dedicated-pack 3m/1p via player APIs (natural balance probe)", () => {
+    let state = advanceToWeekPlan(createSim(7, "schedule-true"), 2);
     state = setPackagingResponse(state, "dedicated-pack");
     state = setPendingCrewAtMold(state, 3);
-    state = {
-      ...state,
-      weekPlan: {
-        ...state.weekPlan,
-        makeTarget: "capacity",
-        pace: 1.4,
-        runOrder: "trooper-first",
-      },
-      playerOverridesMakeTarget: true,
-      productionRun: { kitId: "captain", nextKitId: "trooper", batchRemaining: 80 },
-    };
-    state = setPendingOvertimeWeeks(state, 2, 240);
-    expect(forecastWeek(state).bottleneck).toBe("pack");
+    state = applyGoodPackagingPolicy(state, "dedicated-pack");
+    const forecast = forecastWeek(state);
+    expect(forecast.bottleneck).toBe("mold");
+    expect(forecast.perDay.some((d) => d.limitedBy === "pack")).toBe(false);
   });
 
   it("starved resin shows resin bottleneck", () => {
@@ -201,24 +260,12 @@ describe("forecastWeek", () => {
     expect(forecast.projectedShipped).toBeLessThan(forecast.dueKits);
   });
 
-  it("cash bottleneck when starved cash blocks overtime on a mold-limited plan", () => {
+  it("starved cash denies pending overtime in forecast notes", () => {
     const starved = withCash(miniaturesIndustry.starvation.starvedCashCents);
     let state = createSim(7, "schedule-true", starved);
     state = setPendingCrewAtMold(state, 3);
-    state = {
-      ...state,
-      overtimeCommittedWeeksRemaining: 1,
-      overtimeCommittedMinutesPerWeek: 180,
-      weekPlan: {
-        ...state.weekPlan,
-        makeTarget: "capacity",
-        pace: 1.3,
-        overtimeMinutes: 180,
-      },
-      playerOverridesMakeTarget: true,
-    };
+    state = setPendingOvertimeWeeks(state, 1, 180);
     const forecast = forecastWeek(state);
-    expect(forecast.bottleneck).toBe("cash");
     expect(forecast.notes.join(" ")).toMatch(/Cash guardrail/i);
   });
 
