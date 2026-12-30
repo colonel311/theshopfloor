@@ -104,7 +104,7 @@ describe("v0.4c quality returns", () => {
   });
 
   function stateWithQualityResponse(seed: number, response: QualityReturnsResponseId) {
-    let state = createSim(seed, "schedule-true");
+    let state = createSim(seed, "schedule-true", undefined, { applyHeadlessStrategyCrew: true });
     for (let i = 0; i < daysToWeekStart(3); i += 1) {
       state = advanceDay(state);
     }

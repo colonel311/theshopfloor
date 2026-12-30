@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { advanceDay, createSim, setPackagingResponse } from "../src/sim";
+import { setPendingCrewAtMold } from "../src/sim/player";
 import { isWeekPlanLocked } from "../src/sim/weekPlan";
 import { processWeekStartEvents } from "../src/sim/events";
 import {
@@ -26,6 +27,11 @@ describe("week plan event modal model", () => {
     expect(pendingWeekEvents(state)).toEqual(["secondKit", "qualityReturns"]);
   });
 
+  it("blocks run week until crew is assigned", () => {
+    const state = createSim(4, "schedule-true");
+    expect(canRunWeek(state)).toBe(false);
+  });
+
   it("blocks run week until every arrived event has a response", () => {
     let state = createSim(7, "schedule-true");
     while (state.clock.weekIndex < 2) {
@@ -37,6 +43,7 @@ describe("week plan event modal model", () => {
     expect(runWeekBlockedByEvents(state).blocked).toBe(true);
     expect(canRunWeek(state)).toBe(false);
     state = setPackagingResponse(state, "dedicated-pack");
+    state = setPendingCrewAtMold(state, 3);
     expect(runWeekBlockedByEvents(state).blocked).toBe(false);
     expect(canRunWeek(state)).toBe(true);
     expect(answeredWeekEvents(state)).toEqual(["packaging"]);

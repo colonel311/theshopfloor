@@ -102,6 +102,7 @@ describe("v0.4d silent starvation", () => {
 describe("v0.4d inline pack capacity", () => {
   it("uses the full crew labor pool for inline pack on the shared line", () => {
     let state = createSim(21, "schedule-true", undefined, {
+      applyHeadlessStrategyCrew: true,
       autoEventDefaults: true,
       packagingResponseOverride: "inline-pack",
     });

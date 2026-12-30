@@ -7,7 +7,6 @@ import {
   inlinePackScrapRateAdder,
   monthOneEvents,
   outsourcePackFeeCentsPerKit,
-  packagingResponseDefaultCrewAtMold,
   qualityReturnsCrisisEvent,
   retailerPackagingEvent,
   type PackagingResponseId,
@@ -18,7 +17,6 @@ import { kitById } from "./costing";
 import { log } from "./actors";
 import { credit, debit, post } from "./ledger";
 import { asCents, centsToUnits } from "./money";
-import { emptyPendingCrewPlan, setPendingCrewAtMold } from "./player";
 import { assertWeekPlanEditable } from "./weekPlan";
 import {
   defaultQualityReturnsResponse,
@@ -34,6 +32,8 @@ import type { SimState, StrategyId } from "./types";
 export type { PackagingResponseId };
 
 export interface SimCreateOptions {
+  /** Headless month sims stage strategy crew on week 1 before the first Run week. */
+  readonly applyHeadlessStrategyCrew?: boolean;
   /** Headless month sims auto-pick event responses when an event arrives. */
   readonly autoEventDefaults?: boolean;
   readonly packagingResponseOverride?: PackagingResponseId;
@@ -59,6 +59,9 @@ export function packLaborShare(state: SimState): number {
 }
 
 export function packLaborMinutesPool(state: SimState): number {
+  if (!state.crew.assigned) {
+    return 0;
+  }
   const avail = state.crew.availability;
   const dayMin = state.industry.calendar.regularMinutesPerDay * avail;
   if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
@@ -118,12 +121,6 @@ export function setPackagingResponse(
       hintSeen: true,
     },
   };
-  const stagedMold = packagingResponseDefaultCrewAtMold[responseId];
-  if (stagedMold !== null) {
-    next = setPendingCrewAtMold(next, stagedMold);
-  } else {
-    next = { ...next, pendingCrew: emptyPendingCrewPlan() };
-  }
   const def = retailerPackagingEvent.responses.find((item) => item.id === responseId);
   const detail = def?.summary ?? responseId;
   if (prior === null) {

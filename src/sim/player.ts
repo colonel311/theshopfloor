@@ -1,4 +1,4 @@
-import type { PendingCrewPlan, PendingOvertimePlan, SimState, WeekPlan } from "./types";
+import type { PendingCrewPlan, PendingOvertimePlan, SimState, StrategyId, WeekPlan } from "./types";
 import { log } from "./actors";
 import { assertFloorTweaksAllowed } from "./scene";
 import { assertWeekPlanEditable } from "./weekPlan";
@@ -18,20 +18,32 @@ export function emptyPendingOvertimePlan(): PendingOvertimePlan {
 }
 
 export function emptyPendingCrewPlan(): PendingCrewPlan {
-  return { atMold: 0 };
+  return { atMold: null };
+}
+
+export function crewAssignmentComplete(state: SimState): boolean {
+  const atMold = state.pendingCrew.atMold;
+  if (atMold === null) {
+    return false;
+  }
+  return atMold >= 1 && atMold <= state.crew.headcount - 1;
+}
+
+export function stagedAtMold(state: SimState): number | null {
+  return state.pendingCrew.atMold;
 }
 
 export function setPendingCrewAtMold(state: SimState, atMold: number): SimState {
   assertWeekPlanEditable(state);
   const headcount = state.crew.headcount;
   const target = Math.floor(atMold);
-  if (target <= 0) {
+  if (target < 1 || target > headcount - 1) {
     return { ...state, pendingCrew: emptyPendingCrewPlan() };
   }
   return {
     ...state,
     pendingCrew: {
-      atMold: clamp(target, 1, headcount - 1),
+      atMold: target,
     },
   };
 }
@@ -40,12 +52,33 @@ export function setPendingCrewAtMold(state: SimState, atMold: number): SimState 
 export function commitPendingCrewAtRunWeek(state: SimState): SimState {
   assertWeekPlanEditable(state);
   const pending = state.pendingCrew.atMold;
-  if (pending <= 0) {
-    return { ...state, pendingCrew: emptyPendingCrewPlan() };
+  if (pending === null) {
+    return state;
   }
-  const delta = pending - state.crew.atMold;
-  const next = shiftCrewToMold(state, delta);
-  return { ...next, pendingCrew: emptyPendingCrewPlan() };
+  const atMold = pending;
+  const atPack = state.crew.headcount - atMold;
+  return {
+    ...state,
+    crew: {
+      ...state.crew,
+      assigned: true,
+      atMold,
+      atPack,
+      availability: crewAvailability(atMold, atPack, state.crew.headcount),
+    },
+    pendingCrew: emptyPendingCrewPlan(),
+  };
+}
+
+export function unassignedCrew(headcount: number): SimState["crew"] {
+  return {
+    headcount,
+    assigned: false,
+    atMold: 0,
+    atPack: 0,
+    morale: OVERTIME_MORALE_TUNING.moraleStart,
+    availability: 0,
+  };
 }
 
 export function defaultCrew(headcount: number): SimState["crew"] {
@@ -53,11 +86,33 @@ export function defaultCrew(headcount: number): SimState["crew"] {
   const atPack = headcount - atMold;
   return {
     headcount,
+    assigned: true,
     atMold,
     atPack,
     morale: OVERTIME_MORALE_TUNING.moraleStart,
     availability: crewAvailability(atMold, atPack, headcount),
   };
+}
+
+export function strategyHeadlessAtMold(strategy: StrategyId, headcount: number): number {
+  if (strategy === "scrap-overtime") {
+    return Math.max(1, headcount - 2);
+  }
+  return Math.max(1, headcount - 1);
+}
+
+export function draftPendingCrewFromCommitted(state: SimState): PendingCrewPlan {
+  if (!state.crew.assigned) {
+    return emptyPendingCrewPlan();
+  }
+  return { atMold: state.crew.atMold };
+}
+
+export function effectiveCrewAvailability(state: SimState): number {
+  if (!state.crew.assigned) {
+    return 0;
+  }
+  return state.crew.availability;
 }
 
 export function crewAvailability(atMold: number, atPack: number, headcount: number): number {
@@ -263,6 +318,7 @@ export function shiftCrewToMold(state: SimState, delta: number): SimState {
     ...state,
     crew: {
       ...state.crew,
+      assigned: true,
       atMold,
       atPack,
       availability: crewAvailability(atMold, atPack, state.crew.headcount),

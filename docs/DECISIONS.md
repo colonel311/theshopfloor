@@ -8,6 +8,12 @@ While the week is still in planning (`dayIndex === 0`, before **Run week**), ove
 
 After **Run week**, existing rules hold: committed multi-week blocks are irreversible for each committed week; back-to-back morale ramp uses **committed** weeks only.
 
+## Crew starts unassigned (2026-12-29)
+
+**Data shape:** `CrewState.assigned` is `false` until the first Run-week commit. While unassigned, `atMold`/`atPack` are zero and `availability` is zero — not a “0 means default” sentinel. `PendingCrewPlan.atMold` is `number | null` (`null` = not staged this week).
+
+Week 1: player stages mold/pack split on the week board; Run week is blocked until `crewAssignmentComplete`. Week 2+: committed split seeds `pendingCrew` as a draft; player may edit before Run week. Packaging event picks do **not** auto-stage crew (`packagingResponseCrewHintAtMold` is hint data only). Headless `simulateMonth` sets week-1 draft via `applyHeadlessStrategyCrew` (schedule-true **3/1**) so the golden month is unchanged.
+
 ## Pack labor day 1 and week-plan crew (2026-12-29)
 
 Pack labor (routing minutes per kit) is enforced on every production day once the game starts; only **outsource-pack** zeroes floor pack minutes. Mold vs pack crew split is **drafted** on the week board (`PendingCrewPlan.atMold`, 0 = no change) and committed at **Run week**, mirroring overtime draft.

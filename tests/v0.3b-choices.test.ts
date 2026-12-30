@@ -50,7 +50,7 @@ describe("v0.3b working choices", () => {
   });
 
   it("week-plan refill orders for the current week, not the prior week rollover", () => {
-    let state = createSim(11, "schedule-true");
+    let state = createSim(11, "schedule-true", undefined, { applyHeadlessStrategyCrew: true });
     const daysPerWeek = state.industry.calendar.daysPerWeek;
     for (let i = 0; i < daysPerWeek; i += 1) {
       state = advanceDay(state);

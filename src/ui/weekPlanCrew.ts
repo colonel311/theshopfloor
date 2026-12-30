@@ -1,4 +1,4 @@
-import { setPendingCrewAtMold } from "../sim/player";
+import { crewAssignmentComplete, setPendingCrewAtMold, stagedAtMold } from "../sim/player";
 import { WeekPlanLockedError } from "../sim/weekPlan";
 import type { SimState } from "../sim/types";
 
@@ -39,16 +39,17 @@ export function mountWeekPlanCrew(): WeekPlanCrewMount {
     }
   }
 
-  function stagedAtMold(state: SimState): number {
-    const pending = state.pendingCrew.atMold;
-    return pending > 0 ? pending : state.crew.atMold;
-  }
-
   function sync(state: SimState): void {
     planState = state;
-    const mold = stagedAtMold(state);
-    value.textContent = `${mold} mold, ${state.crew.headcount - mold} pack`;
+    const staged = stagedAtMold(state);
+    const mold = staged ?? (state.crew.assigned ? state.crew.atMold : null);
+    value.textContent =
+      mold === null
+        ? "Unassigned"
+        : `${mold} mold, ${state.crew.headcount - mold} pack`;
     root.hidden = state.clock.dayIndex > 0 || state.finished;
+    lessBtn.disabled = !crewAssignmentComplete(state) && staged === null;
+    moreBtn.disabled = false;
   }
 
   lessBtn.addEventListener("click", () => {
@@ -56,7 +57,9 @@ export function mountWeekPlanCrew(): WeekPlanCrewMount {
       return;
     }
     try {
-      const base = stagedAtMold(planState);
+      const base =
+        stagedAtMold(planState) ??
+        (planState.crew.assigned ? planState.crew.atMold : planState.crew.headcount - 1);
       apply(setPendingCrewAtMold(planState, base - 1));
     } catch (err) {
       if (!(err instanceof WeekPlanLockedError)) {
@@ -70,7 +73,9 @@ export function mountWeekPlanCrew(): WeekPlanCrewMount {
       return;
     }
     try {
-      const base = stagedAtMold(planState);
+      const base =
+        stagedAtMold(planState) ??
+        (planState.crew.assigned ? planState.crew.atMold : 1);
       apply(setPendingCrewAtMold(planState, base + 1));
     } catch (err) {
       if (!(err instanceof WeekPlanLockedError)) {

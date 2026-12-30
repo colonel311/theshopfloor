@@ -11,6 +11,7 @@ import {
 import {
   commitPendingCrewAtRunWeek,
   commitPendingOvertimeAtRunWeek,
+  crewAssignmentComplete,
   setPendingCrewAtMold,
   setPendingOvertimeWeeks,
 } from "../src/sim/player";
@@ -114,6 +115,9 @@ export function simulatePackagingMonth(options: PackagingMonthOptions): SimState
         state = applyGoodPackagingPolicy(state, response);
       } else {
         state = applyBadPackagingPolicy(state, response);
+      }
+      if (!crewAssignmentComplete(state)) {
+        state = setPendingCrewAtMold(state, 3);
       }
       state = commitPendingCrewAtRunWeek(state);
       if (state.pendingOvertime.weeks > 0) {

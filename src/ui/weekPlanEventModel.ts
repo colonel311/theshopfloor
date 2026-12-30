@@ -1,3 +1,4 @@
+import { crewAssignmentComplete } from "../sim/player";
 import { isWeekPlanLocked } from "../sim/weekPlan";
 import type { SimState } from "../sim/types";
 
@@ -53,9 +54,19 @@ export function runWeekBlockedByEvents(state: SimState): {
   return { blocked: true, reason: "Answer the event first" };
 }
 
+export function runWeekBlockedByCrew(state: SimState): {
+  blocked: boolean;
+  reason: string;
+} {
+  if (crewAssignmentComplete(state)) {
+    return { blocked: false, reason: "" };
+  }
+  return { blocked: true, reason: "Assign crew to mold and pack" };
+}
+
 /** Week-plan Run week guard; keep separate from handler body for rebase with overtime draft PRs. */
 export function canRunWeek(state: SimState): boolean {
-  return pendingWeekEvents(state).length === 0;
+  return pendingWeekEvents(state).length === 0 && crewAssignmentComplete(state);
 }
 
 /** True once the week is running (`clock.dayIndex > 0`); UI must not reopen event change modals. */

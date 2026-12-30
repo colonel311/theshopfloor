@@ -22,7 +22,7 @@ describe("run week commits (UI vs advanceDay)", () => {
 
     state = advanceDay(state);
     expect(state.crew.atMold).toBe(3);
-    expect(state.pendingCrew.atMold).toBe(0);
+    expect(state.pendingCrew.atMold).toBe(null);
     expect(state.overtimeCommittedWeeksRemaining).toBe(1);
 
     const otMinutesWeek1 = state.overtimeCommittedMinutesPerWeek;

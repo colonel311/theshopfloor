@@ -120,14 +120,13 @@ export const dedicatedPackBenchMinutesPerKit: Readonly<Record<"trooper" | "capta
   captain: 3,
 };
 
-/** Default mold crew count staged on the week plan when a packaging response is picked. */
-export const packagingResponseDefaultCrewAtMold: Readonly<
-  Record<PackagingResponseId, number | null>
-> = {
-  "dedicated-pack": 3,
-  "outsource-pack": null,
-  "inline-pack": 3,
-};
+/** Plain-hint mold crew counts only; sim does not auto-stage on event pick. */
+export const packagingResponseCrewHintAtMold: Readonly<Record<PackagingResponseId, number | null>> =
+  {
+    "dedicated-pack": 3,
+    "outsource-pack": null,
+    "inline-pack": 3,
+  };
 
 /** Captain share of weekly ship target once the line runs two kits. */
 export const distributorCaptainShipShare = 0.3;

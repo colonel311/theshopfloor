@@ -54,7 +54,10 @@ import {
 import { createRng, nextFloat } from "./rng";
 import {
   crewAvailability,
-  defaultCrew,
+  draftPendingCrewFromCommitted,
+  effectiveCrewAvailability,
+  strategyHeadlessAtMold,
+  unassignedCrew,
   commitPendingCrewAtRunWeek,
   commitPendingOvertimeAtRunWeek,
   emptyPendingCrewPlan,
@@ -140,7 +143,8 @@ export function createSim(
         industry.kits[0].id,
       ),
     },
-    crew: defaultCrew(industry.crewHeadcount),
+    crew: unassignedCrew(industry.crewHeadcount),
+    applyHeadlessStrategyCrew: options.applyHeadlessStrategyCrew ?? false,
     machine: { wear: 0, currentKitId: industry.kits[0].id },
     cashCents: asCents(industry.starting.cashCents),
     receivables: [],
@@ -205,7 +209,10 @@ export function simulateMonth(
   industry: IndustryDef = miniaturesIndustry,
   options: SimCreateOptions = {},
 ): SimState {
-  let state = createSim(seed, strategy, industry, options);
+  let state = createSim(seed, strategy, industry, {
+    ...options,
+    applyHeadlessStrategyCrew: options.applyHeadlessStrategyCrew ?? true,
+  });
   const days = industry.calendar.weeksPerMonth * industry.calendar.daysPerWeek;
   for (let i = 0; i < days; i += 1) {
     state = advanceDay(state);
@@ -282,6 +289,21 @@ export function planFor(strategy: StrategyId, dueKits: number, finishedKits: num
   };
 }
 
+function resolvePendingCrewForWeekStart(state: SimState): import("./types").PendingCrewPlan {
+  let pending = draftPendingCrewFromCommitted(state);
+  if (
+    state.applyHeadlessStrategyCrew &&
+    state.clock.weekIndex === 0 &&
+    !state.crew.assigned &&
+    pending.atMold === null
+  ) {
+    return {
+      atMold: strategyHeadlessAtMold(state.strategy, state.crew.headcount),
+    };
+  }
+  return pending;
+}
+
 function startWeek(state: SimState): SimState {
   const due = weekDue(state.schedule[state.clock.weekIndex] ?? 0, state.backlog);
   const autoPlan = planFor(state.strategy, due, state.inventory.finishedKits);
@@ -304,12 +326,14 @@ function startWeek(state: SimState): SimState {
     weekMade: 0,
     weekShipped: 0,
     pendingOvertime: emptyPendingOvertimePlan(),
-    pendingCrew: emptyPendingCrewPlan(),
+    pendingCrew: resolvePendingCrewForWeekStart(state),
     weekPlan,
     weekScrapAtStart: state.actuals.scrapKits,
     crew: {
       ...state.crew,
-      availability: crewAvailability(state.crew.atMold, state.crew.atPack, state.crew.headcount),
+      availability: state.crew.assigned
+        ? crewAvailability(state.crew.atMold, state.crew.atPack, state.crew.headcount)
+        : 0,
     },
   };
   const turned = runWeeklyActors(planned);
@@ -469,7 +493,7 @@ function produceDay(state: SimState): SimState {
     );
   }
   const regularMachine = Math.floor(
-    state.industry.calendar.regularMinutesPerDay * state.crew.availability,
+    state.industry.calendar.regularMinutesPerDay * effectiveCrewAvailability(state),
   );
   const downtime = maintenanceDowntimeMinutes(state);
   const machineAvailable = Math.max(0, regularMachine + overtimeMinutes - changeover - downtime);
@@ -1163,7 +1187,7 @@ function maintenanceDowntimeMinutes(state: SimState): number {
 
 export function dailyCapacity(state: SimState): number {
   const regularMachine = Math.floor(
-    state.industry.calendar.regularMinutesPerDay * state.crew.availability,
+    state.industry.calendar.regularMinutesPerDay * effectiveCrewAvailability(state),
   );
   const cycle = Math.max(1, Math.round(state.industry.cycleMinutes / state.weekPlan.pace));
   return Math.floor((regularMachine / cycle) * moldCapacityMultiplier(state));
