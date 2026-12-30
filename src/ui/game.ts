@@ -30,7 +30,7 @@ import { mountPlaybackBar } from "./playback";
 import { mountPopover } from "./popover";
 import { mountWeekReviewPanel } from "./review";
 import { mountScheduleStrip } from "./schedule";
-import { canRunWeek, runWeekBlockedByCrew, runWeekBlockedByEvents } from "./weekPlanEventModel";
+import { canRunWeek, runWeekGateReason } from "./weekPlanEventModel";
 import { mountWeekPlanEvents } from "./weekPlanEvents";
 import { mountGameHeader } from "./header";
 import { mountShell } from "./shell";
@@ -70,7 +70,7 @@ export function mountGame(root: HTMLElement): void {
 
   shell.stage.insertBefore(header.root, shell.canvas);
   shell.stage.insertBefore(weekBoard.root, shell.canvas);
-  shell.stage.insertBefore(weekPlanCrew.root, shell.canvas);
+  schedule.crewHost.append(weekPlanCrew.root);
   shell.stage.insertBefore(schedule.root, shell.canvas);
   shell.stage.insertBefore(starvation.root, shell.canvas);
   shell.stage.append(review.root, monthComplete.root);
@@ -86,7 +86,7 @@ export function mountGame(root: HTMLElement): void {
     state = next;
     if (phase === "week-plan") {
       schedule.setPlanState(state);
-      weekPlanCrew.sync(state);
+      weekPlanCrew.sync(state, phase);
     }
     paint();
   }
@@ -300,15 +300,14 @@ export function mountGame(root: HTMLElement): void {
     starvation.sync(view);
     if (phase === "week-plan") {
       schedule.setPlanState(state);
-      weekPlanCrew.sync(state);
+    }
+    if (phase === "week-plan" || phase === "playback") {
+      weekPlanCrew.sync(state, phase);
     }
     const weekPlan = phase === "week-plan";
     weekPlanEvents.sync(state, phase);
-    const eventGate = runWeekBlockedByEvents(state);
-    const crewGate = runWeekBlockedByCrew(state);
     const runBlocked = !canRunWeek(state);
-    const runReason = eventGate.blocked ? eventGate.reason : crewGate.reason;
-    schedule.setRunWeekGate(runBlocked, runReason);
+    schedule.setRunWeekGate(runBlocked, runWeekGateReason(state));
 
     const modalOpen = !weekPlanEvents.modalLayer.hidden;
     const weekBoardVisible = sceneModel.scene === "week" && weekPlan && !modalOpen;

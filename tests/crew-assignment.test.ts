@@ -21,7 +21,7 @@ describe("crew assignment", () => {
     expect(state.pendingCrew.atMold).toBe(null);
     expect(crewAssignmentComplete(state)).toBe(false);
     expect(canRunWeek(state)).toBe(false);
-    expect(runWeekBlockedByCrew(state).reason).toContain("Assign crew");
+    expect(runWeekBlockedByCrew(state).reason).toBe("Place your crew first");
   });
 
   it("blocks run week until crew is staged and produces nothing while unassigned", () => {

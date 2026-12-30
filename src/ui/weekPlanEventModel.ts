@@ -61,12 +61,28 @@ export function runWeekBlockedByCrew(state: SimState): {
   if (crewAssignmentComplete(state)) {
     return { blocked: false, reason: "" };
   }
-  return { blocked: true, reason: "Assign crew to mold and pack" };
+  return { blocked: true, reason: "Place your crew first" };
 }
 
 /** Week-plan Run week guard; keep separate from handler body for rebase with overtime draft PRs. */
 export function canRunWeek(state: SimState): boolean {
   return pendingWeekEvents(state).length === 0 && crewAssignmentComplete(state);
+}
+
+/** Single Run week gate line for the plan panel. */
+export function runWeekGateReason(state: SimState): string {
+  const events = runWeekBlockedByEvents(state);
+  const crew = runWeekBlockedByCrew(state);
+  if (events.blocked && crew.blocked) {
+    return "Place your crew and answer the event";
+  }
+  if (events.blocked) {
+    return events.reason;
+  }
+  if (crew.blocked) {
+    return crew.reason;
+  }
+  return "";
 }
 
 /** True once the week is running (`clock.dayIndex > 0`); UI must not reopen event change modals. */

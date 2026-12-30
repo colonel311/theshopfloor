@@ -5,6 +5,7 @@ import { makeTargetShortfallWarning, WeekPlanLockedError } from "../sim/weekPlan
 
 export interface ScheduleStrip {
   readonly root: HTMLElement;
+  readonly crewHost: HTMLElement;
   readonly eventSummaryHost: HTMLElement;
   update(view: FloorView, phase: "week-plan" | "playback" | "week-review" | "month-complete"): void;
   setPlanState(state: SimState): void;
@@ -70,6 +71,9 @@ export function mountScheduleStrip(): ScheduleStrip {
   otClearBtn.className = "btn-secondary plan-ot-clear";
   otClearBtn.textContent = "Remove overtime";
 
+  const crewHost = document.createElement("div");
+  crewHost.className = "week-plan-crew-host";
+
   const eventSummaryHost = document.createElement("div");
   eventSummaryHost.className = "event-summaries";
 
@@ -97,7 +101,7 @@ export function mountScheduleStrip(): ScheduleStrip {
   const shortfallLine = document.createElement("p");
   shortfallLine.className = "plan-shortfall";
 
-  root.append(weeks, planControls, eventSummaryHost, planActions, shortfallLine, pace);
+  root.append(weeks, planControls, crewHost, eventSummaryHost, planActions, shortfallLine, pace);
 
   let planState: SimState | null = null;
   let onPlan: ((s: SimState) => void) | null = null;
@@ -186,6 +190,7 @@ export function mountScheduleStrip(): ScheduleStrip {
 
   return {
     root,
+    crewHost,
     eventSummaryHost,
     setRunWeekGate(blocked, reason) {
       runBtn.disabled = blocked;

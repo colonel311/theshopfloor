@@ -414,6 +414,160 @@ button.menu-item {
   font-size: 15px;
 }
 
+.week-plan-crew-host {
+  width: 100%;
+}
+
+.week-plan-crew {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  width: 100%;
+  min-height: 118px;
+  padding: 6px 0 4px;
+  border-top: 1px solid var(--hairline);
+}
+
+.week-plan-crew-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.week-plan-crew-status {
+  margin: 0;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--amber);
+  min-height: 17px;
+}
+
+.week-plan-crew-status[hidden] {
+  visibility: hidden;
+}
+
+.week-plan-crew-pips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+}
+
+.week-plan-crew-pip-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.week-plan-crew-pip-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--hairline);
+  flex-shrink: 0;
+}
+
+.crew-pip {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.crew-pip-filled {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+}
+
+.crew-pip-muted {
+  border: 1px solid var(--secondary-border);
+  background: transparent;
+}
+
+.crew-pip:disabled {
+  cursor: default;
+}
+
+.week-plan-crew-labels {
+  display: flex;
+  gap: 24px;
+}
+
+.week-plan-crew-side-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  min-width: 36px;
+}
+
+.week-plan-crew-side-label {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--phosphor-muted);
+}
+
+.week-plan-crew-count {
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--phosphor);
+}
+
+.week-plan-crew-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--phosphor-muted);
+  min-height: 16px;
+}
+
+.week-plan-crew-side {
+  flex: 0 0 96px;
+  width: 96px;
+  max-width: 96px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  min-height: 44px;
+  padding-bottom: 2px;
+}
+
+.week-plan-crew-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 2px;
+}
+
+.crew-stepper-btn {
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.week-plan-crew-stepper-value {
+  flex: 1 1 auto;
+  text-align: center;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 16px;
+  color: var(--phosphor);
+}
+
+.week-plan-crew-committed {
+  width: 100%;
+}
+
 .event-summaries {
   flex: 0 0 auto;
   display: flex;
