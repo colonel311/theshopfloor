@@ -100,9 +100,6 @@ export function setPendingOvertimeWeeks(
   minutesPerWeek = DEFAULT_OVERTIME_MINUTES_PER_WEEK,
 ): SimState {
   assertWeekPlanEditable(state);
-  if (state.overtimeCommittedWeeksRemaining > 0) {
-    return state;
-  }
   const w = Math.max(0, Math.floor(weeks));
   const minutes = clamp(minutesPerWeek, 1, 240);
   return {
@@ -119,7 +116,7 @@ export function commitPendingOvertimeAtRunWeek(state: SimState): SimState {
   assertWeekPlanEditable(state);
   const pending = state.pendingOvertime;
   let next: SimState = { ...state, pendingOvertime: emptyPendingOvertimePlan() };
-  if (pending.weeks > 0 && state.overtimeCommittedWeeksRemaining === 0) {
+  if (pending.weeks > 0) {
     next = commitOvertimeWeeks(state, pending.weeks, pending.minutesPerWeek);
     next = { ...next, pendingOvertime: emptyPendingOvertimePlan() };
   }

@@ -129,22 +129,29 @@ export function mountScheduleStrip(): ScheduleStrip {
     const locked = planState.overtimeCommittedWeeksRemaining;
     const pending = planState.pendingOvertime.weeks;
     if (locked > 0) {
-      otLockLine.textContent = `Overtime locked ${locked} week${locked === 1 ? "" : "s"}, ${planState.overtimeCommittedMinutesPerWeek} min per week`;
+      const lockText = `Overtime locked ${locked} week${locked === 1 ? "" : "s"}, ${planState.overtimeCommittedMinutesPerWeek} min per week`;
+      otLockLine.textContent =
+        pending > 0
+          ? `${lockText}. Extend ${pending} week${pending === 1 ? "" : "s"} planned`
+          : lockText;
       otLockLine.hidden = false;
-      ot1Btn.hidden = true;
-      ot2Btn.hidden = true;
-      otClearBtn.hidden = true;
+      ot1Btn.hidden = false;
+      ot2Btn.hidden = false;
+      otClearBtn.hidden = pending === 0;
+      otClearBtn.textContent = "Remove planned extension";
     } else if (pending > 0) {
       otLockLine.textContent = `Overtime planned ${pending} week${pending === 1 ? "" : "s"}, ${planState.pendingOvertime.minutesPerWeek} min per week`;
       otLockLine.hidden = false;
       ot1Btn.hidden = false;
       ot2Btn.hidden = false;
       otClearBtn.hidden = false;
+      otClearBtn.textContent = "Remove overtime";
     } else {
       otLockLine.hidden = true;
       ot1Btn.hidden = false;
       ot2Btn.hidden = false;
       otClearBtn.hidden = true;
+      otClearBtn.textContent = "Remove overtime";
     }
     const warn = makeTargetShortfallWarning(planState, planState.weekPlan.makeTarget);
     if (warn) {

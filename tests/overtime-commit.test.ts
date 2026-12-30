@@ -34,6 +34,10 @@ function moraleDrop(state: Sim): number {
   return START - state.crew.morale;
 }
 
+function runPlannedWeek(state: Sim): Sim {
+  return runWeeks(commitPendingOvertimeAtRunWeek(state), 1);
+}
+
 function runCommitPattern(blockWeeks: readonly number[]): number {
   let state = createSim(5, "schedule-true");
   expect(state.crew.morale).toBe(START);
@@ -100,6 +104,58 @@ describe("weekly overtime commitments", () => {
     expect(state.consecutiveOvertimeCommits).toBe(0);
     state = commitPendingOvertimeAtRunWeek(state);
     expect(state.consecutiveOvertimeCommits).toBe(1);
+  });
+
+  it("extend while locked counts as a repeat commit", () => {
+    let state = createSim(5, "schedule-true");
+    state = setPendingOvertimeWeeks(state, 1);
+    state = commitPendingOvertimeAtRunWeek(state);
+    expect(state.overtimeCommittedWeeksRemaining).toBe(1);
+    expect(state.consecutiveOvertimeCommits).toBe(1);
+    state = setPendingOvertimeWeeks(state, 1);
+    state = commitPendingOvertimeAtRunWeek(state);
+    expect(state.consecutiveOvertimeCommits).toBe(2);
+    expect(state.crew.morale).toBe(START - 5 - 5);
+    expect(state.overtimeCommittedWeeksRemaining).toBe(2);
+  });
+
+  it("clears staged locked-block extension without repeat counter change", () => {
+    let state = createSim(5, "schedule-true");
+    state = setPendingOvertimeWeeks(state, 1);
+    state = commitPendingOvertimeAtRunWeek(state);
+    expect(state.consecutiveOvertimeCommits).toBe(1);
+    state = setPendingOvertimeWeeks(state, 2);
+    expect(state.overtimeCommittedWeeksRemaining).toBe(1);
+    state = setPendingOvertimeWeeks(state, 0);
+    expect(state.consecutiveOvertimeCommits).toBe(1);
+    state = commitPendingOvertimeAtRunWeek(state);
+    expect(state.overtimeCommittedWeeksRemaining).toBe(1);
+    expect(state.consecutiveOvertimeCommits).toBe(1);
+  });
+
+  it("select OT then clear before run matches never selecting OT for a full week", () => {
+    const baseline = runPlannedWeek(createSim(21, "schedule-true"));
+    let draft = createSim(21, "schedule-true");
+    draft = setPendingOvertimeWeeks(draft, 1);
+    draft = setPendingOvertimeWeeks(draft, 0);
+    const cleared = runPlannedWeek(draft);
+    expect(cleared).toEqual(baseline);
+  });
+
+  it("staged locked-block extension cleared before run matches no extension", () => {
+    const baseline = runPlannedWeek(
+      commitPendingOvertimeAtRunWeek(
+        setPendingOvertimeWeeks(createSim(21, "schedule-true"), 1),
+      ),
+    );
+    let extended = createSim(21, "schedule-true");
+    extended = setPendingOvertimeWeeks(extended, 1);
+    extended = commitPendingOvertimeAtRunWeek(extended);
+    extended = setPendingOvertimeWeeks(extended, 1);
+    extended = setPendingOvertimeWeeks(extended, 0);
+    extended = commitPendingOvertimeAtRunWeek(extended);
+    extended = runPlannedWeek(extended);
+    expect(extended).toEqual(baseline);
   });
 
   it("back-to-back repeat penalty uses run-week commits only", () => {
