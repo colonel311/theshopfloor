@@ -52,13 +52,11 @@ describe("v0.4c quality returns", () => {
 
   it("logs response switches when changed mid-month", () => {
     let state = createSim(8, "schedule-true");
-    for (let i = 0; i < daysToWeekStart(3) + 1; i += 1) {
+    for (let i = 0; i < daysToWeekStart(3); i += 1) {
       state = advanceDay(state);
     }
+    expect(state.clock.dayIndex).toBe(0);
     state = setQualityReturnsResponse(state, "rework-loop");
-    for (let i = 0; i < 3; i += 1) {
-      state = advanceDay(state);
-    }
     state = setQualityReturnsResponse(state, "scrap-fast");
     expect(
       state.log.some(
@@ -99,9 +97,9 @@ describe("v0.4c quality returns", () => {
     const month = simulateMonth(21, "schedule-true");
     const close = month.monthClose;
     expect(close).not.toBeNull();
-    expect(month.actuals.shippedKits).toBe(1800);
-    expect(month.cashCents).toBe(2_376_000);
-    expect(close?.pnl.operatingProfitCents).toBe(3_268_240);
+    expect(month.actuals.shippedKits).toBe(1730);
+    expect(month.cashCents).toBe(2_152_000);
+    expect(close?.pnl.operatingProfitCents).toBe(3_048_960);
     assertLedgerTies(month);
   });
 

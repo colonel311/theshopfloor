@@ -7,3 +7,11 @@ Short entries for builder-scope decisions not yet folded into ROADMAP.
 While the week is still in planning (`dayIndex === 0`, before **Run week**), overtime block length is **draft only** (`PendingOvertimePlan`). The player may set, clear, or change weeks (including 2 → 1 or back to none) with no sim, ledger, cash, morale, or `consecutiveOvertimeCommits` effect until **Run week** calls `commitPendingOvertimeAtRunWeek`, which applies a single `commitOvertimeWeeks` for the staged weeks.
 
 After **Run week**, existing rules hold: committed multi-week blocks are irreversible for each committed week; back-to-back morale ramp uses **committed** weeks only.
+
+## Pack labor day 1 and week-plan crew (2026-12-29)
+
+Pack labor (routing minutes per kit) is enforced on every production day once the game starts; only **outsource-pack** zeroes floor pack minutes. Mold vs pack crew split is **drafted** on the week board (`PendingCrewPlan.atMold`, 0 = no change) and committed at **Run week**, mirroring overtime draft.
+
+Curated event responses (`setPackagingResponse`, `setSecondKitResponse`, `setQualityReturnsResponse`) may change freely while `dayIndex === 0`; after the week runs, `assertWeekPlanEditable` blocks switches.
+
+Packaging throughput and month-1 schedule curve are tuned in `src/data/events.ts` and `monthScheduleKits` (weeks 1–2 softer, week 3 still 500) so each packaging choice can meet the peak week with a reasonable plan and different longer-term costs (outsource fee, dedicated OT/bench tuning, inline labor multiplier).

@@ -1,7 +1,7 @@
 import { miniaturesIndustry, type ActorId, type IndustryDef } from "../data/miniatures";
 import { log, runWeeklyActors } from "./actors";
 import {
-  packagingResponseActive,
+  packLaborEnforced,
   packLaborMinutesPerKit,
   packLaborMinutesPool,
   postOutsourcePackFee,
@@ -46,11 +46,15 @@ import {
   subCents,
   subUnits,
   unitsToCents,
+  type Units,
 } from "./money";
 import { createRng, nextFloat } from "./rng";
 import {
   crewAvailability,
   defaultCrew,
+  commitPendingCrewAtRunWeek,
+  commitPendingOvertimeAtRunWeek,
+  emptyPendingCrewPlan,
   emptyPendingOvertimePlan,
   processWeekEndOvertime,
   weeklyOvertimeMinutes,
@@ -166,6 +170,7 @@ export function createSim(
     overtimeCommittedWeeksRemaining: 0,
     overtimeCommittedMinutesPerWeek: 0,
     pendingOvertime: emptyPendingOvertimePlan(),
+    pendingCrew: emptyPendingCrewPlan(),
     consecutiveOvertimeCommits: 0,
     consecutiveOvertimeWeeks: 0,
     weekResinOrderPlaced: false,
@@ -210,6 +215,12 @@ export function advanceDay(state: SimState): SimState {
     return state;
   }
   let next = state;
+  if (next.clock.dayIndex === 0) {
+    next = commitPendingCrewAtRunWeek(next);
+    if (next.pendingOvertime.weeks > 0) {
+      next = commitPendingOvertimeAtRunWeek(next);
+    }
+  }
   if (next.clock.dayIndex === 0 && !next.weekResinOrderPlaced) {
     next = placeResinOrder(next, next.starvation.deliveryFillRate);
     next = { ...next, weekResinOrderPlaced: true };
@@ -290,6 +301,7 @@ function startWeek(state: SimState): SimState {
     weekMade: 0,
     weekShipped: 0,
     pendingOvertime: emptyPendingOvertimePlan(),
+    pendingCrew: emptyPendingCrewPlan(),
     weekPlan,
     weekScrapAtStart: state.actuals.scrapKits,
     crew: {
@@ -433,7 +445,6 @@ function receiveDeliveries(state: SimState): SimState {
 function produceDay(state: SimState): SimState {
   const run = state.productionRun;
   const kit = kitById(state.industry, run.kitId);
-  const card = standardCostCard(state.industry, kit.id);
   const gramsEach = resinGramsPerKit(kit);
   const laborEach = laborMinutesPerKit(kit);
   const changeover = changeoverMinutes(
@@ -542,17 +553,6 @@ function produceDay(state: SimState): SimState {
       credit("wipInventory", scrapMaterialUnits),
     ]);
   }
-  if (starts > 0) {
-    const wipMaterialTarget = scaleUnits(card.materialUnits, good);
-    const wipMaterialNow = balances(ledger).wipInventory;
-    const wipDelta = subUnits(wipMaterialTarget, wipMaterialNow);
-    if (wipDelta !== asUnits(0)) {
-      ledger = post(ledger, day, "WIP material rounding", "round", [
-        debit("wipInventory", wipDelta),
-        credit("materialUsageVariance", wipDelta),
-      ]);
-    }
-  }
   if (payroll > 0) {
     ledger = post(ledger, day, "Labor incurred", "labor", [
       debit("laborEfficiencyVariance", payroll),
@@ -570,9 +570,19 @@ function produceDay(state: SimState): SimState {
   let kitsInv = state.inventory.kits;
   kitsInv = patchKitQty(kitsInv, kit.id, { wip: (kitsInv[kit.id]?.wip ?? 0) + moldedGood });
 
+  const wipMaterialTarget = wipInventoryUnitsForKits(state.industry, kitsInv);
+  const wipMaterialNow = balances(ledger).wipInventory;
+  const wipDelta = subUnits(wipMaterialTarget, wipMaterialNow);
+  if (wipDelta !== asUnits(0)) {
+    ledger = post(ledger, day, "WIP material rounding", "round", [
+      debit("wipInventory", wipDelta),
+      credit("materialUsageVariance", wipDelta),
+    ]);
+  }
+
   let packed = 0;
   let packMinutesLeft = Number.MAX_SAFE_INTEGER;
-  if (packagingResponseActive(state) && state.packaging.response !== "outsource-pack") {
+  if (packLaborEnforced(state)) {
     packMinutesLeft = packLaborMinutesPool(state);
   }
 
@@ -614,6 +624,16 @@ function produceDay(state: SimState): SimState {
       finished: (kitsInv[packKit.id]?.finished ?? 0) + cap,
     });
     packed += cap;
+  }
+
+  const wipMaterialAfterPack = wipInventoryUnitsForKits(state.industry, kitsInv);
+  const wipLedgerAfterPack = balances(ledger).wipInventory;
+  const wipTail = subUnits(wipMaterialAfterPack, wipLedgerAfterPack);
+  if (wipTail !== asUnits(0)) {
+    ledger = post(ledger, day, "WIP material after pack", "round", [
+      debit("wipInventory", wipTail),
+      credit("materialUsageVariance", wipTail),
+    ]);
   }
 
   const wipAfter = totalWipKits(kitsInv);
@@ -1063,6 +1083,21 @@ function closeNominalToRetained(state: SimState): SimState {
     ...state,
     ledger: post(state.ledger, state.clock.dayNumber, "Close profit to retained earnings", "close", lines),
   };
+}
+
+function wipInventoryUnitsForKits(
+  industry: IndustryDef,
+  kitsInv: SimState["inventory"]["kits"],
+): Units {
+  let total = asUnits(0);
+  for (const kitDef of industry.kits) {
+    const wip = kitsInv[kitDef.id]?.wip ?? 0;
+    if (wip > 0) {
+      const card = standardCostCard(industry, kitDef.id);
+      total = addUnits(total, scaleUnits(card.materialUnits, wip));
+    }
+  }
+  return total;
 }
 
 function trueUpRawInventory(

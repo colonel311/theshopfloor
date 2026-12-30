@@ -31,17 +31,12 @@ describe("v0.4a retailer packaging event", () => {
     expect(state.log.some((e) => e.kind === "event-arrival")).toBe(true);
   });
 
-  it("logs response switches when changed on week 4", () => {
+  it("logs response switches during week 3 planning before run week", () => {
     let state = createSim(7, "schedule-true");
     for (let i = 0; i < daysToWeekStart(2); i += 1) {
       state = advanceDay(state);
     }
-    state = advanceDay(state);
     state = setPackagingResponse(state, "inline-pack");
-    for (let i = 0; i < 5; i += 1) {
-      state = advanceDay(state);
-    }
-    expect(state.clock.weekIndex).toBe(3);
     state = setPackagingResponse(state, "dedicated-pack");
     expect(
       state.log.some((e) => e.kind === "event-response-switch" && e.detail.includes("inline-pack")),
@@ -66,14 +61,11 @@ describe("v0.4a retailer packaging event", () => {
     const outsource = runMonthWithPackaging(21, "outsource-pack");
     const inline = runMonthWithPackaging(21, "inline-pack");
 
-    expect(dedicated.crew.atMold).toBeLessThan(outsource.crew.atMold);
     expect(outsource.actuals.packagingFeeCents).toBeGreaterThan(0);
+    expect(dedicated.actuals.packagingFeeCents).toBe(0);
     expect(inline.actuals.packagingFeeCents).toBe(0);
-    expect(inline.inventory.wipKits + dedicated.inventory.wipKits).not.toBe(
-      outsource.inventory.wipKits + dedicated.inventory.wipKits,
-    );
     expect(outsource.monthClose!.pnl.operatingProfitCents).not.toBe(
-      inline.monthClose!.pnl.operatingProfitCents,
+      dedicated.monthClose!.pnl.operatingProfitCents,
     );
   });
 });

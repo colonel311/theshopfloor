@@ -1,4 +1,4 @@
-import type { PendingOvertimePlan, SimState, WeekPlan } from "./types";
+import type { PendingCrewPlan, PendingOvertimePlan, SimState, WeekPlan } from "./types";
 import { log } from "./actors";
 import { assertFloorTweaksAllowed } from "./scene";
 import { assertWeekPlanEditable } from "./weekPlan";
@@ -15,6 +15,37 @@ export { OVERTIME_MORALE_TUNING, overtimeCommitMoraleHit } from "./overtimeMoral
 
 export function emptyPendingOvertimePlan(): PendingOvertimePlan {
   return { weeks: 0, minutesPerWeek: DEFAULT_OVERTIME_MINUTES_PER_WEEK };
+}
+
+export function emptyPendingCrewPlan(): PendingCrewPlan {
+  return { atMold: 0 };
+}
+
+export function setPendingCrewAtMold(state: SimState, atMold: number): SimState {
+  assertWeekPlanEditable(state);
+  const headcount = state.crew.headcount;
+  const target = Math.floor(atMold);
+  if (target <= 0) {
+    return { ...state, pendingCrew: emptyPendingCrewPlan() };
+  }
+  return {
+    ...state,
+    pendingCrew: {
+      atMold: clamp(target, 1, headcount - 1),
+    },
+  };
+}
+
+/** Applies staged crew split once at Run week; clears pending either way. */
+export function commitPendingCrewAtRunWeek(state: SimState): SimState {
+  assertWeekPlanEditable(state);
+  const pending = state.pendingCrew.atMold;
+  if (pending <= 0) {
+    return { ...state, pendingCrew: emptyPendingCrewPlan() };
+  }
+  const delta = pending - state.crew.atMold;
+  const next = shiftCrewToMold(state, delta);
+  return { ...next, pendingCrew: emptyPendingCrewPlan() };
 }
 
 export function defaultCrew(headcount: number): SimState["crew"] {

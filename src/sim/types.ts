@@ -98,6 +98,11 @@ export interface PendingOvertimePlan {
   readonly minutesPerWeek: number;
 }
 
+/** Week-board mold/pack split before Run week; atMold 0 means keep committed crew. */
+export interface PendingCrewPlan {
+  readonly atMold: number;
+}
+
 export interface Clock {
   readonly monthIndex: number;
   readonly weekIndex: number;
@@ -332,6 +337,7 @@ export interface SimState {
   readonly overtimeCommittedWeeksRemaining: number;
   readonly overtimeCommittedMinutesPerWeek: number;
   readonly pendingOvertime: PendingOvertimePlan;
+  readonly pendingCrew: PendingCrewPlan;
   readonly consecutiveOvertimeCommits: number;
   readonly consecutiveOvertimeWeeks: number;
   readonly weekResinOrderPlaced: boolean;

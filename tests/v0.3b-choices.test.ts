@@ -59,7 +59,7 @@ describe("v0.3b working choices", () => {
     expect(state.clock.dayIndex).toBe(0);
     const inboundBefore = state.inbound.length;
     const orderDay = state.clock.dayNumber;
-    const refillGrams = 150_000;
+    const refillGrams = 500_000;
     state = applyWeekPlan(state, { materialRefillGrams: refillGrams });
     expect(state.inbound.length).toBe(inboundBefore);
     state = advanceDay(state);
@@ -87,8 +87,8 @@ describe("v0.3b working choices", () => {
 
   it("default headless month without refill override is unchanged", () => {
     const month = simulateMonth(21, "schedule-true");
-    expect(month.actuals.shippedKits).toBe(1800);
-    expect(month.cashCents).toBe(2_376_000);
-    expect(month.monthClose?.pnl.operatingProfitCents).toBe(3_268_240);
+    expect(month.actuals.shippedKits).toBe(1730);
+    expect(month.cashCents).toBe(2_152_000);
+    expect(month.monthClose?.pnl.operatingProfitCents).toBe(3_048_960);
   });
 });

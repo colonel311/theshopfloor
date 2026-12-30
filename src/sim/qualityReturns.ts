@@ -12,7 +12,8 @@ import { kitById, standardCostCard } from "./costing";
 import { patchKitQty, totalReturnKits, totalReworkKits, type KitInventory } from "./kitInventory";
 import { credit, debit, post } from "./ledger";
 import { addUnits, asCents, centsToUnits, laborUnits, scaleUnits, subCents, type Cents } from "./money";
-import { shiftCrewToMold } from "./player";
+import { setPendingCrewAtMold } from "./player";
+import { assertWeekPlanEditable } from "./weekPlan";
 import { TROOPER_KIT_ID } from "./secondKit";
 import type { SimState } from "./types";
 
@@ -59,6 +60,7 @@ export function setQualityReturnsResponse(
   state: SimState,
   responseId: QualityReturnsResponseId,
 ): SimState {
+  assertWeekPlanEditable(state);
   const prior = state.qualityReturns.response;
   let next: SimState = {
     ...state,
@@ -69,7 +71,7 @@ export function setQualityReturnsResponse(
     },
   };
   if (responseId === "rework-loop") {
-    next = shiftCrewToMold(next, -1);
+    next = setPendingCrewAtMold(next, Math.max(1, next.crew.atMold - 1));
   }
   const def = qualityReturnsCrisisEvent.responses.find((item) => item.id === responseId);
   const detail = def?.summary ?? responseId;

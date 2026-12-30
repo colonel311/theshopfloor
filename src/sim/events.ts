@@ -1,8 +1,11 @@
 import {
+  dedicatedPackBenchThroughputMultiplier,
+  dedicatedPackMinutesPerPackerPerDay,
   distributorSecondKitEvent,
   inlinePackLaborMultiplier,
   monthOneEvents,
   outsourcePackFeeCentsPerKit,
+  packagingResponseDefaultCrewAtMold,
   qualityReturnsCrisisEvent,
   retailerPackagingEvent,
   type PackagingResponseId,
@@ -13,7 +16,8 @@ import { kitById } from "./costing";
 import { log } from "./actors";
 import { credit, debit, post } from "./ledger";
 import { asCents, centsToUnits } from "./money";
-import { shiftCrewToMold } from "./player";
+import { emptyPendingCrewPlan, setPendingCrewAtMold } from "./player";
+import { assertWeekPlanEditable } from "./weekPlan";
 import {
   defaultQualityReturnsResponse,
   setQualityReturnsResponse,
@@ -39,6 +43,11 @@ export function packagingResponseActive(state: SimState): boolean {
   return state.packaging.response !== null;
 }
 
+/** Pack labor applies from day 1; outsource is the only zero-labor pack path. */
+export function packLaborEnforced(state: SimState): boolean {
+  return state.packaging.response !== "outsource-pack";
+}
+
 /** Share of the day’s labor pool that can pack kits (inline uses the whole team on the line). */
 export function packLaborShare(state: SimState): number {
   if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
@@ -48,32 +57,33 @@ export function packLaborShare(state: SimState): number {
 }
 
 export function packLaborMinutesPool(state: SimState): number {
-  return Math.floor(
-    state.industry.calendar.regularMinutesPerDay *
-      packLaborShare(state) *
-      state.crew.availability,
-  );
+  const avail = state.crew.availability;
+  if (packagingResponseActive(state) && state.packaging.response === "dedicated-pack") {
+    const perPacker = dedicatedPackMinutesPerPackerPerDay;
+    return Math.floor(
+      state.crew.atPack * perPacker * avail * dedicatedPackBenchThroughputMultiplier,
+    );
+  }
+  const dayMin = state.industry.calendar.regularMinutesPerDay * avail;
+  if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
+    return Math.floor(dayMin * state.crew.headcount);
+  }
+  return Math.floor(dayMin * Math.max(1, state.crew.atPack));
 }
 
 export function packLaborMinutesPerKit(state: SimState, kit: KitDef): number {
   const packStep = kit.routing.find((step) => step.stationId === "pack");
   const base = packStep?.laborMinutes ?? 0;
-  if (!packagingResponseActive(state)) {
-    return base;
-  }
-  if (state.packaging.response === "inline-pack") {
-    return Math.max(1, Math.round(base * inlinePackLaborMultiplier));
-  }
   if (state.packaging.response === "outsource-pack") {
     return 0;
+  }
+  if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
+    return Math.max(1, Math.round(base * inlinePackLaborMultiplier));
   }
   return base;
 }
 
 export function dailyPackCapacity(state: SimState): number {
-  if (!packagingResponseActive(state)) {
-    return Number.MAX_SAFE_INTEGER;
-  }
   if (state.packaging.response === "outsource-pack") {
     return Number.MAX_SAFE_INTEGER;
   }
@@ -97,6 +107,7 @@ export function setPackagingResponse(
   state: SimState,
   responseId: PackagingResponseId,
 ): SimState {
+  assertWeekPlanEditable(state);
   const prior = state.packaging.response;
   let next: SimState = {
     ...state,
@@ -106,10 +117,11 @@ export function setPackagingResponse(
       hintSeen: true,
     },
   };
-  if (responseId === "dedicated-pack") {
-    const targetMold = 1;
-    const delta = targetMold - next.crew.atMold;
-    next = shiftCrewToMold(next, delta);
+  const stagedMold = packagingResponseDefaultCrewAtMold[responseId];
+  if (stagedMold !== null) {
+    next = setPendingCrewAtMold(next, stagedMold);
+  } else {
+    next = { ...next, pendingCrew: emptyPendingCrewPlan() };
   }
   const def = retailerPackagingEvent.responses.find((item) => item.id === responseId);
   const detail = def?.summary ?? responseId;

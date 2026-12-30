@@ -152,7 +152,7 @@ export const miniaturesIndustry: IndustryDef = {
   baseScrapRate: 0.03,
   paceScrapPerTenth: 0.01,
   deferredScrapAdder: 0.04,
-  monthScheduleKits: [400, 450, 500, 450],
+  monthScheduleKits: [360, 420, 500, 450],
   supplierLeadDays: 2,
   safetyResinGrams: 120_000,
   starvation: {

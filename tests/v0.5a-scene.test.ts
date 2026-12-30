@@ -73,8 +73,8 @@ describe("v0.5a zoom scenes and input gating", () => {
 
   it("keeps golden headless month unchanged", () => {
     const month = simulateMonth(21, "schedule-true");
-    expect(month.actuals.shippedKits).toBe(1800);
-    expect(month.monthClose?.pnl.operatingProfitCents).toBe(3_268_240);
-    expect(month.cashCents).toBe(2_376_000);
+    expect(month.actuals.shippedKits).toBe(1730);
+    expect(month.monthClose?.pnl.operatingProfitCents).toBe(3_048_960);
+    expect(month.cashCents).toBe(2_152_000);
   });
 });

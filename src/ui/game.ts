@@ -15,6 +15,7 @@ import {
 } from "../sim";
 import {
   applyWeekPlan,
+  commitPendingCrewAtRunWeek,
   commitPendingOvertimeAtRunWeek,
   defaultWeekPlan,
   setMachinePace,
@@ -37,6 +38,7 @@ import { mountGameHeader } from "./header";
 import { mountShell } from "./shell";
 import { mountStarvationStrip } from "./starvationStrip";
 import { mountWeekBoardPlaceholder } from "./weekBoardPlaceholder";
+import { mountWeekPlanCrew } from "./weekPlanCrew";
 import { applyZoomSceneAttributes, runZoomTransition } from "./zoomTransition";
 
 type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
@@ -61,10 +63,12 @@ export function mountGame(root: HTMLElement): void {
   const playback = mountPlaybackBar();
   const starvation = mountStarvationStrip();
   const weekBoard = mountWeekBoardPlaceholder();
+  const weekPlanCrew = mountWeekPlanCrew();
   const popover = mountPopover(shell.stage, shell.canvas);
 
   shell.stage.insertBefore(header.root, shell.canvas);
   shell.stage.insertBefore(weekBoard.root, shell.canvas);
+  shell.stage.insertBefore(weekPlanCrew.root, shell.canvas);
   shell.stage.insertBefore(schedule.root, shell.canvas);
   shell.stage.insertBefore(starvation.root, shell.canvas);
   shell.stage.insertBefore(qualityReturnsPanel.root, shell.canvas);
@@ -83,6 +87,7 @@ export function mountGame(root: HTMLElement): void {
     state = next;
     if (phase === "week-plan") {
       schedule.setPlanState(state);
+      weekPlanCrew.sync(state);
       eventPanel.sync(state, !state.secondKit.arrived);
       secondKitPanel.sync(state, true);
       qualityReturnsPanel.sync(state, true);
@@ -91,6 +96,7 @@ export function mountGame(root: HTMLElement): void {
   }
 
   schedule.onPlanChange(apply);
+  weekPlanCrew.onChange(apply);
   eventPanel.onChange(apply);
   secondKitPanel.onChange(apply);
   qualityReturnsPanel.onChange(apply);
@@ -113,6 +119,7 @@ export function mountGame(root: HTMLElement): void {
       state = { ...state, weekPlan: { ...state.weekPlan, makeTarget: fresh.makeTarget } };
     }
     try {
+      state = commitPendingCrewAtRunWeek(state);
       state = commitPendingOvertimeAtRunWeek(state);
     } catch (err) {
       if (err instanceof WeekPlanLockedError) {
