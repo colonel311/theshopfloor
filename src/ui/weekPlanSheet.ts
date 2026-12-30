@@ -8,9 +8,7 @@ import {
   setPendingOvertimeWeeks,
   stagedAtMold,
 } from "../sim/player";
-import {
-  EVENT_SUMMARY_COMMITTED_LABEL,
-} from "./weekPlanEventModel";
+import { EVENT_SUMMARY_COMMITTED_LABEL } from "./weekPlanEventModel";
 import { isWeekPlanLocked, makeTargetShortfallWarning, WeekPlanLockedError } from "../sim/weekPlan";
 import type { SimState } from "../sim/types";
 import { mountPlanStepper } from "./planStepper";
@@ -108,11 +106,42 @@ function overtimeDisplay(state: SimState): string {
   return "None";
 }
 
+function makeLockedLabel(state: SimState): string {
+  const kits = plannedMakeKits(state);
+  if (state.weekPlan.makeTarget === "capacity") {
+    return `${kits} kits capacity`;
+  }
+  return `${kits} kits`;
+}
+
+function createStockColumn(labelText: string): {
+  col: HTMLElement;
+  value: HTMLElement;
+  sub: HTMLElement;
+} {
+  const col = document.createElement("div");
+  col.className = "plan-stock-col";
+
+  const label = document.createElement("span");
+  label.className = "plan-stock-col-label";
+  label.textContent = labelText;
+
+  const value = document.createElement("span");
+  value.className = "plan-stock-col-value tabular";
+
+  const sub = document.createElement("span");
+  sub.className = "plan-stock-col-sub tabular";
+
+  col.append(label, value, sub);
+  return { col, value, sub };
+}
+
 function createDecisionRow(labelText: string): {
   row: HTMLElement;
   label: HTMLElement;
   controlSlot: HTMLElement;
-  committed: HTMLElement;
+  interactive: HTMLElement;
+  lockedValue: HTMLElement;
 } {
   const row = document.createElement("div");
   row.className = "plan-decision-row";
@@ -124,12 +153,15 @@ function createDecisionRow(labelText: string): {
   const controlSlot = document.createElement("div");
   controlSlot.className = "plan-decision-control";
 
-  const committed = document.createElement("span");
-  committed.className = "event-summary-locked plan-decision-committed";
-  committed.textContent = EVENT_SUMMARY_COMMITTED_LABEL;
+  const lockedValue = document.createElement("span");
+  lockedValue.className = "plan-decision-locked-value tabular";
 
-  row.append(label, controlSlot, committed);
-  return { row, label, controlSlot, committed };
+  const interactive = document.createElement("div");
+  interactive.className = "plan-decision-interactive";
+
+  controlSlot.append(lockedValue, interactive);
+  row.append(label, controlSlot);
+  return { row, label, controlSlot, interactive, lockedValue };
 }
 
 /** Week-plan decision sheet: stock readouts and Make, resin, overtime, crew controls. */
@@ -141,35 +173,44 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
   const stockStrip = document.createElement("div");
   stockStrip.className = "plan-stock-strip";
 
-  const resinReadout = document.createElement("span");
-  resinReadout.className = "plan-stock-item tabular";
+  const resinCol = createStockColumn("Resin");
+  const finishedCol = createStockColumn("Finished kits");
+  const dueCol = createStockColumn("Due");
+  stockStrip.append(resinCol.col, finishedCol.col, dueCol.col);
 
-  const finishedReadout = document.createElement("span");
-  finishedReadout.className = "plan-stock-item tabular";
-
-  const dueReadout = document.createElement("span");
-  dueReadout.className = "plan-stock-item tabular";
-
-  stockStrip.append(resinReadout, finishedReadout, dueReadout);
+  const sheetMeta = document.createElement("div");
+  sheetMeta.className = "plan-sheet-meta";
+  const sheetCommitted = document.createElement("span");
+  sheetCommitted.className = "plan-sheet-committed";
+  sheetCommitted.textContent = EVENT_SUMMARY_COMMITTED_LABEL;
+  sheetCommitted.hidden = true;
+  sheetMeta.append(sheetCommitted);
 
   const decisions = document.createElement("div");
   decisions.className = "plan-decisions";
 
   const makeRow = createDecisionRow("Make");
   const makeStepper = mountPlanStepper("Make fewer kits", "Make more kits");
-  makeRow.controlSlot.append(makeStepper.root);
+  makeRow.interactive.append(makeStepper.root);
 
   const resinRow = createDecisionRow("Order resin");
   const resinStepper = mountPlanStepper("Order less resin", "Order more resin");
-  resinRow.controlSlot.append(resinStepper.root);
+  resinRow.interactive.append(resinStepper.root);
 
   const otRow = createDecisionRow("Overtime");
   const otStepper = mountPlanStepper("Less overtime", "More overtime");
-  otRow.controlSlot.append(otStepper.root);
+  otRow.interactive.append(otStepper.root);
 
   const crewRow = createDecisionRow("Crew");
-  const crewControl = document.createElement("div");
-  crewControl.className = "crew-balancer";
+  const crewBalancerBlock = document.createElement("div");
+  crewBalancerBlock.className = "crew-balancer-block";
+
+  const crewBalancerMain = document.createElement("div");
+  crewBalancerMain.className = "crew-balancer-main";
+
+  const crewPlacePrompt = document.createElement("span");
+  crewPlacePrompt.className = "crew-place-prompt";
+  crewPlacePrompt.textContent = "Place your crew";
 
   const crewMoldText = document.createElement("span");
   crewMoldText.className = "crew-balancer-end tabular";
@@ -189,29 +230,23 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
   const crewPackText = document.createElement("span");
   crewPackText.className = "crew-balancer-end tabular";
 
+  const crewArrows = document.createElement("div");
+  crewArrows.className = "crew-balancer-arrows";
+  crewArrows.append(crewToMold, crewToPack);
+
+  crewBalancerMain.append(crewPlacePrompt, crewMoldText, crewArrows, crewPackText);
+
   const crewSplitBar = document.createElement("div");
   crewSplitBar.className = "crew-split-bar";
   const crewSplitFillDiv = document.createElement("div");
   crewSplitFillDiv.className = "crew-split-fill";
   crewSplitBar.append(crewSplitFillDiv);
 
-  const crewArrows = document.createElement("div");
-  crewArrows.className = "crew-balancer-arrows";
-  crewArrows.append(crewToMold, crewToPack);
-
-  const crewBalancerMain = document.createElement("div");
-  crewBalancerMain.className = "crew-balancer-main";
-  crewBalancerMain.append(crewMoldText, crewArrows, crewPackText);
-
-  const crewUnassigned = document.createElement("span");
-  crewUnassigned.className = "crew-unassigned";
-  crewUnassigned.textContent = "Place your crew";
-
-  crewControl.append(crewUnassigned, crewBalancerMain, crewSplitBar);
-  crewRow.controlSlot.append(crewControl);
+  crewBalancerBlock.append(crewBalancerMain, crewSplitBar);
+  crewRow.interactive.append(crewBalancerBlock);
 
   decisions.append(makeRow.row, resinRow.row, otRow.row, crewRow.row);
-  root.append(stockStrip, decisions);
+  root.append(stockStrip, sheetMeta, decisions);
 
   let planState: SimState | null = null;
   let listener: ((next: SimState) => void) | null = null;
@@ -322,13 +357,21 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
   crewToPack.addEventListener("click", () => adjustMold(-1));
   crewToMold.addEventListener("click", () => adjustMold(1));
 
-  function syncRowLocked(
+  function setRowLocked(
     locked: boolean,
-    controlSlot: HTMLElement,
-    committed: HTMLElement,
+    interactive: HTMLElement,
+    lockedValue: HTMLElement,
+    text: string,
   ): void {
-    controlSlot.hidden = locked;
-    committed.hidden = !locked;
+    if (locked) {
+      interactive.hidden = true;
+      lockedValue.hidden = false;
+      lockedValue.textContent = text;
+    } else {
+      interactive.hidden = false;
+      lockedValue.hidden = true;
+      lockedValue.textContent = "";
+    }
   }
 
   function sync(state: SimState, phase: WeekPlanSheetPhase): void {
@@ -343,19 +386,24 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     const locked = isWeekPlanLocked(state);
     const interactive = phase === "week-plan" && !locked;
 
+    sheetCommitted.hidden = !locked;
+
     const needGrams = resinNeedGrams(state);
     const onHandGrams = state.inventory.resinGrams;
     const shortGrams = Math.max(0, needGrams - onHandGrams);
-    if (shortGrams > 0) {
-      resinReadout.className = "plan-stock-item tabular plan-stock-short";
-      resinReadout.textContent = `Resin ${formatKg(onHandGrams)} on hand, ${formatKg(needGrams)} for plan. Short ${formatKg(shortGrams)}`;
-    } else {
-      resinReadout.className = "plan-stock-item tabular";
-      resinReadout.textContent = `Resin ${formatKg(onHandGrams)} on hand, ${formatKg(needGrams)} for plan`;
-    }
+    resinCol.value.textContent = formatKg(onHandGrams);
+    finishedCol.value.textContent = `${state.inventory.finishedKits} kits`;
+    dueCol.value.textContent = `${state.weekDue} kits`;
+    finishedCol.sub.textContent = "";
+    dueCol.sub.textContent = "";
 
-    finishedReadout.textContent = `Finished kits ${state.inventory.finishedKits}`;
-    dueReadout.textContent = `Due this week ${state.weekDue} kits`;
+    resinCol.value.classList.toggle("is-short", shortGrams > 0);
+    resinCol.sub.classList.toggle("is-short", shortGrams > 0);
+    if (shortGrams > 0) {
+      resinCol.sub.textContent = `Short ${formatKg(shortGrams)}`;
+    } else {
+      resinCol.sub.textContent = `Need ${formatKg(needGrams)}`;
+    }
 
     const makeKits = plannedMakeKits(state);
     const makeLabel =
@@ -377,20 +425,23 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     const crewComplete = crewAssignmentComplete(state);
     const headcount = state.crew.headcount;
 
-    crewBalancerMain.hidden = false;
     if (!crewComplete && !locked) {
-      crewUnassigned.hidden = false;
+      crewPlacePrompt.hidden = false;
+      crewMoldText.hidden = true;
+      crewPackText.hidden = true;
+      crewArrows.hidden = false;
       crewRow.label.title = "";
-      crewMoldText.textContent = "Mold –";
-      crewPackText.textContent = "– Pack";
       crewSplitBar.hidden = true;
     } else {
-      crewUnassigned.hidden = true;
+      crewPlacePrompt.hidden = true;
+      crewMoldText.hidden = false;
+      crewArrows.hidden = false;
+      crewPackText.hidden = false;
       const moldN = mold ?? 0;
       const packN = headcount - moldN;
       crewMoldText.textContent = `Mold ${moldN}`;
       crewPackText.textContent = `${packN} Pack`;
-      if (crewComplete && mold !== null) {
+      if (crewComplete && mold !== null && !locked) {
         crewRow.label.title = crewHintTooltip(state, mold) ?? "";
       } else {
         crewRow.label.title = "";
@@ -403,10 +454,20 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
       }
     }
 
-    syncRowLocked(locked, makeRow.controlSlot, makeRow.committed);
-    syncRowLocked(locked, resinRow.controlSlot, resinRow.committed);
-    syncRowLocked(locked, otRow.controlSlot, otRow.committed);
-    syncRowLocked(locked, crewRow.controlSlot, crewRow.committed);
+    const crewLockedLabel =
+      mold !== null && (crewComplete || locked)
+        ? `${mold} Mold, ${headcount - mold} Pack`
+        : "—";
+
+    setRowLocked(locked, makeRow.interactive, makeRow.lockedValue, makeLockedLabel(state));
+    setRowLocked(
+      locked,
+      resinRow.interactive,
+      resinRow.lockedValue,
+      `${orderKg} kg`,
+    );
+    setRowLocked(locked, otRow.interactive, otRow.lockedValue, overtimeDisplay(state));
+    setRowLocked(locked, crewRow.interactive, crewRow.lockedValue, crewLockedLabel);
 
     if (interactive) {
       const displayKits = makeDisplayKits(state);

@@ -110,8 +110,13 @@ describe("week plan sheet UI", () => {
     state = advanceDay(state);
     sheet.sync(state, "playback");
 
-    const committed = sheet.root.querySelectorAll(".plan-decision-committed:not([hidden])");
-    expect(committed.length).toBe(4);
+    expect(
+      sheet.root.querySelector(".plan-sheet-committed:not([hidden])")?.textContent,
+    ).toBe("Committed");
+    const lockedValues = sheet.root.querySelectorAll(
+      ".plan-decision-locked-value:not([hidden])",
+    );
+    expect(lockedValues.length).toBe(4);
     const interactive = sheet.root.querySelector<HTMLButtonElement>(
       ".plan-stepper-btn:not([disabled])",
     );
@@ -131,8 +136,8 @@ describe("week plan sheet UI", () => {
     sheet.sync(state, "week-plan");
     expect(sheet.root.textContent).toContain("Mold 3");
     expect(
-      (sheet.root.querySelector(".plan-decision-control") as HTMLElement).hidden,
-    ).toBe(false);
+      sheet.root.querySelector(".plan-decision-interactive:not([hidden])"),
+    ).not.toBeNull();
   });
 
   it("puts packaging crew hint on crew label tooltip when split differs", () => {

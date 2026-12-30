@@ -374,17 +374,62 @@ button.menu-item {
 
 .plan-stock-strip {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   gap: 4px;
   margin-bottom: 8px;
-  font-family: "IBM Plex Mono", monospace;
-  font-size: 12px;
-  line-height: 1.35;
-  color: var(--phosphor-muted);
 }
 
-.plan-stock-short {
+.plan-stock-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+}
+
+.plan-stock-col-label {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--phosphor-muted);
+  white-space: nowrap;
+}
+
+.plan-stock-col-value {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 20px;
+  line-height: 1.1;
+  color: #e6faec;
+  white-space: nowrap;
+}
+
+.plan-stock-col-value.is-short {
   color: var(--amber);
+}
+
+.plan-stock-col-sub {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--phosphor-muted);
+  white-space: nowrap;
+}
+
+.plan-stock-col-sub.is-short {
+  color: var(--amber);
+}
+
+.plan-sheet-meta {
+  margin-bottom: 4px;
+}
+
+.plan-sheet-committed {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--phosphor-muted);
 }
 
 .plan-decisions {
@@ -418,10 +463,23 @@ button.menu-item {
   min-height: 44px;
 }
 
-.plan-decision-committed {
-  flex: 0 0 96px;
-  width: 96px;
-  max-width: 96px;
+.plan-decision-interactive {
+  width: 100%;
+  max-width: 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.plan-decision-locked-value {
+  width: 100%;
+  max-width: 200px;
+  text-align: right;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 15px;
+  line-height: 1.2;
+  color: var(--phosphor);
+  white-space: nowrap;
 }
 
 .plan-stepper {
@@ -465,22 +523,13 @@ button.menu-item {
   color: var(--phosphor);
 }
 
-.crew-balancer {
+.crew-balancer-block {
   width: 100%;
-  max-width: 220px;
+  max-width: 200px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
-}
-
-.crew-unassigned {
-  font-family: "Share Tech Mono", monospace;
-  font-size: 14px;
-  color: var(--amber);
-  min-height: 44px;
-  display: flex;
-  align-items: center;
 }
 
 .crew-balancer-main {
@@ -490,6 +539,17 @@ button.menu-item {
   gap: 8px;
   width: 100%;
   min-height: 44px;
+}
+
+.crew-place-prompt {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--amber);
+  white-space: nowrap;
 }
 
 .crew-balancer-end {
@@ -617,7 +677,8 @@ button.menu-item {
 }
 
 .plan-row .btn-primary:disabled {
-  opacity: 0.45;
+  opacity: 0.35;
+  box-shadow: none;
   cursor: not-allowed;
 }
 
