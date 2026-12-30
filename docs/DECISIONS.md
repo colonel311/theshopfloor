@@ -26,7 +26,7 @@ Customer demand stays `monthScheduleKits` `[400, 450, 500, 450]`. Packaging thro
 
 **Data shape:** `WeekForecast` — `dueKits`, `projectedMade`, `projectedShipped`, `projectedShortfall`, `bottleneck` (`mold` | `pack` | `resin` | `crew-unassigned` | `cash` | `none`), `perDay[]` with `limitedBy`, `projectedOtMinutes`, `projectedOutsourceFeeCents`, `projectedScrapKits`, `notes[]`.
 
-**Pure fn:** `forecastWeek(state)` clones state, applies staged `pendingCrew` / `pendingOvertime` on the copy only, runs five production days with **expected** scrap (not RNG). Input state is unchanged. No ledger or log writes on the real state.
+**Pure fn:** `forecastWeek(state)` clones state, runs five **`advanceDay`** calls with `randomness: "expected"` on the copy only (staged crew/OT commit at day 0 inside `advanceDay`). Expected mode uses deterministic scrap rates and does not advance RNG. Input state is unchanged.
 
 **UI:** bare placeholder format in `src/ui/weekPlanForecast.ts`; `#week-plan-forecast` on the schedule strip updates during week-plan.
 
