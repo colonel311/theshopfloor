@@ -92,6 +92,12 @@ export interface WeekPlan {
   readonly runOrder: RunOrder;
 }
 
+/** Week-board overtime intent before Run week; does not affect sim until committed. */
+export interface PendingOvertimePlan {
+  readonly weeks: number;
+  readonly minutesPerWeek: number;
+}
+
 export interface Clock {
   readonly monthIndex: number;
   readonly weekIndex: number;
@@ -325,6 +331,7 @@ export interface SimState {
   readonly playerMaintenanceDefer: boolean;
   readonly overtimeCommittedWeeksRemaining: number;
   readonly overtimeCommittedMinutesPerWeek: number;
+  readonly pendingOvertime: PendingOvertimePlan;
   readonly consecutiveOvertimeCommits: number;
   readonly consecutiveOvertimeWeeks: number;
   readonly weekResinOrderPlaced: boolean;

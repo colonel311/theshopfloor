@@ -1,4 +1,4 @@
-import type { SimState, WeekPlan } from "./types";
+import type { PendingOvertimePlan, SimState, WeekPlan } from "./types";
 import { log } from "./actors";
 import { assertFloorTweaksAllowed } from "./scene";
 import { assertWeekPlanEditable } from "./weekPlan";
@@ -12,6 +12,10 @@ const PACE_MIN = 0.7;
 const PACE_MAX = 1.4;
 export const DEFAULT_OVERTIME_MINUTES_PER_WEEK = 60;
 export { OVERTIME_MORALE_TUNING, overtimeCommitMoraleHit } from "./overtimeMorale";
+
+export function emptyPendingOvertimePlan(): PendingOvertimePlan {
+  return { weeks: 0, minutesPerWeek: DEFAULT_OVERTIME_MINUTES_PER_WEEK };
+}
 
 export function defaultCrew(headcount: number): SimState["crew"] {
   const atMold = Math.max(2, headcount - 1);
@@ -88,6 +92,38 @@ export function weeklyOvertimeMinutes(state: SimState): number {
     return state.overtimeCommittedMinutesPerWeek;
   }
   return state.weekPlan.overtimeMinutes;
+}
+
+export function setPendingOvertimeWeeks(
+  state: SimState,
+  weeks: number,
+  minutesPerWeek = DEFAULT_OVERTIME_MINUTES_PER_WEEK,
+): SimState {
+  assertWeekPlanEditable(state);
+  if (state.overtimeCommittedWeeksRemaining > 0) {
+    return state;
+  }
+  const w = Math.max(0, Math.floor(weeks));
+  const minutes = clamp(minutesPerWeek, 1, 240);
+  return {
+    ...state,
+    pendingOvertime:
+      w > 0
+        ? { weeks: w, minutesPerWeek: minutes }
+        : emptyPendingOvertimePlan(),
+  };
+}
+
+/** Applies staged overtime once at Run week; clears pending either way. */
+export function commitPendingOvertimeAtRunWeek(state: SimState): SimState {
+  assertWeekPlanEditable(state);
+  const pending = state.pendingOvertime;
+  let next: SimState = { ...state, pendingOvertime: emptyPendingOvertimePlan() };
+  if (pending.weeks > 0 && state.overtimeCommittedWeeksRemaining === 0) {
+    next = commitOvertimeWeeks(state, pending.weeks, pending.minutesPerWeek);
+    next = { ...next, pendingOvertime: emptyPendingOvertimePlan() };
+  }
+  return next;
 }
 
 export function commitOvertimeWeeks(
