@@ -1,6 +1,9 @@
 import { miniaturesIndustry, type ActorId, type IndustryDef } from "../data/miniatures";
 import { log, runWeeklyActors } from "./actors";
 import {
+  inlinePackMoldLaborMultiplierFor,
+  inlinePackScrapAdder,
+  moldCapacityMultiplier,
   packLaborEnforced,
   packLaborMinutesPerKit,
   packLaborMinutesPool,
@@ -446,7 +449,9 @@ function produceDay(state: SimState): SimState {
   const run = state.productionRun;
   const kit = kitById(state.industry, run.kitId);
   const gramsEach = resinGramsPerKit(kit);
-  const laborEach = laborMinutesPerKit(kit);
+  const laborEach = Math.round(
+    laborMinutesPerKit(kit) * inlinePackMoldLaborMultiplierFor(state),
+  );
   const changeover = changeoverMinutes(
     kitCountForChangeover(state),
     state.machine.currentKitId,
@@ -469,7 +474,7 @@ function produceDay(state: SimState): SimState {
   const downtime = maintenanceDowntimeMinutes(state);
   const machineAvailable = Math.max(0, regularMachine + overtimeMinutes - changeover - downtime);
   const cycle = Math.max(1, Math.round(state.industry.cycleMinutes / state.weekPlan.pace));
-  const capacity = Math.floor(machineAvailable / cycle);
+  const capacity = Math.floor((machineAvailable / cycle) * moldCapacityMultiplier(state));
   const remainingGood =
     state.weekPlan.makeTarget === "capacity"
       ? capacity
@@ -477,6 +482,7 @@ function produceDay(state: SimState): SimState {
   const scrapRate = Math.min(
     0.6,
     state.industry.baseScrapRate +
+      inlinePackScrapAdder(state) +
       (qualityReturnsActive(state) ? 0 : state.weekPlan.scrapBias) +
       state.starvation.scrapAdder +
       Math.max(0, state.weekPlan.pace - 1) * state.industry.paceScrapPerTenth * 10,
@@ -1160,7 +1166,7 @@ export function dailyCapacity(state: SimState): number {
     state.industry.calendar.regularMinutesPerDay * state.crew.availability,
   );
   const cycle = Math.max(1, Math.round(state.industry.cycleMinutes / state.weekPlan.pace));
-  return Math.floor(regularMachine / cycle);
+  return Math.floor((regularMachine / cycle) * moldCapacityMultiplier(state));
 }
 
 function inboundGrams(state: SimState): number {

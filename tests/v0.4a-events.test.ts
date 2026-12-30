@@ -64,8 +64,18 @@ describe("v0.4a retailer packaging event", () => {
     expect(outsource.actuals.packagingFeeCents).toBeGreaterThan(0);
     expect(dedicated.actuals.packagingFeeCents).toBe(0);
     expect(inline.actuals.packagingFeeCents).toBe(0);
+    expect(inline.actuals.scrapKits).toBeGreaterThan(outsource.actuals.scrapKits);
+    expect(outsource.monthClose!.pnl.operatingProfitCents).not.toBe(
+      inline.monthClose!.pnl.operatingProfitCents,
+    );
     expect(outsource.monthClose!.pnl.operatingProfitCents).not.toBe(
       dedicated.monthClose!.pnl.operatingProfitCents,
     );
+    const ops = new Set([
+      dedicated.monthClose!.pnl.operatingProfitCents,
+      outsource.monthClose!.pnl.operatingProfitCents,
+      inline.monthClose!.pnl.operatingProfitCents,
+    ]);
+    expect(ops.size).toBe(3);
   });
 });

@@ -46,7 +46,13 @@ export function applyGoodPackagingPolicy(
   }
   if (response === "inline-pack") {
     if (state.clock.weekIndex === 2 || state.clock.weekIndex === 3) {
-      return setPendingCrewAtMold(state, 3);
+      state = setPendingCrewAtMold(state, 3);
+    }
+    if (state.clock.weekIndex === 2) {
+      return setPendingOvertimeWeeks(state, 1, 90);
+    }
+    if (state.clock.weekIndex === 3) {
+      return setPendingOvertimeWeeks(state, 1, 150);
     }
   }
   if (response === "outsource-pack" && state.clock.weekIndex === 1) {

@@ -124,7 +124,12 @@ describe("accounting tie-out", () => {
       materials: [{ ...miniaturesIndustry.materials[0], standardPriceCentsPerKg: 333 }],
     };
     const materialMonth = simulateMonth(21, "schedule-true", material);
-    expect(varianceNetUnits(materialMonth, "Raw inventory issue rounding", "materialUsageVariance")).not.toBe(0);
+    expect(
+      varianceNetUnits(materialMonth, "Raw inventory receipt rounding", "materialPriceVariance"),
+    ).toBeGreaterThan(0);
+    expect(varianceNetUnits(materialMonth, "Raw inventory issue rounding", "materialUsageVariance")).toBe(
+      1,
+    );
     expect(varianceNetUnits(materialMonth, "WIP material rounding", "materialUsageVariance")).not.toBe(0);
     expectRoundingTrueUp(
       materialMonth,

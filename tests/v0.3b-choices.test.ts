@@ -59,7 +59,7 @@ describe("v0.3b working choices", () => {
     expect(state.clock.dayIndex).toBe(0);
     const inboundBefore = state.inbound.length;
     const orderDay = state.clock.dayNumber;
-    const refillGrams = 500_000;
+    const refillGrams = 150_000;
     state = applyWeekPlan(state, { materialRefillGrams: refillGrams });
     expect(state.inbound.length).toBe(inboundBefore);
     state = advanceDay(state);

@@ -83,7 +83,7 @@ export type {
 } from "./scene";
 export { projectDebug, projectFloor } from "./views";
 export { balances, journalImbalance, trialBalanceTotals } from "./ledger";
-export { assertLedgerTies, inventoryLedgerCents } from "./statements";
+export { assertBridgeTies, assertLedgerTies, inventoryLedgerCents } from "./statements";
 export {
   packLaborMinutesPerKit,
   packLaborMinutesPool,

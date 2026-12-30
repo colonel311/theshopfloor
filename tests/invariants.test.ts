@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertLedgerTies, createSim, journalImbalance, simulateMonth } from "../src/sim";
+import { assertBridgeTies, assertLedgerTies, createSim, journalImbalance, simulateMonth } from "../src/sim";
 import { advanceDay } from "../src/sim";
 import { setPackagingResponse } from "../src/sim/events";
 import {
@@ -33,6 +33,7 @@ describe("ledger invariants", () => {
         const month = simulatePackagingMonth({ seed, response, policy: "good" });
         expect(month.finished).toBe(true);
         assertLedgerTies(month);
+        assertBridgeTies(month);
         assertEveryJournalBalances(month);
       });
 

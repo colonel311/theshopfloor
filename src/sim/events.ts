@@ -2,6 +2,9 @@ import {
   dedicatedPackBenchMinutesPerKit,
   distributorSecondKitEvent,
   inlinePackLaborMultiplier,
+  inlinePackMoldCapacityMultiplier,
+  inlinePackMoldLaborMultiplier,
+  inlinePackScrapRateAdder,
   monthOneEvents,
   outsourcePackFeeCentsPerKit,
   packagingResponseDefaultCrewAtMold,
@@ -265,6 +268,27 @@ export function shouldShowPackagingPanel(state: SimState): boolean {
 
 function lastCustomerCause(state: SimState): string | null {
   return state.actors.find((item) => item.id === "customers")?.lastDecisionId ?? null;
+}
+
+export function moldCapacityMultiplier(state: SimState): number {
+  if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
+    return inlinePackMoldCapacityMultiplier;
+  }
+  return 1;
+}
+
+export function inlinePackScrapAdder(state: SimState): number {
+  if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
+    return inlinePackScrapRateAdder;
+  }
+  return 0;
+}
+
+export function inlinePackMoldLaborMultiplierFor(state: SimState): number {
+  if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
+    return inlinePackMoldLaborMultiplier;
+  }
+  return 1;
 }
 
 export function packPressureRatio(state: SimState, wipKits: number): number {

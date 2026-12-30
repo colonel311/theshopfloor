@@ -65,7 +65,7 @@ export const retailerPackagingEvent: EventDef = {
     {
       id: "inline-pack",
       label: "Pack inline, slower pace",
-      summary: "Same line, more pack minutes per kit.",
+      summary: "Pack on the molding line; the press runs slower while boxes get sealed.",
     },
   ],
 };
@@ -104,6 +104,15 @@ export const outsourcePackFeeCentsPerKit = 58;
 
 /** Inline pack labor multiplier vs standard routing. */
 export const inlinePackLaborMultiplier = 1.4;
+
+/** Mold minutes scale while packing on the shared line (slow-burn throughput cost). */
+export const inlinePackMoldCapacityMultiplier = 0.92;
+
+/** Mold labor minutes scale on the shared line (hand packing steals press attention). */
+export const inlinePackMoldLaborMultiplier = 1.06;
+
+/** Extra scrap probability while troopers are packed on the molding line. */
+export const inlinePackScrapRateAdder = 0.008;
 
 /** Dedicated retail bench: pack minutes per kit (faster sealing than floor boxing). */
 export const dedicatedPackBenchMinutesPerKit: Readonly<Record<"trooper" | "captain", number>> = {
