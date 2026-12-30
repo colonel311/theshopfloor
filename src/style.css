@@ -471,7 +471,7 @@ button.menu-item {
   align-items: flex-end;
 }
 
-.plan-decision-interactive:has(.crew-balancer-block) {
+.plan-decision-interactive-crew {
   max-width: 236px;
 }
 
@@ -529,7 +529,6 @@ button.menu-item {
 
 .crew-balancer-block {
   width: 100%;
-  max-width: 236px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -537,40 +536,34 @@ button.menu-item {
 }
 
 .crew-balancer-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px 44px minmax(0, 1fr);
-  column-gap: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
   width: 100%;
   min-height: 44px;
+}
+
+.crew-readout {
+  flex: 1 1 auto;
+  min-width: 72px;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 44px;
+}
+
+.crew-readout.is-unassigned {
+  justify-content: center;
 }
 
 .crew-place-prompt {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  justify-self: start;
-  box-sizing: border-box;
-  width: calc(100% - 104px);
-  max-width: calc(100% - 104px);
-  text-align: center;
   font-family: "Share Tech Mono", monospace;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.2;
   color: var(--amber);
   white-space: nowrap;
-  pointer-events: none;
-}
-
-.crew-slot-mold {
-  grid-column: 1;
-  grid-row: 1;
-  justify-self: end;
-}
-
-.crew-slot-pack {
-  grid-column: 4;
-  grid-row: 1;
-  justify-self: start;
 }
 
 .crew-balancer-end {
@@ -581,8 +574,7 @@ button.menu-item {
 }
 
 .crew-balancer-arrows {
-  grid-column: 2 / 4;
-  grid-row: 1;
+  flex: 0 0 auto;
   display: flex;
   gap: 8px;
 }

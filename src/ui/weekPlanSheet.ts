@@ -205,15 +205,20 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
   const crewBalancerBlock = document.createElement("div");
   crewBalancerBlock.className = "crew-balancer-block";
 
+  crewRow.interactive.classList.add("plan-decision-interactive-crew");
+
   const crewBalancerMain = document.createElement("div");
   crewBalancerMain.className = "crew-balancer-main";
+
+  const crewReadout = document.createElement("span");
+  crewReadout.className = "crew-readout";
 
   const crewPlacePrompt = document.createElement("span");
   crewPlacePrompt.className = "crew-place-prompt";
   crewPlacePrompt.textContent = "Place your crew";
 
   const crewMoldText = document.createElement("span");
-  crewMoldText.className = "crew-balancer-end crew-slot-mold tabular";
+  crewMoldText.className = "crew-balancer-end tabular";
 
   const crewToPack = document.createElement("button");
   crewToPack.type = "button";
@@ -228,13 +233,14 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
   crewToMold.setAttribute("aria-label", "Move one person to mold");
 
   const crewPackText = document.createElement("span");
-  crewPackText.className = "crew-balancer-end crew-slot-pack tabular";
+  crewPackText.className = "crew-balancer-end tabular";
 
   const crewArrows = document.createElement("div");
   crewArrows.className = "crew-balancer-arrows";
   crewArrows.append(crewToMold, crewToPack);
 
-  crewBalancerMain.append(crewPlacePrompt, crewMoldText, crewArrows, crewPackText);
+  crewReadout.append(crewPlacePrompt, crewMoldText, crewPackText);
+  crewBalancerMain.append(crewReadout, crewArrows);
 
   const crewSplitBar = document.createElement("div");
   crewSplitBar.className = "crew-split-bar";
@@ -426,25 +432,17 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     const headcount = state.crew.headcount;
 
     if (!crewComplete && !locked) {
+      crewReadout.classList.add("is-unassigned");
       crewPlacePrompt.hidden = false;
-      const reserveMold = Math.ceil(headcount / 2);
-      const reservePack = headcount - reserveMold;
-      crewMoldText.hidden = false;
-      crewPackText.hidden = false;
-      crewMoldText.style.visibility = "hidden";
-      crewPackText.style.visibility = "hidden";
-      crewMoldText.textContent = `Mold ${reserveMold}`;
-      crewPackText.textContent = `${reservePack} Pack`;
-      crewArrows.hidden = false;
+      crewMoldText.hidden = true;
+      crewPackText.hidden = true;
       crewRow.label.title = "";
       crewSplitBar.hidden = true;
     } else {
+      crewReadout.classList.remove("is-unassigned");
       crewPlacePrompt.hidden = true;
       crewMoldText.hidden = false;
-      crewMoldText.style.visibility = "";
-      crewArrows.hidden = false;
       crewPackText.hidden = false;
-      crewPackText.style.visibility = "";
       const moldN = mold ?? 0;
       const packN = headcount - moldN;
       crewMoldText.textContent = `Mold ${moldN}`;
