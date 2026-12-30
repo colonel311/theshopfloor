@@ -408,86 +408,64 @@ button.menu-item {
   min-height: 42px;
 }
 
-.events-stack {
-  position: relative;
-  z-index: 1;
-  flex: 0 0 auto;
+.event-summaries {
+  flex: 1 1 100%;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 0 0 8px;
+  gap: 8px;
 }
 
-.events-stack .event-panel {
-  padding: 0 24px;
+.event-summary-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
 }
 
-.stage.events-busy .schedule-weeks {
-  margin-bottom: 2px;
-}
-
-.stage.events-busy .plan-row {
-  margin: 2px 0 0;
-}
-
-.stage.events-busy .plan-row .btn-secondary {
-  min-height: 38px;
-  font-size: 14px;
-}
-
-.stage.events-busy .plan-row .btn-primary {
+.event-summary-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   min-height: 44px;
-  padding: 8px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  background: var(--secondary-fill);
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.stage.events-busy .events-stack {
-  gap: 10px;
-}
-
-.stage.events-busy .event-title {
-  margin-bottom: 4px;
-  font-size: 17px;
-}
-
-.stage.events-busy .event-body {
-  margin-bottom: 4px;
-  font-size: 13px;
-  line-height: 1.3;
-}
-
-.stage.events-busy .hint-link {
-  margin-bottom: 6px;
-  font-size: 13px;
-}
-
-.stage.events-busy .event-choices {
-  gap: 5px;
-}
-
-.stage.events-busy .event-choices .btn-secondary {
-  min-height: 40px;
-  font-size: 14px;
-  padding: 6px 10px;
-}
-
-.event-panel {
-  flex: 0 0 auto;
-  padding: 0 24px 8px;
-  font-size: 14px;
-}
-
-.event-title {
-  margin: 0 0 6px;
+.event-summary-title {
   font-family: "Share Tech Mono", monospace;
-  font-size: 18px;
-  font-weight: 400;
+  font-size: 14px;
   color: var(--phosphor);
 }
 
-.event-body {
-  margin: 0 0 6px;
+.event-summary-pick {
+  font-size: 13px;
   color: var(--phosphor-muted);
-  line-height: 1.35;
+}
+
+.event-summary-change {
+  flex: 0 0 auto;
+  min-width: 72px;
+  min-height: 44px;
+  padding: 8px 10px;
+}
+
+.run-gate-reason {
+  flex: 1 1 100%;
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--phosphor-muted);
+}
+
+.plan-row .btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .event-hint {
@@ -496,10 +474,94 @@ button.menu-item {
   line-height: 1.35;
 }
 
-.event-routing {
-  margin: 8px 0 0;
-  font-size: 13px;
+.event-modal-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 20px;
+}
+
+.event-modal-layer[hidden] {
+  display: none;
+}
+
+.event-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(7, 17, 11, 0.72);
+}
+
+.event-modal {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 360px);
+  max-height: min(92%, 520px);
+  overflow: auto;
+  padding: 16px 18px;
+  background: #07110b;
+  border: 1px solid #1c3e2a;
+  font-size: 14px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .event-modal-layer:not([hidden]) {
+    animation: event-modal-fade 180ms ease;
+  }
+
+  .event-modal {
+    animation: event-modal-rise 180ms ease;
+  }
+}
+
+@keyframes event-modal-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes event-modal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.event-modal-title {
+  margin: 0 0 8px;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--phosphor);
+}
+
+.event-modal-body {
+  margin: 0 0 8px;
   color: var(--phosphor-muted);
+  line-height: 1.35;
+}
+
+.event-modal-reopen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.event-modal-reopen .btn-secondary {
+  flex: 1 1 calc(50% - 4px);
+  min-height: 42px;
 }
 
 .hint-link {
@@ -787,7 +849,7 @@ html.debug-page #app {
   display: none;
 }
 
-.stage:has(.events-stack .event-panel:not([hidden])) .week-board-placeholder {
+.frame:has(.event-modal-layer:not([hidden])) .week-board-placeholder {
   display: none;
 }
 

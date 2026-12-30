@@ -5,8 +5,10 @@ import { makeTargetShortfallWarning, WeekPlanLockedError } from "../sim/weekPlan
 
 export interface ScheduleStrip {
   readonly root: HTMLElement;
+  readonly eventSummaryHost: HTMLElement;
   update(view: FloorView, phase: "week-plan" | "playback" | "week-review" | "month-complete"): void;
   setPlanState(state: SimState): void;
+  setRunWeekGate(blocked: boolean, reason: string): void;
   onPlanChange(handler: (next: SimState) => void): void;
   onRunWeek(handler: () => void): void;
 }
@@ -68,7 +70,14 @@ export function mountScheduleStrip(): ScheduleStrip {
   runBtn.className = "btn-primary";
   runBtn.textContent = "Run week";
 
-  planRow.append(makeLine, otLockLine, ot1Btn, ot2Btn, runBtn);
+  const eventSummaryHost = document.createElement("div");
+  eventSummaryHost.className = "event-summaries";
+
+  const runGateLine = document.createElement("p");
+  runGateLine.className = "run-gate-reason";
+  runGateLine.hidden = true;
+
+  planRow.append(makeLine, otLockLine, ot1Btn, ot2Btn, eventSummaryHost, runBtn, runGateLine);
 
   const pace = document.createElement("div");
   pace.className = "schedule-pace";
@@ -85,7 +94,12 @@ export function mountScheduleStrip(): ScheduleStrip {
   let onPlan: ((s: SimState) => void) | null = null;
   let onRun: (() => void) | null = null;
 
-  runBtn.addEventListener("click", () => onRun?.());
+  runBtn.addEventListener("click", () => {
+    if (runBtn.disabled) {
+      return;
+    }
+    onRun?.();
+  });
 
   ot1Btn.addEventListener("click", () => {
     if (!planState) {
@@ -134,6 +148,17 @@ export function mountScheduleStrip(): ScheduleStrip {
 
   return {
     root,
+    eventSummaryHost,
+    setRunWeekGate(blocked, reason) {
+      runBtn.disabled = blocked;
+      if (blocked && reason) {
+        runGateLine.textContent = reason;
+        runGateLine.hidden = false;
+      } else {
+        runGateLine.hidden = true;
+        runGateLine.textContent = "";
+      }
+    },
     setPlanState(state) {
       planState = state;
       syncPlanLabels();

@@ -1,0 +1,50 @@
+import type { SimState } from "../sim/types";
+
+export type WeekEventKind = "packaging" | "secondKit" | "qualityReturns";
+
+export const WEEK_EVENT_ORDER: readonly WeekEventKind[] = [
+  "packaging",
+  "secondKit",
+  "qualityReturns",
+] as const;
+
+export function weekEventPending(state: SimState, kind: WeekEventKind): boolean {
+  switch (kind) {
+    case "packaging":
+      return state.packaging.arrived && state.packaging.response === null;
+    case "secondKit":
+      return state.secondKit.arrived && state.secondKit.response === null;
+    case "qualityReturns":
+      return state.qualityReturns.arrived && state.qualityReturns.response === null;
+  }
+}
+
+export function weekEventAnswered(state: SimState, kind: WeekEventKind): boolean {
+  switch (kind) {
+    case "packaging":
+      return state.packaging.arrived && state.packaging.response !== null;
+    case "secondKit":
+      return state.secondKit.arrived && state.secondKit.response !== null;
+    case "qualityReturns":
+      return state.qualityReturns.arrived && state.qualityReturns.response !== null;
+  }
+}
+
+export function pendingWeekEvents(state: SimState): WeekEventKind[] {
+  return WEEK_EVENT_ORDER.filter((kind) => weekEventPending(state, kind));
+}
+
+export function answeredWeekEvents(state: SimState): WeekEventKind[] {
+  return WEEK_EVENT_ORDER.filter((kind) => weekEventAnswered(state, kind));
+}
+
+export function runWeekBlockedByEvents(state: SimState): {
+  blocked: boolean;
+  reason: string;
+} {
+  const pending = pendingWeekEvents(state);
+  if (pending.length === 0) {
+    return { blocked: false, reason: "" };
+  }
+  return { blocked: true, reason: "Answer the event first" };
+}
