@@ -29,7 +29,7 @@ import { mountPlaybackBar } from "./playback";
 import { mountPopover } from "./popover";
 import { mountWeekReviewPanel } from "./review";
 import { mountScheduleStrip } from "./schedule";
-import { runWeekBlockedByEvents } from "./weekPlanEventModel";
+import { canRunWeek, runWeekBlockedByEvents } from "./weekPlanEventModel";
 import { mountWeekPlanEvents } from "./weekPlanEvents";
 import { mountGameHeader } from "./header";
 import { mountShell } from "./shell";
@@ -102,7 +102,7 @@ export function mountGame(root: HTMLElement): void {
     if (phase !== "week-plan") {
       return;
     }
-    if (runWeekBlockedByEvents(state).blocked) {
+    if (!canRunWeek(state)) {
       return;
     }
     if (!state.playerOverridesMakeTarget) {
@@ -290,7 +290,7 @@ export function mountGame(root: HTMLElement): void {
     const weekPlan = phase === "week-plan";
     weekPlanEvents.sync(state, phase);
     const runGate = runWeekBlockedByEvents(state);
-    schedule.setRunWeekGate(runGate.blocked, runGate.reason);
+    schedule.setRunWeekGate(!canRunWeek(state), runGate.reason);
 
     const modalOpen = !weekPlanEvents.modalLayer.hidden;
     const weekBoardVisible = sceneModel.scene === "week" && weekPlan && !modalOpen;

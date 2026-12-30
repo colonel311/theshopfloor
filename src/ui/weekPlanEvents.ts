@@ -14,6 +14,7 @@ import { WeekPlanLockedError } from "../sim/weekPlan";
 import type { SimState } from "../sim/types";
 import {
   answeredWeekEvents,
+  eventResponsesLockedForUi,
   pendingWeekEvents,
   weekEventPending,
   type WeekEventKind,
@@ -145,17 +146,12 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
   const reopenBar = document.createElement("div");
   reopenBar.className = "event-modal-reopen";
 
-  const keepBtn = document.createElement("button");
-  keepBtn.type = "button";
-  keepBtn.className = "btn-secondary event-modal-keep";
-
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "btn-secondary event-modal-close";
-  closeBtn.setAttribute("aria-label", "Close");
   closeBtn.textContent = "Close";
 
-  reopenBar.append(keepBtn, closeBtn);
+  reopenBar.append(closeBtn);
 
   dialog.append(title, body, hintToggle, hint, choices, batchRow, reopenBar);
   modalLayer.append(backdrop, dialog);
@@ -186,6 +182,9 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
   }
 
   function openModal(kind: WeekEventKind, isForced: boolean): void {
+    if (!isForced && current && eventResponsesLockedForUi(current)) {
+      return;
+    }
     openKind = kind;
     forced = isForced;
     hintOpen = false;
@@ -252,14 +251,8 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
     syncBatchRow(current);
 
     reopenBar.hidden = forced;
-    if (!forced) {
-      const pick = selectedResponseId(current, kind);
-      const label = pick ? responseLabel(kind, pick) : "choice";
-      keepBtn.textContent = `Keep ${label}`;
-    }
   }
 
-  keepBtn.addEventListener("click", () => closeModal());
   closeBtn.addEventListener("click", () => closeModal());
 
   dialog.addEventListener("keydown", (ev) => {
@@ -335,6 +328,7 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
 
   function rebuildSummaries(state: SimState): void {
     summaryHost.replaceChildren();
+    const locked = eventResponsesLockedForUi(state);
     for (const kind of answeredWeekEvents(state)) {
       const pickId = selectedResponseId(state, kind);
       if (!pickId) {
@@ -342,10 +336,9 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
       }
       const row = document.createElement("div");
       row.className = "event-summary-row";
-
-      const main = document.createElement("button");
-      main.type = "button";
-      main.className = "event-summary-main";
+      if (locked) {
+        row.classList.add("event-summary-row-locked");
+      }
 
       const rowTitle = document.createElement("span");
       rowTitle.className = "event-summary-title";
@@ -355,18 +348,32 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
       pick.className = "event-summary-pick";
       pick.textContent = responseLabel(kind, pickId);
 
-      main.append(rowTitle, pick);
+      if (locked) {
+        const text = document.createElement("div");
+        text.className = "event-summary-text";
+        text.append(rowTitle, pick);
+        const lockLabel = document.createElement("span");
+        lockLabel.className = "event-summary-locked";
+        lockLabel.textContent = "Locked";
+        row.append(text, lockLabel);
+      } else {
+        const textBtn = document.createElement("button");
+        textBtn.type = "button";
+        textBtn.className = "event-summary-text";
+        textBtn.append(rowTitle, pick);
 
-      const change = document.createElement("button");
-      change.type = "button";
-      change.className = "btn-secondary event-summary-change";
-      change.textContent = "Change";
+        const change = document.createElement("button");
+        change.type = "button";
+        change.className = "btn-secondary event-summary-change";
+        change.textContent = "Change";
 
-      const open = () => openModal(kind, false);
-      main.addEventListener("click", open);
-      change.addEventListener("click", open);
+        const open = () => openModal(kind, false);
+        textBtn.addEventListener("click", open);
+        change.addEventListener("click", open);
 
-      row.append(main, change);
+        row.append(textBtn, change);
+      }
+
       summaryHost.append(row);
     }
   }
@@ -380,6 +387,10 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
         closeModal();
         summaryHost.replaceChildren();
         return;
+      }
+
+      if (eventResponsesLockedForUi(state) && openKind && !forced) {
+        closeModal();
       }
 
       rebuildSummaries(state);

@@ -1,3 +1,4 @@
+import { isWeekPlanLocked } from "../sim/weekPlan";
 import type { SimState } from "../sim/types";
 
 export type WeekEventKind = "packaging" | "secondKit" | "qualityReturns";
@@ -47,4 +48,14 @@ export function runWeekBlockedByEvents(state: SimState): {
     return { blocked: false, reason: "" };
   }
   return { blocked: true, reason: "Answer the event first" };
+}
+
+/** Week-plan Run week guard; keep separate from handler body for rebase with overtime draft PRs. */
+export function canRunWeek(state: SimState): boolean {
+  return pendingWeekEvents(state).length === 0;
+}
+
+/** True once the week is running (`clock.dayIndex > 0`); UI must not reopen event change modals. */
+export function eventResponsesLockedForUi(state: SimState): boolean {
+  return isWeekPlanLocked(state);
 }

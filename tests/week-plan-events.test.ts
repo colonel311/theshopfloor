@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { advanceDay, createSim, setPackagingResponse } from "../src/sim";
+import { isWeekPlanLocked } from "../src/sim/weekPlan";
 import { processWeekStartEvents } from "../src/sim/events";
 import {
   answeredWeekEvents,
+  canRunWeek,
+  eventResponsesLockedForUi,
   pendingWeekEvents,
   runWeekBlockedByEvents,
 } from "../src/ui/weekPlanEventModel";
@@ -31,8 +34,20 @@ describe("week plan event modal model", () => {
     }
     state = processWeekStartEvents(state);
     expect(runWeekBlockedByEvents(state).blocked).toBe(true);
+    expect(canRunWeek(state)).toBe(false);
     state = setPackagingResponse(state, "dedicated-pack");
     expect(runWeekBlockedByEvents(state).blocked).toBe(false);
+    expect(canRunWeek(state)).toBe(true);
     expect(answeredWeekEvents(state)).toEqual(["packaging"]);
+  });
+
+  it("locks event change UI once the week is running (dayIndex > 0)", () => {
+    let state = createSim(4, "schedule-true");
+    expect(state.clock.dayIndex).toBe(0);
+    expect(eventResponsesLockedForUi(state)).toBe(false);
+    state = advanceDay(state);
+    expect(state.clock.dayIndex).toBeGreaterThan(0);
+    expect(isWeekPlanLocked(state)).toBe(true);
+    expect(eventResponsesLockedForUi(state)).toBe(true);
   });
 });
