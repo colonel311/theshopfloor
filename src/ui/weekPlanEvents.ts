@@ -354,7 +354,8 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
         text.append(rowTitle, pick);
         const lockLabel = document.createElement("span");
         lockLabel.className = "event-summary-locked";
-        lockLabel.textContent = "Locked";
+        lockLabel.textContent = "Final";
+        lockLabel.setAttribute("aria-label", "Final");
         row.append(text, lockLabel);
       } else {
         const textBtn = document.createElement("button");
