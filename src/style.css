@@ -533,6 +533,7 @@ button.menu-item {
 }
 
 .crew-balancer-main {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -542,14 +543,21 @@ button.menu-item {
 }
 
 .crew-place-prompt {
-  flex: 1 1 auto;
-  min-width: 0;
+  position: absolute;
+  left: 0;
+  right: 96px;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
   font-family: "Share Tech Mono", monospace;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.2;
   color: var(--amber);
   white-space: nowrap;
+  pointer-events: none;
 }
 
 .crew-balancer-end {
