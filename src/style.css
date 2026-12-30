@@ -468,7 +468,7 @@ button.menu-item {
   text-overflow: ellipsis;
 }
 
-.event-summaries .event-summary-change.btn-secondary {
+.schedule .event-summaries .event-summary-change.btn-secondary {
   flex: 0 0 88px;
   width: 88px;
   max-width: 88px;
@@ -477,6 +477,7 @@ button.menu-item {
   padding: 0 6px;
   font-size: 15px;
   line-height: 1.2;
+  font-family: "IBM Plex Mono", monospace;
 }
 
 .plan-actions {
