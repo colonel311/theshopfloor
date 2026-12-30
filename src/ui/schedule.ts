@@ -5,8 +5,10 @@ import { makeTargetShortfallWarning, WeekPlanLockedError } from "../sim/weekPlan
 
 export interface ScheduleStrip {
   readonly root: HTMLElement;
+  readonly eventSummaryHost: HTMLElement;
   update(view: FloorView, phase: "week-plan" | "playback" | "week-review" | "month-complete"): void;
   setPlanState(state: SimState): void;
+  setRunWeekGate(blocked: boolean, reason: string): void;
   onPlanChange(handler: (next: SimState) => void): void;
   onRunWeek(handler: () => void): void;
 }
@@ -44,8 +46,8 @@ export function mountScheduleStrip(): ScheduleStrip {
   const weeks = document.createElement("div");
   weeks.className = "schedule-weeks";
 
-  const planRow = document.createElement("div");
-  planRow.className = "plan-row";
+  const planControls = document.createElement("div");
+  planControls.className = "plan-row plan-controls";
 
   const makeLine = document.createElement("span");
   makeLine.className = "plan-make";
@@ -65,15 +67,26 @@ export function mountScheduleStrip(): ScheduleStrip {
 
   const otClearBtn = document.createElement("button");
   otClearBtn.type = "button";
-  otClearBtn.className = "btn-secondary";
+  otClearBtn.className = "btn-secondary plan-ot-clear";
   otClearBtn.textContent = "Remove overtime";
+
+  const eventSummaryHost = document.createElement("div");
+  eventSummaryHost.className = "event-summaries";
+
+  const planActions = document.createElement("div");
+  planActions.className = "plan-row plan-actions";
 
   const runBtn = document.createElement("button");
   runBtn.type = "button";
   runBtn.className = "btn-primary";
   runBtn.textContent = "Run week";
 
-  planRow.append(makeLine, otLockLine, ot1Btn, ot2Btn, otClearBtn, runBtn);
+  const runGateLine = document.createElement("p");
+  runGateLine.className = "run-gate-reason";
+  runGateLine.hidden = true;
+
+  planControls.append(makeLine, otLockLine, ot1Btn, ot2Btn, otClearBtn);
+  planActions.append(runBtn, runGateLine);
 
   const pace = document.createElement("div");
   pace.className = "schedule-pace";
@@ -84,13 +97,18 @@ export function mountScheduleStrip(): ScheduleStrip {
   const shortfallLine = document.createElement("p");
   shortfallLine.className = "plan-shortfall";
 
-  root.append(weeks, planRow, shortfallLine, pace);
+  root.append(weeks, planControls, eventSummaryHost, planActions, shortfallLine, pace);
 
   let planState: SimState | null = null;
   let onPlan: ((s: SimState) => void) | null = null;
   let onRun: (() => void) | null = null;
 
-  runBtn.addEventListener("click", () => onRun?.());
+  runBtn.addEventListener("click", () => {
+    if (runBtn.disabled) {
+      return;
+    }
+    onRun?.();
+  });
 
   ot1Btn.addEventListener("click", () => {
     if (!planState) {
@@ -168,6 +186,17 @@ export function mountScheduleStrip(): ScheduleStrip {
 
   return {
     root,
+    eventSummaryHost,
+    setRunWeekGate(blocked, reason) {
+      runBtn.disabled = blocked;
+      if (blocked && reason) {
+        runGateLine.textContent = reason;
+        runGateLine.hidden = false;
+      } else {
+        runGateLine.hidden = true;
+        runGateLine.textContent = "";
+      }
+    },
     setPlanState(state) {
       planState = state;
       syncPlanLabels();
@@ -179,7 +208,9 @@ export function mountScheduleStrip(): ScheduleStrip {
       onRun = handler;
     },
     update(view, phase) {
-      planRow.hidden = phase !== "week-plan";
+      planControls.hidden = phase !== "week-plan";
+      planActions.hidden = phase !== "week-plan";
+      eventSummaryHost.hidden = phase !== "week-plan" && phase !== "playback";
       pace.hidden = phase !== "playback";
       weeks.replaceChildren();
       const schedule = view.monthSchedule;

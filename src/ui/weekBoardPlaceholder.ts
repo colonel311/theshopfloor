@@ -25,7 +25,7 @@ export function mountWeekBoardPlaceholder(): WeekBoardPlaceholder {
     root,
     update(view, visible) {
       root.hidden = !visible;
-      root.setAttribute("aria-hidden", visible ? "false" : "true");
+      root.setAttribute("aria-hidden", "true");
       detail.textContent = `Week ${view.weekIndex + 1}: ${view.dueKits} kits due`;
     },
   };
