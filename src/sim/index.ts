@@ -45,6 +45,9 @@ export {
   setScrapBias,
   setMaintenanceDefer,
   commitOvertimeWeeks,
+  commitPendingOvertimeAtRunWeek,
+  emptyPendingOvertimePlan,
+  setPendingOvertimeWeeks,
   weeklyOvertimeMinutes,
   processWeekEndOvertime,
   DEFAULT_OVERTIME_MINUTES_PER_WEEK,
@@ -95,4 +98,4 @@ export {
 export { rawInventoryUnits } from "./costing";
 export { unitsToCents } from "./money";
 export type { FloorView, DebugView } from "./views";
-export type { SimState, StrategyId, MonthClose } from "./types";
+export type { SimState, StrategyId, MonthClose, PendingOvertimePlan } from "./types";
