@@ -1,15 +1,11 @@
-import type { SimState } from "../sim/types";
 import type { FloorView } from "../sim/views";
-import { applyWeekPlan, setPendingOvertimeWeeks } from "../sim/player";
-import { makeTargetShortfallWarning, WeekPlanLockedError } from "../sim/weekPlan";
 
 export interface ScheduleStrip {
   readonly root: HTMLElement;
+  readonly planSheetHost: HTMLElement;
   readonly eventSummaryHost: HTMLElement;
   update(view: FloorView, phase: "week-plan" | "playback" | "week-review" | "month-complete"): void;
-  setPlanState(state: SimState): void;
   setRunWeekGate(blocked: boolean, reason: string): void;
-  onPlanChange(handler: (next: SimState) => void): void;
   onRunWeek(handler: () => void): void;
 }
 
@@ -32,13 +28,6 @@ function paceStatus(view: FloorView): { text: string; ahead: boolean } {
   return { text: `${day}: on pace`, ahead: true };
 }
 
-function formatMakeTarget(state: SimState): string {
-  if (state.weekPlan.makeTarget === "capacity") {
-    return "full capacity";
-  }
-  return `${state.weekPlan.makeTarget} kits`;
-}
-
 export function mountScheduleStrip(): ScheduleStrip {
   const root = document.createElement("div");
   root.className = "schedule";
@@ -46,29 +35,8 @@ export function mountScheduleStrip(): ScheduleStrip {
   const weeks = document.createElement("div");
   weeks.className = "schedule-weeks";
 
-  const planControls = document.createElement("div");
-  planControls.className = "plan-row plan-controls";
-
-  const makeLine = document.createElement("span");
-  makeLine.className = "plan-make";
-
-  const otLockLine = document.createElement("span");
-  otLockLine.className = "plan-ot-lock";
-
-  const ot1Btn = document.createElement("button");
-  ot1Btn.type = "button";
-  ot1Btn.className = "btn-secondary";
-  ot1Btn.textContent = "Overtime 1 week";
-
-  const ot2Btn = document.createElement("button");
-  ot2Btn.type = "button";
-  ot2Btn.className = "btn-secondary";
-  ot2Btn.textContent = "Overtime 2 weeks";
-
-  const otClearBtn = document.createElement("button");
-  otClearBtn.type = "button";
-  otClearBtn.className = "btn-secondary plan-ot-clear";
-  otClearBtn.textContent = "Remove overtime";
+  const planSheetHost = document.createElement("div");
+  planSheetHost.className = "plan-sheet-host";
 
   const eventSummaryHost = document.createElement("div");
   eventSummaryHost.className = "event-summaries";
@@ -85,7 +53,6 @@ export function mountScheduleStrip(): ScheduleStrip {
   runGateLine.className = "run-gate-reason";
   runGateLine.hidden = true;
 
-  planControls.append(makeLine, otLockLine, ot1Btn, ot2Btn, otClearBtn);
   planActions.append(runBtn, runGateLine);
 
   const pace = document.createElement("div");
@@ -94,13 +61,8 @@ export function mountScheduleStrip(): ScheduleStrip {
   const paceMade = document.createElement("span");
   paceMade.className = "pace-made tabular";
 
-  const shortfallLine = document.createElement("p");
-  shortfallLine.className = "plan-shortfall";
+  root.append(weeks, planSheetHost, eventSummaryHost, planActions, pace);
 
-  root.append(weeks, planControls, eventSummaryHost, planActions, shortfallLine, pace);
-
-  let planState: SimState | null = null;
-  let onPlan: ((s: SimState) => void) | null = null;
   let onRun: (() => void) | null = null;
 
   runBtn.addEventListener("click", () => {
@@ -110,82 +72,13 @@ export function mountScheduleStrip(): ScheduleStrip {
     onRun?.();
   });
 
-  ot1Btn.addEventListener("click", () => {
-    if (!planState) {
-      return;
-    }
-    planState = setPendingOvertimeWeeks(planState, 1);
-    syncPlanLabels();
-    onPlan?.(planState);
-  });
-
-  ot2Btn.addEventListener("click", () => {
-    if (!planState) {
-      return;
-    }
-    planState = setPendingOvertimeWeeks(planState, 2);
-    syncPlanLabels();
-    onPlan?.(planState);
-  });
-
-  otClearBtn.addEventListener("click", () => {
-    if (!planState) {
-      return;
-    }
-    planState = setPendingOvertimeWeeks(planState, 0);
-    syncPlanLabels();
-    onPlan?.(planState);
-  });
-
-  function syncPlanLabels(): void {
-    if (!planState) {
-      return;
-    }
-    const target = formatMakeTarget(planState);
-    const refill = Math.round(planState.weekPlan.materialRefillGrams / 1000);
-    makeLine.textContent = `Make ${target}, order ${refill} kg resin`;
-    const locked = planState.overtimeCommittedWeeksRemaining;
-    const pending = planState.pendingOvertime.weeks;
-    if (locked > 0) {
-      const lockText = `Overtime locked ${locked} week${locked === 1 ? "" : "s"}, ${planState.overtimeCommittedMinutesPerWeek} min per week`;
-      otLockLine.textContent =
-        pending > 0
-          ? `${lockText}. Extend ${pending} week${pending === 1 ? "" : "s"} planned`
-          : lockText;
-      otLockLine.hidden = false;
-      ot1Btn.hidden = false;
-      ot2Btn.hidden = false;
-      otClearBtn.hidden = pending === 0;
-      otClearBtn.textContent = "Remove planned extension";
-    } else if (pending > 0) {
-      otLockLine.textContent = `Overtime planned ${pending} week${pending === 1 ? "" : "s"}, ${planState.pendingOvertime.minutesPerWeek} min per week`;
-      otLockLine.hidden = false;
-      ot1Btn.hidden = false;
-      ot2Btn.hidden = false;
-      otClearBtn.hidden = false;
-      otClearBtn.textContent = "Remove overtime";
-    } else {
-      otLockLine.hidden = true;
-      ot1Btn.hidden = false;
-      ot2Btn.hidden = false;
-      otClearBtn.hidden = true;
-      otClearBtn.textContent = "Remove overtime";
-    }
-    const warn = makeTargetShortfallWarning(planState, planState.weekPlan.makeTarget);
-    if (warn) {
-      shortfallLine.textContent = `This plan makes about ${warn.expectedKits} kits; the week needs ${warn.weekNeed}. You may finish about ${warn.shortfallKits} kits short. Next week can correct.`;
-      shortfallLine.hidden = false;
-    } else {
-      shortfallLine.hidden = true;
-    }
-  }
-
   function barHeight(kits: number): number {
     return Math.min(52, 10 + Math.round(kits / 22));
   }
 
   return {
     root,
+    planSheetHost,
     eventSummaryHost,
     setRunWeekGate(blocked, reason) {
       runBtn.disabled = blocked;
@@ -197,18 +90,10 @@ export function mountScheduleStrip(): ScheduleStrip {
         runGateLine.textContent = "";
       }
     },
-    setPlanState(state) {
-      planState = state;
-      syncPlanLabels();
-    },
-    onPlanChange(handler) {
-      onPlan = handler;
-    },
     onRunWeek(handler) {
       onRun = handler;
     },
     update(view, phase) {
-      planControls.hidden = phase !== "week-plan";
       planActions.hidden = phase !== "week-plan";
       eventSummaryHost.hidden = phase !== "week-plan" && phase !== "playback";
       pace.hidden = phase !== "playback";
@@ -219,9 +104,6 @@ export function mountScheduleStrip(): ScheduleStrip {
       for (let i = 0; i < 4; i += 1) {
         const stack = document.createElement("div");
         stack.className = "week-stack";
-        if (phase === "week-plan" && i === view.weekIndex) {
-          stack.classList.add("tappable");
-        }
         const kits = schedule[i] ?? 0;
         const h = barHeight(kits);
         const barWrap = document.createElement("div");
@@ -233,17 +115,6 @@ export function mountScheduleStrip(): ScheduleStrip {
           bar.classList.add("current");
         } else if (i > view.weekIndex) {
           bar.classList.add("future");
-        }
-        if (phase === "week-plan" && i === view.weekIndex) {
-          const cueL = document.createElement("span");
-          cueL.className = "week-tap-cue week-tap-left";
-          cueL.setAttribute("aria-hidden", "true");
-          cueL.textContent = "‹";
-          const cueR = document.createElement("span");
-          cueR.className = "week-tap-cue week-tap-right";
-          cueR.setAttribute("aria-hidden", "true");
-          cueR.textContent = "›";
-          barWrap.append(cueL, cueR);
         }
         if (i === view.weekIndex && view.backlogIn > 0) {
           const red = document.createElement("div");
@@ -265,35 +136,6 @@ export function mountScheduleStrip(): ScheduleStrip {
           bar.append(marker);
         }
         barWrap.append(bar);
-        if (phase === "week-plan" && i === view.weekIndex) {
-          bar.addEventListener("click", (ev) => {
-            if (!planState) {
-              return;
-            }
-            const due = planState.weekDue;
-            const current =
-              planState.weekPlan.makeTarget === "capacity"
-                ? Math.round(due * 1.4)
-                : (planState.weekPlan.makeTarget as number);
-            const rect = bar.getBoundingClientRect();
-            const raise = ev.clientX >= rect.left + rect.width / 2;
-            const next = raise
-              ? current >= due * 1.4
-                ? ("capacity" as const)
-                : current + 25
-              : Math.max(0, current - 25);
-            try {
-              planState = applyWeekPlan(planState, { makeTarget: next });
-            } catch (err) {
-              if (err instanceof WeekPlanLockedError) {
-                return;
-              }
-              throw err;
-            }
-            syncPlanLabels();
-            onPlan?.(planState);
-          });
-        }
         const caption = document.createElement("span");
         caption.className = "week-caption";
         caption.textContent = `Wk ${i + 1}`;
