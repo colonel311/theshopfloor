@@ -11,6 +11,7 @@ import {
 import { EVENT_SUMMARY_COMMITTED_LABEL } from "./weekPlanEventModel";
 import { isWeekPlanLocked, makeTargetShortfallWarning, WeekPlanLockedError } from "../sim/weekPlan";
 import type { SimState } from "../sim/types";
+import { MOTION_MS, tweenNumber, type TweenHandle } from "./motion";
 import { mountPlanStepper } from "./planStepper";
 
 export type WeekPlanSheetPhase = "week-plan" | "playback" | "week-review" | "month-complete";
@@ -360,24 +361,73 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     tryMutate((s) => setPendingOvertimeWeeks(s, pending + 1));
   });
 
+  for (const btn of [crewToPack, crewToMold]) {
+    const press = () => btn.classList.add("is-pressed");
+    const release = () => btn.classList.remove("is-pressed");
+    btn.addEventListener("pointerdown", press);
+    btn.addEventListener("pointerup", release);
+    btn.addEventListener("pointerleave", release);
+    btn.addEventListener("pointercancel", release);
+  }
+
   crewToPack.addEventListener("click", () => adjustMold(-1));
   crewToMold.addEventListener("click", () => adjustMold(1));
 
+  let resinKgTween: TweenHandle | null = null;
+  let finishedTween: TweenHandle | null = null;
+  let moldTween: TweenHandle | null = null;
+  let packTween: TweenHandle | null = null;
+  let lastResinKg: number | null = null;
+  let lastFinished: number | null = null;
+  let lastDue: number | null = null;
+  let lastMakeKits: number | null = null;
+  let lastOrderKg: number | null = null;
+  let lastMold: number | null = null;
+  let lastPack: number | null = null;
+  let lastResinShort = false;
+
+  function tweenStockKg(el: HTMLElement, nextKg: number, last: number | null): TweenHandle {
+    const from = last ?? nextKg;
+    return tweenNumber(from, nextKg, MOTION_MS.ui, (n) => {
+      el.textContent = `${Math.round(n)} kg`;
+    }, () => {
+      el.textContent = `${nextKg} kg`;
+    });
+  }
+
+  function tweenKits(el: HTMLElement, next: number, last: number | null): TweenHandle | null {
+    const from = last ?? next;
+    return tweenNumber(from, next, MOTION_MS.ui, (n) => {
+      el.textContent = `${Math.round(n)} kits`;
+    }, () => {
+      el.textContent = `${next} kits`;
+    });
+  }
+
+  function tweenCrewEnd(el: HTMLElement, prefix: string, next: number, last: number | null): TweenHandle | null {
+    const from = last ?? next;
+    if (prefix === "Mold ") {
+      return tweenNumber(from, next, MOTION_MS.ui, (n) => {
+        el.textContent = `Mold ${Math.round(n)}`;
+      }, () => {
+        el.textContent = `Mold ${next}`;
+      });
+    }
+    return tweenNumber(from, next, MOTION_MS.ui, (n) => {
+      el.textContent = `${Math.round(n)} Pack`;
+    }, () => {
+      el.textContent = `${next} Pack`;
+    });
+  }
+
   function setRowLocked(
     locked: boolean,
-    interactive: HTMLElement,
+    slot: HTMLElement,
     lockedValue: HTMLElement,
     text: string,
   ): void {
-    if (locked) {
-      interactive.hidden = true;
-      lockedValue.hidden = false;
-      lockedValue.textContent = text;
-    } else {
-      interactive.hidden = false;
-      lockedValue.hidden = true;
-      lockedValue.textContent = "";
-    }
+    slot.classList.toggle("is-locked", locked);
+    lockedValue.textContent = text;
   }
 
   function sync(state: SimState, phase: WeekPlanSheetPhase): void {
@@ -393,18 +443,37 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     const interactive = phase === "week-plan" && !locked;
 
     sheetCommitted.hidden = !locked;
+    sheetCommitted.classList.toggle("sheet-committed-fade", locked);
 
     const needGrams = resinNeedGrams(state);
     const onHandGrams = state.inventory.resinGrams;
     const shortGrams = Math.max(0, needGrams - onHandGrams);
-    resinCol.value.textContent = formatKg(onHandGrams);
-    finishedCol.value.textContent = `${state.inventory.finishedKits} kits`;
-    dueCol.value.textContent = `${state.weekDue} kits`;
+    const onHandKg = Math.round(onHandGrams / 1000);
+    if (lastResinKg === null || onHandKg !== lastResinKg) {
+      resinKgTween?.cancel();
+      resinKgTween = tweenStockKg(resinCol.value, onHandKg, lastResinKg);
+      lastResinKg = onHandKg;
+    }
+    if (lastFinished === null || state.inventory.finishedKits !== lastFinished) {
+      finishedTween?.cancel();
+      finishedTween = tweenKits(finishedCol.value, state.inventory.finishedKits, lastFinished);
+      lastFinished = state.inventory.finishedKits;
+    }
+    if (lastDue === null || state.weekDue !== lastDue) {
+      dueCol.value.textContent = `${state.weekDue} kits`;
+      lastDue = state.weekDue;
+    }
     finishedCol.sub.textContent = "";
     dueCol.sub.textContent = "";
 
-    resinCol.value.classList.toggle("is-short", shortGrams > 0);
-    resinCol.sub.classList.toggle("is-short", shortGrams > 0);
+    const resinShort = shortGrams > 0;
+    resinCol.value.classList.toggle("is-short", resinShort);
+    resinCol.sub.classList.toggle("is-short", resinShort);
+    if (resinShort !== lastResinShort) {
+      resinCol.sub.classList.add("is-enter");
+      requestAnimationFrame(() => resinCol.sub.classList.remove("is-enter"));
+      lastResinShort = resinShort;
+    }
     if (shortGrams > 0) {
       resinCol.sub.textContent = `Short ${formatKg(shortGrams)}`;
     } else {
@@ -412,18 +481,26 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     }
 
     const makeKits = plannedMakeKits(state);
-    const makeLabel =
-      state.weekPlan.makeTarget === "capacity"
-        ? `${makeKits} kits capacity`
-        : `${makeKits} kits`;
-    makeStepper.setValue(makeLabel);
+    const capacity = state.weekPlan.makeTarget === "capacity";
+    if (capacity) {
+      makeStepper.setValue(`${makeKits} kits capacity`);
+      lastMakeKits = makeKits;
+    } else if (lastMakeKits === null || makeKits !== lastMakeKits) {
+      const dir = lastMakeKits !== null && makeKits > lastMakeKits ? "up" : "down";
+      makeStepper.tweenNumber(makeKits, (n) => `${n} kits`, dir);
+      lastMakeKits = makeKits;
+    }
     const shortfall = makeTargetShortfallWarning(state, state.weekPlan.makeTarget);
     makeRow.label.title = shortfall
       ? `About ${shortfall.expectedKits} kits expected; week needs ${shortfall.weekNeed}`
       : "";
 
     const orderKg = Math.round(state.weekPlan.materialRefillGrams / 1000);
-    resinStepper.setValue(`${orderKg} kg`);
+    if (lastOrderKg === null || orderKg !== lastOrderKg) {
+      const dir = lastOrderKg !== null && orderKg > lastOrderKg ? "up" : "down";
+      resinStepper.tweenNumber(orderKg, (n) => `${n} kg`, dir);
+      lastOrderKg = orderKg;
+    }
 
     otStepper.setValue(overtimeDisplay(state));
 
@@ -445,8 +522,16 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
       crewPackText.hidden = false;
       const moldN = mold ?? 0;
       const packN = headcount - moldN;
-      crewMoldText.textContent = `Mold ${moldN}`;
-      crewPackText.textContent = `${packN} Pack`;
+      if (lastMold === null || moldN !== lastMold) {
+        moldTween?.cancel();
+        moldTween = tweenCrewEnd(crewMoldText, "Mold ", moldN, lastMold);
+        lastMold = moldN;
+      }
+      if (lastPack === null || packN !== lastPack) {
+        packTween?.cancel();
+        packTween = tweenCrewEnd(crewPackText, "Pack", packN, lastPack);
+        lastPack = packN;
+      }
       if (crewComplete && mold !== null && !locked) {
         crewRow.label.title = crewHintTooltip(state, mold) ?? "";
       } else {
@@ -465,15 +550,10 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
         ? `${mold} Mold, ${headcount - mold} Pack`
         : "—";
 
-    setRowLocked(locked, makeRow.interactive, makeRow.lockedValue, makeLockedLabel(state));
-    setRowLocked(
-      locked,
-      resinRow.interactive,
-      resinRow.lockedValue,
-      `${orderKg} kg`,
-    );
-    setRowLocked(locked, otRow.interactive, otRow.lockedValue, overtimeDisplay(state));
-    setRowLocked(locked, crewRow.interactive, crewRow.lockedValue, crewLockedLabel);
+    setRowLocked(locked, makeRow.controlSlot, makeRow.lockedValue, makeLockedLabel(state));
+    setRowLocked(locked, resinRow.controlSlot, resinRow.lockedValue, `${orderKg} kg`);
+    setRowLocked(locked, otRow.controlSlot, otRow.lockedValue, overtimeDisplay(state));
+    setRowLocked(locked, crewRow.controlSlot, crewRow.lockedValue, crewLockedLabel);
 
     if (interactive) {
       const displayKits = makeDisplayKits(state);

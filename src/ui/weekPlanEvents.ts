@@ -20,6 +20,7 @@ import {
   weekEventPending,
   type WeekEventKind,
 } from "./weekPlanEventModel";
+import { MOTION_MS, prefersReducedMotion } from "./motion";
 
 type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
 
@@ -164,6 +165,22 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
   let forced = false;
   let hintOpen = false;
   let lastFocused: HTMLElement | null = null;
+  const summaryKindsSeen = new Set<WeekEventKind>();
+  let exiting = false;
+
+  function afterModalExit(done: () => void): void {
+    if (prefersReducedMotion() || modalLayer.hidden) {
+      done();
+      return;
+    }
+    exiting = true;
+    modalLayer.classList.add("is-exiting");
+    window.setTimeout(() => {
+      modalLayer.classList.remove("is-exiting");
+      exiting = false;
+      done();
+    }, MOTION_MS.exit);
+  }
 
   hintToggle.addEventListener("click", () => {
     hintOpen = !hintOpen;
@@ -171,15 +188,24 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
     hintToggle.textContent = hintOpen ? "Hide tradeoffs" : "Show tradeoffs";
   });
 
-  function closeModal(): void {
-    modalLayer.hidden = true;
-    openKind = null;
-    forced = false;
-    hintOpen = false;
-    if (lastFocused) {
-      lastFocused.focus();
-      lastFocused = null;
+  function closeModal(immediate = false): void {
+    const finish = () => {
+      modalLayer.hidden = true;
+      openKind = null;
+      forced = false;
+      hintOpen = false;
+      modalLayer.classList.remove("is-exiting");
+      exiting = false;
+      if (lastFocused) {
+        lastFocused.focus();
+        lastFocused = null;
+      }
+    };
+    if (immediate || modalLayer.hidden || prefersReducedMotion()) {
+      finish();
+      return;
     }
+    afterModalExit(finish);
   }
 
   function openModal(kind: WeekEventKind, isForced: boolean): void {
@@ -218,11 +244,14 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
         btn.classList.add("selected");
       }
       btn.addEventListener("click", () => {
-        if (!current) {
+        if (!current || exiting) {
           return;
         }
-        current = applyResponse(current, kind, response.id);
-        onChange?.(current);
+        const next = applyResponse(current, kind, response.id);
+        afterModalExit(() => {
+          current = next;
+          onChange?.(current);
+        });
       });
       choices.append(btn);
     }
@@ -337,6 +366,10 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
       }
       const row = document.createElement("div");
       row.className = "event-summary-row";
+      if (!summaryKindsSeen.has(kind)) {
+        row.classList.add("is-entering");
+        summaryKindsSeen.add(kind);
+      }
       if (locked) {
         row.classList.add("event-summary-row-locked");
       }
@@ -386,19 +419,20 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
       current = state;
       phase = nextPhase;
       if (phase === "week-review" || phase === "month-complete") {
-        closeModal();
+        closeModal(true);
         summaryHost.replaceChildren();
+        summaryKindsSeen.clear();
         return;
       }
 
       if (phase === "playback") {
-        closeModal();
+        closeModal(true);
         rebuildSummaries(state);
         return;
       }
 
       if (eventResponsesLockedForUi(state) && openKind && !forced) {
-        closeModal();
+        closeModal(true);
       }
 
       rebuildSummaries(state);

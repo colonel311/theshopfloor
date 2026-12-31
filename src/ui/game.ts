@@ -1,7 +1,8 @@
 import { floorLayout } from "../data/floor";
 import { drawFloor } from "../render/floor";
 import { floorAnchorForTap, type FloorTarget } from "../render/hit";
-import { floorRenderModel } from "../render/model";
+import { blendFloorModels } from "../render/blend";
+import { floorRenderModel, type FloorRenderModel } from "../render/model";
 import {
   advanceDay,
   buildSceneModel,
@@ -37,6 +38,7 @@ import { mountShell } from "./shell";
 import { mountStarvationStrip } from "./starvationStrip";
 import { mountWeekBoardPlaceholder } from "./weekBoardPlaceholder";
 import { mountWeekPlanSheet } from "./weekPlanSheet";
+import { MOTION_MS } from "./motion";
 import { applyZoomSceneAttributes, runZoomTransition } from "./zoomTransition";
 
 type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
@@ -81,6 +83,62 @@ export function mountGame(root: HTMLElement): void {
     throw new Error("Canvas 2D unavailable");
   }
   const ctx: CanvasRenderingContext2D = context;
+
+  let displayModel: FloorRenderModel | null = null;
+  let targetModel: FloorRenderModel | null = null;
+  let modelBlendStart = 0;
+
+  function easeOutCubic(t: number): number {
+    return 1 - (1 - t) ** 3;
+  }
+
+  function setFloorTarget(view: ReturnType<typeof projectFloor>): void {
+    const next = floorRenderModel(view);
+    if (!displayModel) {
+      displayModel = next;
+      targetModel = next;
+      return;
+    }
+    if (
+      targetModel &&
+      JSON.stringify(next) === JSON.stringify(targetModel)
+    ) {
+      return;
+    }
+    targetModel = next;
+    modelBlendStart = performance.now();
+  }
+
+  function blendedModel(now: number): FloorRenderModel {
+    if (!displayModel || !targetModel) {
+      return floorRenderModel(projectFloor(state));
+    }
+    const t = easeOutCubic(Math.min(1, (now - modelBlendStart) / MOTION_MS.bar));
+    if (t >= 1) {
+      displayModel = targetModel;
+      return targetModel;
+    }
+    return blendFloorModels(displayModel, targetModel, t);
+  }
+
+  function redrawCanvas(now: number): void {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = shell.canvas.getBoundingClientRect();
+    const w = rect.width;
+    const h = rect.height;
+    const pw = Math.max(1, Math.floor(w * dpr));
+    const ph = Math.max(1, Math.floor(h * dpr));
+    if (shell.canvas.width !== pw || shell.canvas.height !== ph) {
+      shell.canvas.width = pw;
+      shell.canvas.height = ph;
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, shell.canvas.width, shell.canvas.height);
+    ctx.restore();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawFloor(ctx, floorLayout, w, h, now, blendedModel(now));
+  }
 
   function apply(next: SimState): void {
     state = next;
@@ -314,22 +372,8 @@ export function mountGame(root: HTMLElement): void {
       sceneModel.scene === "week" && weekPlan,
     );
 
-    const dpr = window.devicePixelRatio || 1;
-    const rect = shell.canvas.getBoundingClientRect();
-    const w = rect.width;
-    const h = rect.height;
-    const pw = Math.max(1, Math.floor(w * dpr));
-    const ph = Math.max(1, Math.floor(h * dpr));
-    if (shell.canvas.width !== pw || shell.canvas.height !== ph) {
-      shell.canvas.width = pw;
-      shell.canvas.height = ph;
-    }
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, shell.canvas.width, shell.canvas.height);
-    ctx.restore();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawFloor(ctx, floorLayout, w, h, performance.now(), floorRenderModel(view));
+    setFloorTarget(view);
+    redrawCanvas(performance.now());
 
     const showFloorChrome = phase === "playback";
     playback.root.hidden = !showFloorChrome;
@@ -372,6 +416,7 @@ export function mountGame(root: HTMLElement): void {
         stepDay();
       }
     }
+    redrawCanvas(now);
     requestAnimationFrame(loop);
   }
 

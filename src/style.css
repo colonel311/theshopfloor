@@ -27,6 +27,15 @@
   --amber: #f5b33b;
   --problem: #f26b5b;
   --ok: #34e87a;
+  --motion-press: 90ms;
+  --motion-exit: 150ms;
+  --motion-ui: 180ms;
+  --motion-panel: 220ms;
+  --motion-zoom: 260ms;
+  --motion-bar: 280ms;
+  --motion-count: 600ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
   color: var(--phosphor);
   background: #0a0e0c;
   font-family: "IBM Plex Mono", ui-monospace, monospace;
@@ -120,6 +129,14 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .scanlines {
     opacity: 0.35;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -220,6 +237,7 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
+  transition: height var(--motion-bar) var(--ease-out);
 }
 
 .week-bar.current {
@@ -249,6 +267,9 @@ body {
   right: -2px;
   height: 3px;
   border-radius: 1px;
+  transition:
+    bottom var(--motion-bar) var(--ease-out),
+    background-color var(--motion-ui) var(--ease-out);
 }
 
 .pace-marker.ahead {
@@ -324,6 +345,12 @@ button.menu-item {
   background: var(--accent);
   color: var(--accent-dark);
   box-shadow: 0 0 14px rgba(52, 232, 122, 0.35);
+  transition:
+    opacity var(--motion-panel) var(--ease-out),
+    background-color var(--motion-panel) var(--ease-out),
+    border-color var(--motion-panel) var(--ease-out),
+    color var(--motion-panel) var(--ease-out),
+    box-shadow var(--motion-panel) var(--ease-out);
 }
 
 .btn-secondary,
@@ -403,6 +430,7 @@ button.menu-item {
   line-height: 1.1;
   color: #e6faec;
   white-space: nowrap;
+  transition: color var(--motion-ui) var(--ease-out);
 }
 
 .plan-stock-col-value.is-short {
@@ -415,10 +443,22 @@ button.menu-item {
   line-height: 1.2;
   color: var(--phosphor-muted);
   white-space: nowrap;
+  min-height: 1.2em;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    color var(--motion-ui) var(--ease-out),
+    opacity var(--motion-panel) var(--ease-out),
+    transform var(--motion-panel) var(--ease-out);
 }
 
 .plan-stock-col-sub.is-short {
   color: var(--amber);
+}
+
+.plan-stock-col-sub.is-enter {
+  opacity: 0;
+  transform: translateY(4px);
 }
 
 .plan-sheet-meta {
@@ -461,6 +501,30 @@ button.menu-item {
   justify-content: flex-end;
   align-items: center;
   min-height: 44px;
+  position: relative;
+}
+
+.plan-decision-control .plan-decision-interactive,
+.plan-decision-control .plan-decision-locked-value {
+  transition: opacity var(--motion-panel) var(--ease-out);
+}
+
+.plan-decision-control:not(.is-locked) .plan-decision-locked-value {
+  position: absolute;
+  right: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.plan-decision-control.is-locked .plan-decision-interactive {
+  position: absolute;
+  right: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.plan-decision-control.is-locked .plan-decision-locked-value {
+  opacity: 1;
 }
 
 .plan-decision-interactive {
@@ -510,6 +574,12 @@ button.menu-item {
   background: var(--secondary-fill);
   border-radius: 4px;
   cursor: pointer;
+  transform: scale(1);
+  transition: transform var(--motion-press) var(--ease-out);
+}
+
+.plan-stepper-btn.is-pressed {
+  transform: scale(0.94);
 }
 
 .plan-stepper-btn:disabled {
@@ -517,14 +587,54 @@ button.menu-item {
   cursor: not-allowed;
 }
 
-.plan-stepper-value {
+.plan-stepper-value-wrap {
   flex: 1 1 auto;
   min-width: 72px;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+}
+
+.plan-stepper-value {
   text-align: center;
   font-family: "Share Tech Mono", monospace;
   font-size: 15px;
   line-height: 1.2;
   color: var(--phosphor);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .plan-stepper-value.roll-up {
+    animation: plan-stepper-roll-up var(--motion-ui) var(--ease-out);
+  }
+
+  .plan-stepper-value.roll-down {
+    animation: plan-stepper-roll-down var(--motion-ui) var(--ease-out);
+  }
+}
+
+@keyframes plan-stepper-roll-up {
+  from {
+    opacity: 0.35;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes plan-stepper-roll-down {
+  from {
+    opacity: 0.35;
+    transform: translateY(-6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .crew-balancer-block {
@@ -591,6 +701,7 @@ button.menu-item {
 .crew-split-fill {
   height: 100%;
   background: var(--accent);
+  transition: width var(--motion-ui) var(--ease-out);
 }
 
 .event-summaries {
@@ -608,6 +719,24 @@ button.menu-item {
   gap: 10px;
   width: 100%;
   padding: 5px 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .event-summary-row.is-entering {
+    animation: event-summary-in var(--motion-panel) var(--ease-out) forwards;
+  }
+}
+
+@keyframes event-summary-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .event-summary-row + .event-summary-row {
@@ -721,6 +850,19 @@ button.menu-item {
   display: none;
 }
 
+.event-modal-layer.is-exiting .event-modal-backdrop {
+  opacity: 0;
+  transition: opacity var(--motion-exit) var(--ease-in);
+}
+
+.event-modal-layer.is-exiting .event-modal {
+  opacity: 0;
+  transform: scale(0.98) translateY(4px);
+  transition:
+    opacity var(--motion-exit) var(--ease-in),
+    transform var(--motion-exit) var(--ease-in);
+}
+
 .event-modal-backdrop {
   position: absolute;
   inset: 0;
@@ -739,17 +881,30 @@ button.menu-item {
   font-size: 14px;
 }
 
+.event-modal-backdrop {
+  opacity: 1;
+  transition: opacity var(--motion-panel) var(--ease-out);
+}
+
+.event-modal {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transition:
+    opacity var(--motion-panel) var(--ease-out),
+    transform var(--motion-panel) var(--ease-out);
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .event-modal-layer:not([hidden]) {
-    animation: event-modal-fade 180ms ease;
+  .event-modal-layer:not([hidden]):not(.is-exiting) .event-modal-backdrop {
+    animation: event-modal-fade-in var(--motion-panel) var(--ease-out);
   }
 
-  .event-modal {
-    animation: event-modal-rise 180ms ease;
+  .event-modal-layer:not([hidden]):not(.is-exiting) .event-modal {
+    animation: event-modal-rise-in var(--motion-panel) var(--ease-out);
   }
 }
 
-@keyframes event-modal-fade {
+@keyframes event-modal-fade-in {
   from {
     opacity: 0;
   }
@@ -759,15 +914,15 @@ button.menu-item {
   }
 }
 
-@keyframes event-modal-rise {
+@keyframes event-modal-rise-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: scale(0.96) translateY(8px);
   }
 
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: scale(1) translateY(0);
   }
 }
 
@@ -1054,8 +1209,41 @@ html.debug-page #app {
 }
 
 .stage[data-zoom-transition="active"] .floor,
-.stage[data-zoom-transition="active"] .week-board-placeholder {
-  transition: opacity 260ms ease;
+.stage[data-zoom-transition="active"] .week-board-placeholder,
+.stage[data-zoom-transition="active"] .schedule,
+.stage[data-zoom-transition="active"] .game-header {
+  transition: opacity var(--motion-zoom) var(--ease-out);
+}
+
+.stage[data-zoom-transition="active"] .schedule,
+.stage[data-zoom-transition="active"] .game-header {
+  opacity: 0.92;
+}
+
+.stage.zoom-phase-fade .schedule,
+.stage.zoom-phase-fade .game-header,
+.stage.zoom-phase-fade .plan-sheet-host,
+.stage.zoom-phase-fade .playback {
+  opacity: 0;
+  transition: opacity var(--motion-zoom) var(--ease-out);
+}
+
+.pace-made {
+  transition: color var(--motion-ui) var(--ease-out);
+}
+
+.pace-swap {
+  transition: opacity var(--motion-ui) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pace-swap.is-changing {
+    opacity: 0.35;
+  }
+}
+
+.sheet-committed-fade {
+  transition: opacity var(--motion-panel) var(--ease-out);
 }
 
 .week-board-placeholder {
