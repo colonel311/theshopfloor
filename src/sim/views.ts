@@ -1,4 +1,4 @@
-import { cumulativeThroughHour, type DayTimeline } from "./dayTimeline";
+import { cumulativeThroughTick, type DayTimeline } from "./dayTimeline";
 import { unitsToCents, type Cents } from "./money";
 import { packPressureRatio } from "./events";
 import { paceSnapshot } from "./player";
@@ -64,7 +64,7 @@ export function projectFloor(state: SimState, playback?: DayPlaybackSlice): Floo
   if (!playback) {
     return base;
   }
-  const cum = cumulativeThroughHour(playback.timeline, playback.throughHour);
+  const cum = cumulativeThroughTick(playback.timeline, playback.throughTickIndex);
   return {
     ...base,
     weekMade: base.weekMade + cum.packed,
@@ -76,7 +76,7 @@ export function projectFloor(state: SimState, playback?: DayPlaybackSlice): Floo
 
 export interface DayPlaybackSlice {
   readonly timeline: DayTimeline;
-  readonly throughHour: number;
+  readonly throughTickIndex: number;
 }
 
 function projectFloorCore(state: SimState): FloorView {

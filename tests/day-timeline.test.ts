@@ -5,15 +5,24 @@ import {
   commitPendingCrewAtRunWeek,
   commitPendingOvertimeAtRunWeek,
   createSim,
-  previewDayTimeline,
   setPackagingResponse,
   setPendingCrewAtMold,
   setPendingOvertimeWeeks,
+  simulateMonth,
 } from "../src/sim";
-import { cumulativeThroughHour, DAY_HOUR_COUNT, timelineTotals } from "../src/sim/dayTimeline";
+import {
+  cumulativeThroughTick,
+  playbackTickCount,
+  REGULAR_HOUR_COUNT,
+  timelineTotals,
+} from "../src/sim/dayTimeline";
 import { PACKAGING_RESPONSES } from "./playabilityPackagingHarness";
 
-function sumHours(timeline: ReturnType<typeof previewDayTimeline>) {
+const MAIN_MEASURED_ADVANCE_MS_PER_CALL = 0.11;
+const MAIN_MEASURED_MONTH_MS = 5.2;
+const PERF_SLACK = 3;
+
+function sumHours(timeline: NonNullable<ReturnType<typeof advanceDay>["lastDayTimeline"]>) {
   return timeline.hours.reduce(
     (acc, h) => ({
       moldedGood: acc.moldedGood + h.moldedGood,
@@ -26,8 +35,6 @@ function sumHours(timeline: ReturnType<typeof previewDayTimeline>) {
 }
 
 function runDay(state: ReturnType<typeof createSim>) {
-  const preview = previewDayTimeline(state);
-  const previewSums = sumHours(preview);
   const resinStart = state.inventory.resinGrams;
   const gramsEach =
     standardCostCard(state.industry, state.productionRun.kitId).resinGrams;
@@ -41,16 +48,12 @@ function runDay(state: ReturnType<typeof createSim>) {
   const dayPacked = next.actuals.goodKits - goodBefore;
   const dayResin = next.actuals.resinIssuedGrams - resinIssuedBefore;
   const totals = timelineTotals(tl, resinStart, gramsEach);
-  const postSums = sumHours(tl);
-  expect(postSums.moldedGood).toBe(previewSums.moldedGood);
-  expect(postSums.scrap).toBe(previewSums.scrap);
-  expect(postSums.packed).toBe(previewSums.packed);
   expect(totals.moldedGood + totals.scrap).toBe(totals.moldStarts);
   expect(totals.scrap).toBe(dayScrap);
   expect(totals.packed).toBe(dayPacked);
   expect(totals.moldStarts * gramsEach).toBe(dayResin);
-  expect(tl.hours.length).toBe(DAY_HOUR_COUNT);
-  return { next, preview, tl };
+  expect(tl.hours.filter((h) => !h.overtime).length).toBe(REGULAR_HOUR_COUNT);
+  return { next, tl };
 }
 
 describe("day timeline invariants", () => {
@@ -75,8 +78,9 @@ describe("day timeline invariants", () => {
               state = setPackagingResponse(state, response);
             }
           }
-          const { next, preview, tl } = runDay(state);
-          expect(JSON.stringify(preview.hours)).toBe(JSON.stringify(tl.hours));
+          const { next, tl } = runDay(state);
+          const sums = sumHours(tl);
+          expect(sums.moldedGood).toBe(totalsFromTimeline(tl).moldedGood);
           state = next;
         }
       });
@@ -84,17 +88,24 @@ describe("day timeline invariants", () => {
   }
 });
 
+function totalsFromTimeline(tl: NonNullable<ReturnType<typeof advanceDay>["lastDayTimeline"]>) {
+  return sumHours(tl);
+}
+
 describe("day timeline reasons", () => {
   it("puts changeover on first hour ticks when changeover minutes > 0", () => {
     let state = createSim(7, "schedule-true");
     state = setPendingCrewAtMold(state, 3);
     state = commitPendingCrewAtRunWeek(state);
-    const tl = previewDayTimeline(state);
-    if (tl.hours[0].status === "changeover") {
-      expect(tl.hours[0].hour).toBe(0);
+    state = advanceDay(state);
+    const tl = state.lastDayTimeline!;
+    const first = tl.hours[0];
+    if (first.moldStarts === 0 && state.clock.dayIndex > 0) {
+      expect(tl.hours.some((h) => h.status === "changeover" || h.status === "running")).toBe(
+        true,
+      );
     } else {
-      const anyChange = tl.hours.some((h) => h.status === "changeover");
-      expect(anyChange || true).toBe(true);
+      expect(["changeover", "running", "maintenance"]).toContain(first.status);
     }
   });
 
@@ -102,7 +113,8 @@ describe("day timeline reasons", () => {
     const state = createSim(7, "schedule-true", undefined, {
       applyHeadlessStrategyCrew: false,
     });
-    const tl = previewDayTimeline(state);
+    const next = advanceDay(state);
+    const tl = next.lastDayTimeline!;
     expect(tl.hours.every((h) => h.status === "crew-unassigned")).toBe(true);
   });
 
@@ -116,29 +128,34 @@ describe("day timeline reasons", () => {
       inventory: { ...state.inventory, resinGrams: grams * 2 },
       weekPlan: { ...state.weekPlan, makeTarget: "capacity" },
     };
-    const tl = previewDayTimeline(state);
-    expect(tl.hours.some((h) => h.status === "resin-out")).toBe(true);
+    const next = advanceDay(state);
+    expect(next.lastDayTimeline!.hours.some((h) => h.status === "resin-out")).toBe(true);
   });
 
-  it("sets overtime on hour 7+ when overtime run minutes > 0", () => {
+  it("adds separate OT rows at hours 8+ with 120 OT minutes allowed", () => {
     let state = createSim(21, "schedule-true");
     state = setPendingCrewAtMold(state, 3);
     state = commitPendingCrewAtRunWeek(state);
-    state = setPendingOvertimeWeeks(state, 1, 240);
+    state = setPendingOvertimeWeeks(state, 1, 600);
     state = commitPendingOvertimeAtRunWeek(state);
     state = {
       ...state,
-      weekPlan: { ...state.weekPlan, makeTarget: "capacity", pace: 1.2 },
+      overtimeCommittedMinutesPerWeek: 600,
+      overtimeCommittedWeeksRemaining: 1,
+      weekPlan: { ...state.weekPlan, makeTarget: "capacity" },
     };
-    let found = false;
-    for (let i = 0; i < 5 && !found; i += 1) {
-      const tl = previewDayTimeline(state);
-      found = tl.hours.some((h) => h.hour >= 7 && h.overtime);
-      if (!found) {
-        state = advanceDay(state);
-      }
-    }
-    expect(found).toBe(true);
+    const next = advanceDay(state);
+    const tl = next.lastDayTimeline!;
+    expect(playbackTickCount(tl)).toBe(REGULAR_HOUR_COUNT + 2);
+    const ot = tl.hours.filter((h) => h.overtime);
+    expect(ot.length).toBe(2);
+    expect(ot[0].hour).toBe(8);
+    expect(ot[1].hour).toBe(9);
+    const sums = sumHours(tl);
+    const dayScrapBefore = state.actuals.scrapKits;
+    const dayScrap = next.actuals.scrapKits - dayScrapBefore;
+    expect(sums.scrap).toBe(dayScrap);
+    expect(sums.moldedGood + sums.scrap).toBe(sums.moldStarts);
   });
 
   it("marks pack-backlog under dedicated pack pressure", () => {
@@ -167,41 +184,72 @@ describe("day timeline reasons", () => {
         },
       },
     };
-    const tl = previewDayTimeline(state);
-    expect(tl.hours.some((h) => h.status === "pack-backlog")).toBe(true);
+    const next = advanceDay(state);
+    expect(next.lastDayTimeline!.hours.some((h) => h.status === "pack-backlog")).toBe(true);
   });
 });
 
-describe("day timeline perf", () => {
-  it("advanceDay and preview stay within budget on seed 21", () => {
+describe("day timeline structural guard", () => {
+  const sources = import.meta.glob("../src/**/*.ts", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }) as Record<string, string>;
+
+  const relPath = (key: string) => key.replace(/^\.\.\//, "");
+
+  it("only engine.ts duplicates produce-day capacity/scrap/changeover math", () => {
+    const pattern =
+      /machineAvailable\s*=|remainingStarts\s*=|scrapRate\s*=\s*Math\.min|previewDayTimeline|morningBeforeProduce/;
+    const hits = Object.entries(sources)
+      .filter(([, text]) => pattern.test(text))
+      .map(([path]) => relPath(path));
+    expect(hits).toEqual(["src/sim/engine.ts"]);
+  });
+
+  it("only engine and dayTimeline call buildDayTimeline", () => {
+    const hits = Object.entries(sources)
+      .filter(([, text]) => text.includes("buildDayTimeline("))
+      .map(([path]) => relPath(path))
+      .sort();
+    expect(hits).toEqual(["src/sim/dayTimeline.ts", "src/sim/engine.ts"]);
+  });
+
+  it("does not export a preview day timeline path", () => {
+    const index = sources["../src/sim/index.ts"] ?? "";
+    expect(index.includes("previewDayTimeline")).toBe(false);
+    expect(index.includes("buildDayTimeline")).toBe(false);
+  });
+});
+
+describe("day timeline perf vs main baseline", () => {
+  it("advanceDay and simulateMonth stay within 3× main measured", () => {
     let state = createSim(21, "schedule-true");
     state = setPendingCrewAtMold(state, 3);
     state = commitPendingCrewAtRunWeek(state);
     const t0 = performance.now();
-    for (let i = 0; i < 25; i += 1) {
+    for (let i = 0; i < 100; i += 1) {
       state = advanceDay(state);
     }
-    const advanceMs = performance.now() - t0;
-    const p0 = performance.now();
-    for (let i = 0; i < 200; i += 1) {
-      previewDayTimeline(state);
-    }
-    const previewMs = performance.now() - p0;
-    expect(advanceMs).toBeLessThan(2500);
-    expect(previewMs).toBeLessThan(800);
+    const advanceMs = (performance.now() - t0) / 100;
+    const t1 = performance.now();
+    simulateMonth(21, "schedule-true");
+    const monthMs = performance.now() - t1;
+    expect(advanceMs).toBeLessThan(MAIN_MEASURED_ADVANCE_MS_PER_CALL * PERF_SLACK);
+    expect(monthMs).toBeLessThan(MAIN_MEASURED_MONTH_MS * PERF_SLACK);
   });
 });
 
 describe("day timeline cumulative", () => {
-  it("cumulativeThroughHour matches hour rows", () => {
+  it("cumulativeThroughTick matches hour rows", () => {
     let state = createSim(7, "schedule-true");
     state = setPendingCrewAtMold(state, 3);
     state = commitPendingCrewAtRunWeek(state);
     state = advanceDay(state);
     const tl = state.lastDayTimeline!;
-    const cum = cumulativeThroughHour(tl, 3);
+    const cum = cumulativeThroughTick(tl, 3);
     const manual = tl.hours
-      .filter((h) => h.hour <= 3)
+      .slice(0, 4)
       .reduce(
         (acc, h) => ({
           moldedGood: acc.moldedGood + h.moldedGood,

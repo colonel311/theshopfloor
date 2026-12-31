@@ -34,9 +34,9 @@ Customer demand stays `monthScheduleKits` `[400, 450, 500, 450]`. Packaging thro
 
 **Data shape:** `DayTimeline { dayIndex; hours: HourTick[] }`, `HourTick { hour; overtime; moldStarts; moldedGood; scrap; packed; resinGramsLeft; status; reason }` with statuses `running` | `changeover` | `maintenance` | `resin-out` | `pack-backlog` | `crew-unassigned` | `idle-target-met`.
 
-**Rules:** Timeline is built **inside `produceDay`** from the same day quantities (changeover, maintenance, capacity, resin, pack pool, OT). Eight hour rows; minute phases laid in order (changeover → maintenance → production → idle). Kit counts split with largest-remainder. **No parallel sim**, no ledger postings from the timeline. Rolled mode scrap is the day's scrap split across hours (no extra RNG). `previewDayTimeline` mirrors morning steps before produce (deliveries, quality) so playback matches `advanceDay`.
+**Rules:** Timeline is built **inside `produceDay`** from the same day quantities (changeover, maintenance, capacity, resin, pack pool, OT). Regular rows **hours 0–7**; separate **OT rows** (`overtime: true`) at hour 8+ (60 min each, partial last). Minute phases laid in order; kit counts split with largest-remainder. **No parallel sim**, no ledger postings. Rolled scrap splits the day's total (no extra RNG).
 
-**UI:** `formatDayTimelineLine` in `src/ui/dayTimelineLine.ts`; Kiln hook `#day-timeline-line` on the game header during playback. Playback advances eight ticks per day (`msPerDay / 8`); one `advanceDay` after the eighth tick.
+**UI:** `formatDayTimelineLine`; Kiln hook `#day-timeline-line`. Playback calls **one real `advanceDay` at day start**, reveals `lastDayTimeline` tick-by-tick against before-state counters, commits after-state on the last tick (`msPerDay / tickCount`; OT days run longer).
 
 ## Inline-pack slow-burn cost (2026-12-29)
 

@@ -1,7 +1,6 @@
 
-export const DAY_HOUR_COUNT = 8;
-const MINUTES_PER_HOUR = 60;
-const REGULAR_HOURS_BEFORE_OT = 7;
+export const REGULAR_HOUR_COUNT = 8;
+const MINUTES_PER_REGULAR_HOUR = 60;
 
 export type HourTickStatus =
   | "running"
@@ -78,6 +77,7 @@ export function allocateLargestRemainder(total: number, weights: readonly number
 
 interface HourScratch {
   hour: number;
+  slotMinutes: number;
   phaseMinutes: {
     changeover: number;
     maintenance: number;
@@ -94,6 +94,15 @@ interface HourScratch {
   resinGramsLeft: number;
 }
 
+function slotUsed(h: HourScratch): number {
+  return (
+    h.phaseMinutes.changeover +
+    h.phaseMinutes.maintenance +
+    h.phaseMinutes.production +
+    h.phaseMinutes.idle
+  );
+}
+
 function layMinutes(
   hours: HourScratch[],
   amount: number,
@@ -104,12 +113,7 @@ function layMinutes(
     if (left <= 0) {
       break;
     }
-    const used =
-      h.phaseMinutes.changeover +
-      h.phaseMinutes.maintenance +
-      h.phaseMinutes.production +
-      h.phaseMinutes.idle;
-    const slot = Math.max(0, MINUTES_PER_HOUR - used);
+    const slot = Math.max(0, h.slotMinutes - slotUsed(h));
     if (slot <= 0) {
       continue;
     }
@@ -126,13 +130,21 @@ export interface DayTimelineBuildContext {
   readonly packMinutesPerKit: number;
 }
 
+function otRowCount(overtimeMinutesAllowed: number): number {
+  if (overtimeMinutesAllowed <= 0) {
+    return 0;
+  }
+  return Math.ceil(overtimeMinutesAllowed / MINUTES_PER_REGULAR_HOUR);
+}
+
 export function buildDayTimeline(
   ctx: DayTimelineBuildContext,
   dayIndex: number,
   inputs: ProduceDayTimelineInputs,
 ): DayTimeline {
-  const hours: HourScratch[] = Array.from({ length: DAY_HOUR_COUNT }, (_, hour) => ({
+  const hours: HourScratch[] = Array.from({ length: REGULAR_HOUR_COUNT }, (_, hour) => ({
     hour,
+    slotMinutes: MINUTES_PER_REGULAR_HOUR,
     phaseMinutes: { changeover: 0, maintenance: 0, production: 0, idle: 0 },
     overtime: false,
     status: "running",
@@ -143,6 +155,24 @@ export function buildDayTimeline(
     packed: 0,
     resinGramsLeft: inputs.startResinGrams,
   }));
+
+  const otRows = otRowCount(inputs.overtimeMinutesAllowed);
+  for (let i = 0; i < otRows; i += 1) {
+    const otLeft = inputs.overtimeMinutesAllowed - i * MINUTES_PER_REGULAR_HOUR;
+    hours.push({
+      hour: REGULAR_HOUR_COUNT + i,
+      slotMinutes: Math.min(MINUTES_PER_REGULAR_HOUR, otLeft),
+      phaseMinutes: { changeover: 0, maintenance: 0, production: 0, idle: 0 },
+      overtime: true,
+      status: "running",
+      reason: "",
+      moldStarts: 0,
+      moldedGood: 0,
+      scrap: 0,
+      packed: 0,
+      resinGramsLeft: inputs.startResinGrams,
+    });
+  }
 
   if (!ctx.crewAssigned) {
     for (const h of hours) {
@@ -173,7 +203,10 @@ export function buildDayTimeline(
   });
 
   const machineBudget =
-    inputs.regularMachine + inputs.overtimeMinutesAllowed - inputs.changeover - inputs.downtime;
+    inputs.regularMachine +
+    inputs.overtimeMinutesAllowed -
+    inputs.changeover -
+    inputs.downtime;
   const usedMachine = productionMinutes;
   if (usedMachine < machineBudget) {
     const idleMinutes = machineBudget - usedMachine;
@@ -185,35 +218,11 @@ export function buildDayTimeline(
       } else if (inputs.resinLimited) {
         h.status = "resin-out";
         h.reason = "Resin hopper empty";
-      } else {
+      } else if (h.status !== "changeover" && h.status !== "maintenance") {
         h.status = "running";
         h.reason = "";
       }
     });
-  }
-
-  let regularProdLeft = Math.max(
-    0,
-    inputs.regularMachine - inputs.changeover - inputs.downtime,
-  );
-  for (const h of hours) {
-    const prod = h.phaseMinutes.production;
-    if (prod <= 0) {
-      continue;
-    }
-    const regHere = Math.min(prod, regularProdLeft);
-    regularProdLeft -= regHere;
-    const otHere = prod - regHere;
-    if (h.hour >= REGULAR_HOURS_BEFORE_OT && otHere > 0) {
-      h.overtime = true;
-    }
-  }
-  if (inputs.overtimeRun > 0) {
-    for (const h of hours) {
-      if (h.hour >= REGULAR_HOURS_BEFORE_OT && h.phaseMinutes.production > 0) {
-        h.overtime = true;
-      }
-    }
   }
 
   const prodWeights = hours.map((h) => h.phaseMinutes.production);
@@ -246,8 +255,10 @@ export function buildDayTimeline(
     for (const h of hours) {
       const cumMolded =
         inputs.initialWipKits +
-        hours.slice(0, h.hour + 1).reduce((s, x) => s + x.moldedGood, 0);
-      const cumPacked = hours.slice(0, h.hour + 1).reduce((s, x) => s + x.packed, 0);
+        hours.slice(0, hours.indexOf(h) + 1).reduce((s, x) => s + x.moldedGood, 0);
+      const cumPacked = hours
+        .slice(0, hours.indexOf(h) + 1)
+        .reduce((s, x) => s + x.packed, 0);
       if (h.packed > 0) {
         packMinutesLeft -= h.packed * Math.max(1, ctx.packMinutesPerKit);
       }
@@ -271,18 +282,9 @@ export function buildDayTimeline(
 
   if (inputs.resinLimited) {
     for (const h of hours) {
-      if (h.phaseMinutes.idle > 0 && h.status === "idle-target-met") {
-        continue;
-      }
-      if (h.phaseMinutes.idle > 0 || (h.resinGramsLeft === 0 && h.moldStarts > 0)) {
-        const later = hours.slice(h.hour + 1).some((x) => x.moldStarts === 0 && x.phaseMinutes.idle > 0);
-        if (h.phaseMinutes.idle > 0 && inputs.resinLimited) {
-          h.status = "resin-out";
-          h.reason = "Resin hopper empty";
-        } else if (later && h.resinGramsLeft === 0) {
-          h.status = "resin-out";
-          h.reason = "Resin hopper empty";
-        }
+      if (h.phaseMinutes.idle > 0 && inputs.resinLimited && h.status !== "idle-target-met") {
+        h.status = "resin-out";
+        h.reason = "Resin hopper empty";
       }
     }
   }
@@ -301,6 +303,10 @@ export function buildDayTimeline(
       reason: h.reason,
     })),
   };
+}
+
+export function playbackTickCount(timeline: DayTimeline): number {
+  return timeline.hours.length;
 }
 
 export function timelineTotals(
@@ -329,22 +335,28 @@ export function timelineTotals(
   return { moldStarts, moldedGood, scrap, packed, resinUsed };
 }
 
-export function cumulativeThroughHour(
+export function cumulativeThroughTick(
   timeline: DayTimeline,
-  throughHour: number,
+  throughTickIndex: number,
 ): { moldedGood: number; scrap: number; packed: number; resinGramsLeft: number } {
   let moldedGood = 0;
   let scrap = 0;
   let packed = 0;
   let resinGramsLeft = timeline.hours[0]?.resinGramsLeft ?? 0;
-  for (const h of timeline.hours) {
-    if (h.hour > throughHour) {
-      break;
-    }
+  for (let i = 0; i < timeline.hours.length && i <= throughTickIndex; i += 1) {
+    const h = timeline.hours[i];
     moldedGood += h.moldedGood;
     scrap += h.scrap;
     packed += h.packed;
     resinGramsLeft = h.resinGramsLeft;
   }
   return { moldedGood, scrap, packed, resinGramsLeft };
+}
+
+/** @deprecated use cumulativeThroughTick */
+export function cumulativeThroughHour(
+  timeline: DayTimeline,
+  throughTickIndex: number,
+): ReturnType<typeof cumulativeThroughTick> {
+  return cumulativeThroughTick(timeline, throughTickIndex);
 }
