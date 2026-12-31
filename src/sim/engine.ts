@@ -75,6 +75,11 @@ import {
   inventoryRollforwardFromLedger,
   pnlFromLedger,
 } from "./statements";
+import {
+  buildDayTimeline,
+  type DayTimeline,
+  type ProduceDayTimelineInputs,
+} from "./dayTimeline";
 import type {
   Invoice,
   PeriodActuals,
@@ -127,6 +132,7 @@ export function createSim(
     seed,
     randomness: "rolled",
     dayDiagnostics: [],
+    lastDayTimeline: null,
     rng: createRng(seed),
     clock: { monthIndex: 0, weekIndex: 0, dayIndex: 0, dayNumber: 1 },
     strategy,
@@ -744,6 +750,48 @@ function produceDay(state: SimState): SimState {
     );
   }
   next = postOutsourcePackFee(next, packed);
+
+  const resinLimited =
+    starts > 0 &&
+    starts === maxByResin &&
+    maxByResin < Math.min(capacity, remainingStarts);
+  const bind = Math.min(capacity, remainingStarts, maxByResin);
+  const targetLimited =
+    state.weekPlan.makeTarget !== "capacity" && starts < bind && bind === remainingStarts;
+  const packLimited =
+    packLaborEnforced(state) && packMinutesNeeded > packPool;
+
+  const timelineInputs: ProduceDayTimelineInputs = {
+    changeover,
+    downtime,
+    cycle,
+    regularMachine,
+    overtimeMinutesAllowed: overtimeMinutes,
+    overtimeRun,
+    starts,
+    moldedGood: good,
+    scrap,
+    packed,
+    gramsEach,
+    startResinGrams: state.inventory.resinGrams,
+    packPool,
+    packMinutesNeeded,
+    wipAfter,
+    capacity,
+    maxByResin,
+    remainingStarts,
+    initialWipKits: state.inventory.wipKits,
+    resinLimited,
+    targetLimited,
+    packLimited,
+  };
+  const dayTimeline = buildDayTimeline(
+    dayTimelineContext(state),
+    state.clock.dayIndex,
+    timelineInputs,
+  );
+  next = { ...next, lastDayTimeline: dayTimeline };
+
   if (state.randomness === "expected") {
     const limitedBy = productionLimiter(state, {
       starts,
@@ -769,6 +817,142 @@ function produceDay(state: SimState): SimState {
     next = { ...next, dayDiagnostics: [...state.dayDiagnostics, entry] };
   }
   return next;
+}
+
+function morningBeforeProduce(state: SimState): SimState {
+  let next = receiveDeliveries(state);
+  next = processQualityDay(next);
+  return next;
+}
+
+/** Pure preview of the current day's hourly layout (same path as inside produceDay). */
+export function previewDayTimeline(state: SimState): DayTimeline {
+  const morning = morningBeforeProduce(state);
+  const run = morning.productionRun;
+  const kit = kitById(morning.industry, run.kitId);
+  const gramsEach = resinGramsPerKit(kit);
+  const changeover = changeoverMinutes(
+    kitCountForChangeover(morning),
+    morning.machine.currentKitId,
+    kit.id,
+    morning.industry.changeoverMinutes,
+  );
+  const overtimeMinutes = dailyOvertimeMinutes(morning);
+  const regularMachine = Math.floor(
+    morning.industry.calendar.regularMinutesPerDay * effectiveCrewAvailability(morning),
+  );
+  const downtime = maintenanceDowntimeMinutes(morning);
+  const machineAvailable = Math.max(0, regularMachine + overtimeMinutes - changeover - downtime);
+  const cycle = Math.max(1, Math.round(morning.industry.cycleMinutes / morning.weekPlan.pace));
+  const capacity = Math.floor((machineAvailable / cycle) * moldCapacityMultiplier(morning));
+  const remainingGood =
+    morning.weekPlan.makeTarget === "capacity"
+      ? capacity
+      : Math.max(0, morning.weekPlan.makeTarget - morning.weekMade);
+  const scrapRate = Math.min(
+    0.6,
+    morning.industry.baseScrapRate +
+      inlinePackScrapAdder(morning) +
+      (qualityReturnsActive(morning) ? 0 : morning.weekPlan.scrapBias) +
+      morning.starvation.scrapAdder +
+      Math.max(0, morning.weekPlan.pace - 1) * morning.industry.paceScrapPerTenth * 10,
+  );
+  const remainingStarts =
+    morning.weekPlan.makeTarget === "capacity"
+      ? capacity
+      : Math.ceil(remainingGood / Math.max(0.05, 1 - scrapRate));
+  const maxByResin = Math.floor(morning.inventory.resinGrams / gramsEach);
+  const starts = Math.max(0, Math.min(capacity, remainingStarts, maxByResin));
+  let good = 0;
+  let scrap = 0;
+  if (morning.randomness === "expected") {
+    scrap = Math.round(starts * scrapRate);
+    good = Math.max(0, starts - scrap);
+  } else {
+    let rng = morning.rng;
+    for (let i = 0; i < starts; i += 1) {
+      const roll = nextFloat(rng);
+      rng = roll.rng;
+      if (roll.value < scrapRate) {
+        scrap += 1;
+      } else {
+        good += 1;
+      }
+    }
+  }
+  const runMachineMinutes = starts * cycle + changeover;
+  const overtimeRun = Math.max(0, runMachineMinutes - regularMachine);
+  let kitsInv = morning.inventory.kits;
+  kitsInv = patchKitQty(kitsInv, kit.id, { wip: (kitsInv[kit.id]?.wip ?? 0) + good });
+  let packed = 0;
+  let packMinutesLeft = Number.MAX_SAFE_INTEGER;
+  const packPool = packLaborEnforced(morning) ? packLaborMinutesPool(morning) : Number.MAX_SAFE_INTEGER;
+  if (packLaborEnforced(morning)) {
+    packMinutesLeft = packPool;
+  }
+  let packMinutesNeeded = 0;
+  for (const packKit of morning.industry.kits) {
+    const wipHere = kitsInv[packKit.id]?.wip ?? 0;
+    if (wipHere > 0) {
+      packMinutesNeeded += wipHere * packLaborMinutesPerKit(morning, packKit);
+    }
+  }
+  const packOrder = [...morning.industry.kits].sort((a, b) => {
+    const aw = kitsInv[a.id]?.wip ?? 0;
+    const bw = kitsInv[b.id]?.wip ?? 0;
+    return bw - aw;
+  });
+  for (const packKit of packOrder) {
+    const wipHere = kitsInv[packKit.id]?.wip ?? 0;
+    if (wipHere <= 0 || packMinutesLeft <= 0) {
+      continue;
+    }
+    const perKitMin = packLaborMinutesPerKit(morning, packKit);
+    const cap =
+      perKitMin <= 0 ? wipHere : Math.min(wipHere, Math.floor(packMinutesLeft / perKitMin));
+    if (cap <= 0) {
+      continue;
+    }
+    packMinutesLeft -= cap * Math.max(1, perKitMin);
+    kitsInv = patchKitQty(kitsInv, packKit.id, {
+      wip: wipHere - cap,
+      finished: (kitsInv[packKit.id]?.finished ?? 0) + cap,
+    });
+    packed += cap;
+  }
+  const wipAfter = totalWipKits(kitsInv);
+  const resinLimited =
+    starts > 0 &&
+    starts === maxByResin &&
+    maxByResin < Math.min(capacity, remainingStarts);
+  const bind = Math.min(capacity, remainingStarts, maxByResin);
+  const targetLimited =
+    morning.weekPlan.makeTarget !== "capacity" && starts < bind && bind === remainingStarts;
+  const packLimited = packLaborEnforced(morning) && packMinutesNeeded > packPool;
+  return buildDayTimeline(dayTimelineContext(morning), morning.clock.dayIndex, {
+    changeover,
+    downtime,
+    cycle,
+    regularMachine,
+    overtimeMinutesAllowed: overtimeMinutes,
+    overtimeRun,
+    starts,
+    moldedGood: good,
+    scrap,
+    packed,
+    gramsEach,
+    startResinGrams: morning.inventory.resinGrams,
+    packPool,
+    packMinutesNeeded,
+    wipAfter,
+    capacity,
+    maxByResin,
+    remainingStarts,
+    initialWipKits: morning.inventory.wipKits,
+    resinLimited,
+    targetLimited,
+    packLimited,
+  });
 }
 
 function productionLimiter(
@@ -1291,6 +1475,15 @@ export function dailyCapacity(state: SimState): number {
 
 function inboundGrams(state: SimState): number {
   return state.inbound.reduce((sum, item) => sum + item.gramsFilled, 0);
+}
+
+function dayTimelineContext(state: SimState): import("./dayTimeline").DayTimelineBuildContext {
+  const kit = kitById(state.industry, state.productionRun.kitId);
+  return {
+    crewAssigned: state.crew.assigned,
+    packLaborEnforced: packLaborEnforced(state),
+    packMinutesPerKit: packLaborMinutesPerKit(state, kit),
+  };
 }
 
 function lastCause(state: SimState, actor: ActorId): string | null {

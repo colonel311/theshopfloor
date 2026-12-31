@@ -6,7 +6,16 @@ export {
   planFor,
   dailyOvertimeMinutes,
   dailyCapacity,
+  previewDayTimeline,
 } from "./engine";
+export {
+  DAY_HOUR_COUNT,
+  allocateLargestRemainder,
+  buildDayTimeline,
+  cumulativeThroughHour,
+  timelineTotals,
+} from "./dayTimeline";
+export type { DayTimeline, HourTick, HourTickStatus, ProduceDayTimelineInputs } from "./dayTimeline";
 export type { SimCreateOptions } from "./events";
 export {
   setPackagingResponse,

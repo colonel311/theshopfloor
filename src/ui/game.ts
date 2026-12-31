@@ -2,17 +2,20 @@ import { floorLayout } from "../data/floor";
 import { drawFloor } from "../render/floor";
 import { floorAnchorForTap, type FloorTarget } from "../render/hit";
 import { floorRenderModel } from "../render/model";
+import { DAY_HOUR_COUNT } from "../sim/dayTimeline";
 import {
   advanceDay,
   buildSceneModel,
   createSim,
   floorTweaksAllowed,
   isPlayerInputAllowed,
+  previewDayTimeline,
   projectFloor,
   projectWeekBoard,
   weekPlanInputsAllowed,
   zoomSceneForPhase,
 } from "../sim";
+import type { DayTimeline } from "../sim/dayTimeline";
 import {
   applyWeekPlan,
   commitPendingOvertimeAtRunWeek,
@@ -49,6 +52,8 @@ export function mountGame(root: HTMLElement): void {
   let lastTick = 0;
   let accumulator = 0;
   let lastReview: WeekResult | null = null;
+  let dayTimeline: DayTimeline | null = null;
+  let ticksIntoDay = DAY_HOUR_COUNT;
 
   const shell = mountShell(root);
   const header = mountGameHeader();
@@ -93,11 +98,18 @@ export function mountGame(root: HTMLElement): void {
   weekPlanSheet.onChange(apply);
   weekPlanEvents.onChange(apply);
 
+  function beginPlaybackDay(): void {
+    dayTimeline = previewDayTimeline(state);
+    ticksIntoDay = 0;
+    accumulator = 0;
+  }
+
   function startPlayback(): void {
     phase = "playback";
     playing = true;
     lastTick = 0;
     accumulator = 0;
+    beginPlaybackDay();
     playback.setPlaying(true);
     paint();
   }
@@ -290,9 +302,22 @@ export function mountGame(root: HTMLElement): void {
   function paint(): void {
     const sceneModel = buildSceneModel(state, phase);
     applyZoomSceneAttributes(shell.stage, sceneModel.scene, sceneModel.transition);
-    const view = projectFloor(state);
+    const playbackSlice =
+      phase === "playback" &&
+      dayTimeline &&
+      ticksIntoDay > 0 &&
+      ticksIntoDay <= DAY_HOUR_COUNT
+        ? { timeline: dayTimeline, throughHour: ticksIntoDay - 1 }
+        : undefined;
+    const view = projectFloor(state, playbackSlice);
     const weekView = projectWeekBoard(state, sceneModel.scene);
-    header.update(view, phase);
+    header.update(
+      view,
+      phase,
+      playbackSlice
+        ? { timeline: playbackSlice.timeline, hour: playbackSlice.throughHour }
+        : undefined,
+    );
     schedule.update(view, phase);
     starvation.sync(view);
     if (phase === "week-plan" || phase === "playback") {
@@ -360,6 +385,19 @@ export function mountGame(root: HTMLElement): void {
     paint();
   }
 
+  function advancePlaybackHour(): void {
+    if (ticksIntoDay < DAY_HOUR_COUNT) {
+      ticksIntoDay += 1;
+      paint();
+      return;
+    }
+    stepDay();
+    if (phase === "playback") {
+      beginPlaybackDay();
+      paint();
+    }
+  }
+
   function loop(now: number): void {
     if (phase === "playback" && playing) {
       if (lastTick === 0) {
@@ -367,9 +405,10 @@ export function mountGame(root: HTMLElement): void {
       }
       accumulator += now - lastTick;
       lastTick = now;
-      while (accumulator >= msPerDay && phase === "playback" && playing) {
-        accumulator -= msPerDay;
-        stepDay();
+      const msPerHour = msPerDay / DAY_HOUR_COUNT;
+      while (accumulator >= msPerHour && phase === "playback" && playing) {
+        accumulator -= msPerHour;
+        advancePlaybackHour();
       }
     }
     requestAnimationFrame(loop);
