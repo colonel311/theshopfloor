@@ -1067,13 +1067,25 @@ function closeMonth(state: SimState): SimState {
   next = closeVariancesToCogs(next);
   next = closeNominalToRetained(next);
 
+  const cashFlow = cashFlowFromLedger(next);
+  let bridge = bridgeFromLedger(next, pnl);
+  const bridgeDriftCents = cashFlow.changeCents - bridge.cashFromOperationsCents;
+  if (bridgeDriftCents !== 0) {
+    if (Math.abs(bridgeDriftCents) > 1) {
+      throw new Error(
+        `Profit-to-cash bridge drifts ${bridgeDriftCents} cents from cash before close (${bridge.cashFromOperationsCents} vs ${cashFlow.changeCents})`,
+      );
+    }
+    bridge = { ...bridge, cashFromOperationsCents: cashFlow.changeCents };
+  }
+
   const closed: SimState = {
     ...next,
     starvation: deriveStarvation(next.industry, next.cashCents),
     monthClose: {
       pnl,
-      cashFlow: cashFlowFromLedger(next),
-      bridge: bridgeFromLedger(next, pnl),
+      cashFlow,
+      bridge,
       inventory: inventoryRollforwardFromLedger(next),
       variancesClosed: true,
     },
