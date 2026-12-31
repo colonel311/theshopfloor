@@ -11,7 +11,9 @@ import {
 import { EVENT_SUMMARY_COMMITTED_LABEL } from "./weekPlanEventModel";
 import { isWeekPlanLocked, makeTargetShortfallWarning, WeekPlanLockedError } from "../sim/weekPlan";
 import type { SimState } from "../sim/types";
+import { forecastWeek } from "../sim/weekForecast";
 import { mountPlanStepper } from "./planStepper";
+import { formatWeekForecastLine } from "./weekPlanForecast";
 
 export type WeekPlanSheetPhase = "week-plan" | "playback" | "week-review" | "month-complete";
 
@@ -252,7 +254,12 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
   crewRow.interactive.append(crewBalancerBlock);
 
   decisions.append(makeRow.row, resinRow.row, otRow.row, crewRow.row);
-  root.append(stockStrip, sheetMeta, decisions);
+
+  const forecastLine = document.createElement("p");
+  forecastLine.id = "week-plan-forecast";
+  forecastLine.className = "plan-forecast tabular";
+
+  root.append(stockStrip, sheetMeta, decisions, forecastLine);
 
   let planState: SimState | null = null;
   let listener: ((next: SimState) => void) | null = null;
@@ -385,6 +392,7 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     const show =
       !state.finished && (phase === "week-plan" || phase === "playback");
     root.hidden = !show;
+    forecastLine.hidden = phase !== "week-plan";
     if (!show) {
       return;
     }
@@ -502,6 +510,10 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
       otStepper.setDisabled(true, true);
       crewToPack.disabled = true;
       crewToMold.disabled = true;
+    }
+
+    if (phase === "week-plan") {
+      forecastLine.textContent = formatWeekForecastLine(forecastWeek(state));
     }
   }
 

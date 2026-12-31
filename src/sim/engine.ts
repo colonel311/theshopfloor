@@ -78,6 +78,8 @@ import {
 import type {
   Invoice,
   PeriodActuals,
+  ProductionLimiter,
+  SimDayDiagnostic,
   SimState,
   StrategyId,
   WeekPlan,
@@ -123,6 +125,8 @@ export function createSim(
   const state: SimState = {
     industry,
     seed,
+    randomness: "rolled",
+    dayDiagnostics: [],
     rng: createRng(seed),
     clock: { monthIndex: 0, weekIndex: 0, dayIndex: 0, dayNumber: 1 },
     strategy,
@@ -520,13 +524,18 @@ function produceDay(state: SimState): SimState {
   let rng = state.rng;
   let good = 0;
   let scrap = 0;
-  for (let i = 0; i < starts; i += 1) {
-    const roll = nextFloat(rng);
-    rng = roll.rng;
-    if (roll.value < scrapRate) {
-      scrap += 1;
-    } else {
-      good += 1;
+  if (state.randomness === "expected") {
+    scrap = Math.round(starts * scrapRate);
+    good = Math.max(0, starts - scrap);
+  } else {
+    for (let i = 0; i < starts; i += 1) {
+      const roll = nextFloat(rng);
+      rng = roll.rng;
+      if (roll.value < scrapRate) {
+        scrap += 1;
+      } else {
+        good += 1;
+      }
     }
   }
 
@@ -612,8 +621,16 @@ function produceDay(state: SimState): SimState {
 
   let packed = 0;
   let packMinutesLeft = Number.MAX_SAFE_INTEGER;
+  const packPool = packLaborEnforced(state) ? packLaborMinutesPool(state) : Number.MAX_SAFE_INTEGER;
   if (packLaborEnforced(state)) {
-    packMinutesLeft = packLaborMinutesPool(state);
+    packMinutesLeft = packPool;
+  }
+  let packMinutesNeeded = 0;
+  for (const packKit of state.industry.kits) {
+    const wipHere = kitsInv[packKit.id]?.wip ?? 0;
+    if (wipHere > 0) {
+      packMinutesNeeded += wipHere * packLaborMinutesPerKit(state, packKit);
+    }
   }
 
   const packOrder = [...state.industry.kits].sort((a, b) => {
@@ -727,7 +744,76 @@ function produceDay(state: SimState): SimState {
     );
   }
   next = postOutsourcePackFee(next, packed);
+  if (state.randomness === "expected") {
+    const limitedBy = productionLimiter(state, {
+      starts,
+      capacity,
+      maxByResin,
+      remainingStarts,
+      overtimeMinutes,
+      wipAfter,
+      moldedGood: good,
+      packed,
+      queue,
+      packMinutesNeeded,
+      packPool,
+    });
+    const entry: SimDayDiagnostic = {
+      dayIndex: state.clock.dayIndex,
+      moldedGood: good,
+      packed,
+      shipped: 0,
+      scrapKits: scrap,
+      limitedBy,
+    };
+    next = { ...next, dayDiagnostics: [...state.dayDiagnostics, entry] };
+  }
   return next;
+}
+
+function productionLimiter(
+  state: SimState,
+  ctx: {
+    readonly starts: number;
+    readonly capacity: number;
+    readonly maxByResin: number;
+    readonly remainingStarts: number;
+    readonly overtimeMinutes: number;
+    readonly wipAfter: number;
+    readonly moldedGood: number;
+    readonly packed: number;
+    readonly queue: number;
+    readonly packMinutesNeeded: number;
+    readonly packPool: number;
+  },
+): ProductionLimiter {
+  if (!state.crew.assigned) {
+    return "crew-unassigned";
+  }
+  const otWanted = weeklyOvertimeMinutes(state) > 0;
+  const otBlocked = otWanted && !state.starvation.overtimeAllowed && ctx.overtimeMinutes === 0;
+  const bind = Math.min(ctx.capacity, ctx.remainingStarts, ctx.maxByResin);
+  if (otBlocked) {
+    return "cash";
+  }
+  if (packLaborEnforced(state) && ctx.packMinutesNeeded > ctx.packPool) {
+    return "pack";
+  }
+  if (ctx.wipAfter > 0 && ctx.packed < ctx.queue) {
+    return "pack";
+  }
+  if (ctx.starts === 0 && ctx.maxByResin === 0) {
+    return "resin";
+  }
+  if (ctx.starts > 0 && ctx.starts === bind) {
+    if (bind === ctx.maxByResin && ctx.maxByResin < ctx.capacity) {
+      return "resin";
+    }
+    if (bind === ctx.capacity && ctx.capacity < ctx.remainingStarts) {
+      return "mold";
+    }
+  }
+  return "none";
 }
 
 function shipDay(state: SimState): SimState {
@@ -802,6 +888,16 @@ function shipDay(state: SimState): SimState {
   };
   next = log(next, "floor", "ship", lastCause(next, "sales"), `Shipped ${shipped} kits`);
   next = scheduleReturnsFromShipment(next, shipTrooper);
+  if (state.randomness === "expected" && shipped > 0 && state.dayDiagnostics.length > 0) {
+    const last = state.dayDiagnostics[state.dayDiagnostics.length - 1];
+    if (last.dayIndex === state.clock.dayIndex) {
+      const updated: SimDayDiagnostic = { ...last, shipped };
+      next = {
+        ...next,
+        dayDiagnostics: [...state.dayDiagnostics.slice(0, -1), updated],
+      };
+    }
+  }
   return next;
 }
 

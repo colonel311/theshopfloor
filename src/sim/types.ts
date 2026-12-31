@@ -10,6 +10,19 @@ import type { RngState } from "./rng";
 
 export type StrategyId = "schedule-true" | "greedy-build-ahead" | "scrap-overtime";
 
+export type SimRandomness = "rolled" | "expected";
+
+export type ProductionLimiter = "mold" | "pack" | "resin" | "crew-unassigned" | "cash" | "none";
+
+export interface SimDayDiagnostic {
+  readonly dayIndex: number;
+  readonly moldedGood: number;
+  readonly packed: number;
+  readonly shipped: number;
+  readonly scrapKits: number;
+  readonly limitedBy: ProductionLimiter;
+}
+
 export type AccountId =
   | "cash"
   | "receivables"
@@ -305,7 +318,10 @@ export interface LedgerState {
 export interface SimState {
   readonly industry: IndustryDef;
   readonly seed: number;
+  readonly randomness: SimRandomness;
   readonly rng: RngState;
+  /** Populated during expected-mode weeks (forecast path). */
+  readonly dayDiagnostics: readonly SimDayDiagnostic[];
   readonly clock: Clock;
   readonly strategy: StrategyId;
   readonly weekPlan: WeekPlan;
