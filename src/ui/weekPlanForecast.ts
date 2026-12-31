@@ -1,5 +1,5 @@
 import type { WeekForecast, WeekForecastBottleneck } from "../sim/weekForecast";
-import { MOTION_MS, tweenNumber, type TweenHandle } from "./motion";
+import { MOTION_MS, readLeadingInt, tweenNumber, type TweenHandle } from "./motion";
 
 export function bottleneckPlainText(bottleneck: WeekForecastBottleneck): string | null {
   switch (bottleneck) {
@@ -77,7 +77,7 @@ export function mountWeekPlanOutcome(): WeekPlanOutcomeMount {
   return {
     root,
     sync(forecast, visible) {
-      root.hidden = !visible;
+      root.classList.toggle("is-visible", visible);
       if (!visible) {
         return;
       }
@@ -93,14 +93,28 @@ export function mountWeekPlanOutcome(): WeekPlanOutcomeMount {
       unassigned.hidden = true;
 
       const shipped = forecast.projectedShipped;
-      if (lastShipped === null || shipped !== lastShipped) {
-        shipTween?.cancel();
-        const from = lastShipped ?? shipped;
-        shipTween = tweenNumber(from, shipped, MOTION_MS.forecast, (n) => {
-          shipsNum.textContent = String(Math.round(n));
-        }, () => {
+      if (lastShipped === null) {
+        const parsed = readLeadingInt(shipsNum.textContent ?? "");
+        lastShipped = parsed ?? shipped;
+        if (parsed === null) {
           shipsNum.textContent = String(shipped);
-        });
+          lastShipped = shipped;
+        }
+      }
+      if (shipped !== lastShipped) {
+        const from = lastShipped ?? shipped;
+        if (shipTween) {
+          shipTween.retarget(shipped, MOTION_MS.forecast);
+        } else if (from !== shipped) {
+          shipTween = tweenNumber(from, shipped, MOTION_MS.forecast, (n) => {
+            shipsNum.textContent = String(Math.round(n));
+          }, () => {
+            shipsNum.textContent = String(shipped);
+            shipTween = null;
+          });
+        } else {
+          shipsNum.textContent = String(shipped);
+        }
         lastShipped = shipped;
       }
 

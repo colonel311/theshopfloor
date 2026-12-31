@@ -181,6 +181,12 @@ body {
   font-size: 16px;
   font-weight: 600;
   color: var(--amber);
+  min-width: 10ch;
+  min-height: 1.2em;
+}
+
+.header-kits.header-kits-dormant {
+  visibility: hidden;
 }
 
 .tabular {
@@ -197,6 +203,21 @@ body {
 .footer {
   flex: 0 0 auto;
   padding: 8px 24px 14px;
+}
+
+.footer.footer-dormant {
+  opacity: 0;
+  pointer-events: none;
+  min-height: 58px;
+  padding: 8px 24px 14px;
+  transition: opacity var(--motion-panel) var(--ease-out);
+}
+
+.playback.playback-dormant {
+  opacity: 0;
+  pointer-events: none;
+  min-height: 44px;
+  transition: opacity var(--motion-panel) var(--ease-out);
 }
 
 .schedule {
@@ -320,7 +341,18 @@ body {
 .schedule-pace {
   font-size: 14px;
   margin-top: 4px;
+  min-height: 22px;
   color: var(--phosphor-muted);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-panel) var(--ease-out),
+    visibility var(--motion-panel) var(--ease-out);
+}
+
+.schedule-pace.schedule-pace-visible {
+  opacity: 1;
+  visibility: visible;
 }
 
 .pace-made.ahead {
@@ -488,9 +520,25 @@ button.menu-item {
 }
 
 .plan-outcome-row {
-  padding: 8px 0 10px;
   border-top: 1px solid var(--hairline);
+  min-height: 0;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  padding: 0;
+  margin: 0;
+  transition:
+    opacity var(--motion-panel) var(--ease-out),
+    max-height var(--motion-panel) var(--ease-out),
+    padding var(--motion-panel) var(--ease-out);
+}
+
+.plan-outcome-row.is-visible {
   min-height: 52px;
+  max-height: 96px;
+  opacity: 1;
+  padding: 8px 0 0;
+  margin-bottom: 8px;
 }
 
 .plan-outcome-body {
@@ -669,7 +717,8 @@ button.menu-item {
   transition: transform var(--motion-press) var(--ease-out);
 }
 
-.plan-stepper-btn.is-pressed {
+.plan-stepper-btn.is-pressed,
+.plan-stepper-btn:active:not(:disabled) {
   transform: scale(0.94);
 }
 
@@ -692,6 +741,11 @@ button.menu-item {
   font-size: 15px;
   line-height: 1.2;
   color: var(--phosphor);
+  transition: opacity var(--motion-ui) var(--ease-out);
+}
+
+.plan-stepper-value.text-swap {
+  opacity: 0.35;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -759,6 +813,32 @@ button.menu-item {
   justify-content: center;
 }
 
+.crew-readout .crew-place-prompt,
+.crew-readout .crew-balancer-end {
+  transition: opacity var(--motion-ui) var(--ease-out);
+}
+
+.crew-readout.is-unassigned .crew-place-prompt {
+  opacity: 1;
+}
+
+.crew-readout.is-unassigned .crew-balancer-end {
+  opacity: 0;
+}
+
+.crew-readout:not(.is-unassigned) .crew-place-prompt {
+  opacity: 0;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.crew-readout:not(.is-unassigned) .crew-balancer-end {
+  opacity: 1;
+}
+
 .crew-place-prompt {
   font-family: "Share Tech Mono", monospace;
   font-size: 12px;
@@ -800,7 +880,7 @@ button.menu-item {
   display: flex;
   flex-direction: column;
   gap: 0;
-  margin: 2px 0 4px;
+  margin: 0;
   width: 100%;
 }
 
@@ -884,7 +964,15 @@ button.menu-item {
 }
 
 .plan-actions {
-  margin-top: 0;
+  margin-top: 8px;
+}
+
+.plan-row.plan-actions.plan-actions-dormant {
+  opacity: 0;
+  pointer-events: none;
+  min-height: 52px;
+  margin-top: 8px;
+  transition: opacity var(--motion-panel) var(--ease-out);
 }
 
 .event-summary-row-locked .event-summary-text {

@@ -92,21 +92,19 @@ export function mountGame(root: HTMLElement): void {
     return 1 - (1 - t) ** 3;
   }
 
-  function setFloorTarget(view: ReturnType<typeof projectFloor>): void {
+  function setFloorTarget(view: ReturnType<typeof projectFloor>, now: number): void {
     const next = floorRenderModel(view);
     if (!displayModel) {
       displayModel = next;
       targetModel = next;
       return;
     }
-    if (
-      targetModel &&
-      JSON.stringify(next) === JSON.stringify(targetModel)
-    ) {
+    if (targetModel && JSON.stringify(next) === JSON.stringify(targetModel)) {
       return;
     }
+    displayModel = blendedModel(now);
     targetModel = next;
-    modelBlendStart = performance.now();
+    modelBlendStart = now;
   }
 
   function blendedModel(now: number): FloorRenderModel {
@@ -372,12 +370,13 @@ export function mountGame(root: HTMLElement): void {
       sceneModel.scene === "week" && weekPlan,
     );
 
-    setFloorTarget(view);
-    redrawCanvas(performance.now());
+    const now = performance.now();
+    setFloorTarget(view, now);
+    redrawCanvas(now);
 
     const showFloorChrome = phase === "playback";
-    playback.root.hidden = !showFloorChrome;
-    shell.footer.hidden = !showFloorChrome;
+    playback.root.classList.toggle("playback-dormant", !showFloorChrome);
+    shell.footer.classList.toggle("footer-dormant", !showFloorChrome);
     review.root.hidden = phase !== "week-review";
     monthComplete.root.hidden = phase !== "month-complete";
   }
@@ -411,7 +410,7 @@ export function mountGame(root: HTMLElement): void {
       }
       accumulator += now - lastTick;
       lastTick = now;
-      while (accumulator >= msPerDay && phase === "playback" && playing) {
+      if (accumulator >= msPerDay) {
         accumulator -= msPerDay;
         stepDay();
       }

@@ -1,3 +1,4 @@
+import { drawFlowKits } from "./flowKits";
 import type { FloorRenderModel } from "./model";
 import {
   buildFloorPlaces,
@@ -53,6 +54,7 @@ export function drawFloor(
   drawShipDock(ctx, places, model);
   drawScrapBin(ctx, places, model);
   drawWarehouseRack(ctx, places, model);
+  drawFlowKits(ctx, places, model, timeMs);
   drawQueues(ctx, places, model);
   drawCrew(ctx, places, model);
   drawTags(ctx, places, model, width, height);
@@ -279,17 +281,23 @@ function drawWarehouseRack(ctx: CanvasRenderingContext2D, places: FloorPlaces, m
   ctx.fillStyle = DARK;
   ctx.fillRect(x - w / 2 + 2, y - h / 2 + 2, w - 4, h - 4);
   const rows = 5;
-  const filled = Math.floor(rows * model.warehouseFill + 0.001);
+  const fillUnits = rows * Math.max(0, Math.min(1, model.warehouseFill));
+  const filled = Math.floor(fillUnits + 0.001);
+  const frac = fillUnits - filled;
+  const rowH = h / rows - 6;
   for (let r = 0; r < rows; r += 1) {
-    if (r >= filled) {
+    const grow = r < filled ? 1 : r === filled ? frac : 0;
+    if (grow <= 0.02) {
       continue;
     }
     const rowY = y + h / 2 - 12 - (r + 1) * (h / rows - 4);
+    const drawH = rowH * grow;
+    const drawY = rowY + (rowH - drawH);
     ctx.fillStyle = SLATE;
-    ctx.fillRect(x - w / 2 + 8, rowY, w - 16, h / rows - 6);
+    ctx.fillRect(x - w / 2 + 8, drawY, w - 16, drawH);
     ctx.fillStyle = AMBER;
     ctx.globalAlpha = 0.5;
-    ctx.fillRect(x - w / 2 + 12, rowY + 2, w - 24, (h / rows - 6) * 0.4);
+    ctx.fillRect(x - w / 2 + 12, drawY + 2, w - 24, Math.max(0, drawH * 0.4));
     ctx.globalAlpha = 1;
   }
 }

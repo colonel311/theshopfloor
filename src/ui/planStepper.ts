@@ -1,4 +1,4 @@
-import { MOTION_MS, tweenNumber, type TweenHandle } from "./motion";
+import { MOTION_MS, readLeadingInt, tweenNumber, type TweenHandle } from "./motion";
 
 export interface PlanStepperMount {
   readonly root: HTMLElement;
@@ -11,6 +11,7 @@ export interface PlanStepperMount {
     format: (n: number) => string,
     direction?: "up" | "down",
   ): void;
+  tweenText(next: string): void;
   setDisabled(minus: boolean, plus: boolean): void;
 }
 
@@ -56,8 +57,9 @@ export function mountPlanStepper(
   wirePress(minus);
   wirePress(plus);
 
-  let displayedNumber: number | null = null;
-  let tween: TweenHandle | null = null;
+  let settledNumber: number | null = null;
+  let displayedText = "";
+  let numberTween: TweenHandle | null = null;
 
   function slide(direction: "up" | "down" | undefined): void {
     value.classList.remove("roll-up", "roll-down");
@@ -68,32 +70,59 @@ export function mountPlanStepper(
     value.classList.add(direction === "up" ? "roll-up" : "roll-down");
   }
 
+  function tweenFrom(next: number): number {
+    const parsed = readLeadingInt(value.textContent ?? "");
+    if (parsed !== null) {
+      return parsed;
+    }
+    return settledNumber ?? next;
+  }
+
   return {
     root,
     minus,
     plus,
     value,
     setValue(text) {
-      tween?.cancel();
-      tween = null;
-      displayedNumber = null;
+      numberTween?.cancel();
+      numberTween = null;
+      displayedText = text;
+      settledNumber = readLeadingInt(text);
       value.textContent = text;
-      value.classList.remove("roll-up", "roll-down");
+      value.classList.remove("roll-up", "roll-down", "text-swap");
     },
     tweenNumber(next, format, direction) {
       slide(direction);
-      const from = displayedNumber ?? next;
-      displayedNumber = next;
-      tween?.cancel();
+      const from = tweenFrom(next);
+      numberTween?.cancel();
       if (from === next) {
+        settledNumber = next;
+        displayedText = format(next);
         value.textContent = format(next);
         return;
       }
-      tween = tweenNumber(from, next, MOTION_MS.ui, (n) => {
+      numberTween = tweenNumber(from, next, MOTION_MS.ui, (n) => {
         value.textContent = format(Math.round(n));
       }, () => {
+        settledNumber = next;
+        displayedText = format(next);
         value.textContent = format(next);
+        numberTween = null;
       });
+    },
+    tweenText(next) {
+      if (next === displayedText) {
+        return;
+      }
+      const prev = displayedText;
+      displayedText = next;
+      value.classList.add("text-swap");
+      value.textContent = next;
+      if (prev) {
+        requestAnimationFrame(() => value.classList.remove("text-swap"));
+      } else {
+        value.classList.remove("text-swap");
+      }
     },
     setDisabled(minusDisabled, plusDisabled) {
       minus.disabled = minusDisabled;

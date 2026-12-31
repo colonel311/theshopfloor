@@ -57,6 +57,8 @@ describe("week plan outcome UI", () => {
     state = setPendingCrewAtMold(state, 3);
     state = advanceDay(state);
     sheet.sync(state, "playback");
-    expect((sheet.root.querySelector("#week-plan-forecast") as HTMLElement).hidden).toBe(true);
+    expect(
+      sheet.root.querySelector("#week-plan-forecast")?.classList.contains("is-visible"),
+    ).toBe(false);
   });
 });

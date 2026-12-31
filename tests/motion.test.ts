@@ -20,28 +20,22 @@ function setReducedMotion(reduced: boolean): void {
 describe("motion tweenNumber", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it("reaches the exact final value", () => {
     setReducedMotion(false);
-    let now = 0;
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
-      now += MOTION_MS.ui;
-      cb(now);
-      return 1;
-    });
-
+    vi.useFakeTimers();
     const values: number[] = [];
     tweenNumber(0, 100, MOTION_MS.ui, (v) => values.push(v));
+    vi.advanceTimersByTime(MOTION_MS.ui + 32);
     expect(values.at(-1)).toBe(100);
   });
 
   it("is instant when reduced motion is preferred", () => {
     setReducedMotion(true);
-    const raf = vi.spyOn(window, "requestAnimationFrame");
     const values: number[] = [];
     tweenNumber(5, 50, MOTION_MS.ui, (v) => values.push(v));
-    expect(raf).not.toHaveBeenCalled();
     expect(values).toEqual([50]);
     expect(prefersReducedMotion()).toBe(true);
   });

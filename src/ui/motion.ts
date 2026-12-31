@@ -14,11 +14,22 @@ export const MOTION_MS = {
 export const EASE_OUT = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 export const EASE_IN = "cubic-bezier(0.4, 0, 1, 1)";
 
+const FRAME_MS = 16;
+
 export function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || !window.matchMedia) {
     return false;
   }
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export function readLeadingInt(text: string): number | null {
+  const match = text.match(/-?\d+/);
+  if (!match) {
+    return null;
+  }
+  const n = Number.parseInt(match[0], 10);
+  return Number.isFinite(n) ? n : null;
 }
 
 export interface TweenHandle {
@@ -61,13 +72,14 @@ export function tweenNumber(
   let end = to;
   let dur = durationMs;
   let startTime = 0;
-  let raf = 0;
+  let timer = 0;
   let cancelled = false;
 
-  const tick = (now: number) => {
+  const tick = () => {
     if (cancelled) {
       return;
     }
+    const now = performance.now();
     if (startTime === 0) {
       startTime = now;
     }
@@ -77,18 +89,18 @@ export function tweenNumber(
     const value = start + (end - start) * eased;
     onFrame(t < 1 ? value : end);
     if (t < 1) {
-      raf = requestAnimationFrame(tick);
+      timer = window.setTimeout(tick, FRAME_MS);
     } else {
       onDone?.();
     }
   };
 
-  raf = requestAnimationFrame(tick);
+  timer = window.setTimeout(tick, 0);
 
   return {
     cancel() {
       cancelled = true;
-      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
     },
     retarget(nextTo, nextDuration = durationMs) {
       if (nextTo === end && !cancelled) {
@@ -103,8 +115,8 @@ export function tweenNumber(
       startTime = now;
       dur = nextDuration;
       cancelled = false;
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(tick);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(tick, 0);
     },
   };
 }

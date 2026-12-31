@@ -390,6 +390,8 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
   let lastMold: number | null = null;
   let lastPack: number | null = null;
   let lastResinShort = false;
+  let lastOtText: string | null = null;
+  let splitBarShown = false;
 
   function tweenStockKg(el: HTMLElement, nextKg: number, last: number | null): TweenHandle {
     const from = last ?? nextKg;
@@ -491,8 +493,11 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     if (capacity) {
       makeStepper.setValue(`${makeKits} kits capacity`);
       lastMakeKits = makeKits;
-    } else if (lastMakeKits === null || makeKits !== lastMakeKits) {
-      const dir = lastMakeKits !== null && makeKits > lastMakeKits ? "up" : "down";
+    } else if (lastMakeKits === null) {
+      makeStepper.setValue(`${makeKits} kits`);
+      lastMakeKits = makeKits;
+    } else if (makeKits !== lastMakeKits) {
+      const dir = makeKits > lastMakeKits ? "up" : "down";
       makeStepper.tweenNumber(makeKits, (n) => `${n} kits`, dir);
       lastMakeKits = makeKits;
     }
@@ -502,13 +507,23 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
       : "";
 
     const orderKg = Math.round(state.weekPlan.materialRefillGrams / 1000);
-    if (lastOrderKg === null || orderKg !== lastOrderKg) {
-      const dir = lastOrderKg !== null && orderKg > lastOrderKg ? "up" : "down";
+    if (lastOrderKg === null) {
+      resinStepper.setValue(`${orderKg} kg`);
+      lastOrderKg = orderKg;
+    } else if (orderKg !== lastOrderKg) {
+      const dir = orderKg > lastOrderKg ? "up" : "down";
       resinStepper.tweenNumber(orderKg, (n) => `${n} kg`, dir);
       lastOrderKg = orderKg;
     }
 
-    otStepper.setValue(overtimeDisplay(state));
+    const otText = overtimeDisplay(state);
+    if (lastOtText === null) {
+      otStepper.setValue(otText);
+      lastOtText = otText;
+    } else if (otText !== lastOtText) {
+      otStepper.tweenText(otText);
+      lastOtText = otText;
+    }
 
     const mold = displayMoldCount(state, locked);
     const crewComplete = crewAssignmentComplete(state);
@@ -516,24 +531,24 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
 
     if (!crewComplete && !locked) {
       crewReadout.classList.add("is-unassigned");
-      crewPlacePrompt.hidden = false;
-      crewMoldText.hidden = true;
-      crewPackText.hidden = true;
       crewRow.label.title = "";
       crewSplitBar.hidden = true;
     } else {
       crewReadout.classList.remove("is-unassigned");
-      crewPlacePrompt.hidden = true;
-      crewMoldText.hidden = false;
-      crewPackText.hidden = false;
       const moldN = mold ?? 0;
       const packN = headcount - moldN;
-      if (lastMold === null || moldN !== lastMold) {
+      if (lastMold === null) {
+        crewMoldText.textContent = `Mold ${moldN}`;
+        lastMold = moldN;
+      } else if (moldN !== lastMold) {
         moldTween?.cancel();
         moldTween = tweenCrewEnd(crewMoldText, "Mold ", moldN, lastMold);
         lastMold = moldN;
       }
-      if (lastPack === null || packN !== lastPack) {
+      if (lastPack === null) {
+        crewPackText.textContent = `${packN} Pack`;
+        lastPack = packN;
+      } else if (packN !== lastPack) {
         packTween?.cancel();
         packTween = tweenCrewEnd(crewPackText, "Pack", packN, lastPack);
         lastPack = packN;
@@ -544,10 +559,20 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
         crewRow.label.title = "";
       }
       if (mold !== null && headcount > 0) {
-        crewSplitFillDiv.style.width = `${Math.round((moldN / headcount) * 100)}%`;
+        const pct = `${Math.round((moldN / headcount) * 100)}%`;
         crewSplitBar.hidden = false;
+        if (!splitBarShown) {
+          crewSplitFillDiv.style.width = "0%";
+          splitBarShown = true;
+          requestAnimationFrame(() => {
+            crewSplitFillDiv.style.width = pct;
+          });
+        } else {
+          crewSplitFillDiv.style.width = pct;
+        }
       } else {
         crewSplitBar.hidden = true;
+        splitBarShown = false;
       }
     }
 
