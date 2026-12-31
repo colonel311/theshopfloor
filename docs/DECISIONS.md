@@ -22,6 +22,14 @@ Curated event responses (`setPackagingResponse`, `setSecondKitResponse`, `setQua
 
 Customer demand stays `monthScheduleKits` `[400, 450, 500, 450]`. Packaging throughput is tuned in `src/data/events.ts` (outsource fee, dedicated bench minutes per kit, inline labor multiplier) so each choice meets the peak week with a reasonable plan and different longer-term costs.
 
+## Week-plan forecast (playability step 3, 2026-12-29)
+
+**Data shape:** `WeekForecast` — `dueKits`, `projectedMade`, `projectedShipped`, `projectedShortfall`, `bottleneck` (`mold` | `pack` | `resin` | `crew-unassigned` | `cash` | `none`), `perDay[]` with `limitedBy`, `projectedOtMinutes`, `projectedOutsourceFeeCents`, `projectedScrapKits`, `notes[]`.
+
+**Pure fn:** `forecastWeek(state)` clones state, runs five **`advanceDay`** calls with `randomness: "expected"` on the copy only (staged crew/OT commit at day 0 inside `advanceDay`). Expected mode uses deterministic scrap rates and does not advance RNG. Input state is unchanged.
+
+**UI:** bare placeholder format in `src/ui/weekPlanForecast.ts`; `#week-plan-forecast` on the week-plan sheet updates during `weekPlanSheet.sync` (week-plan phase).
+
 ## Inline-pack slow-burn cost (2026-12-29)
 
 **Why molding, not a new fee:** The response copy is “pack on the molding line.” Inline pays with **throughput and scrap on the shared line**, visible in month metrics (scrap kits, labor/OT, morale), not a hidden subsidy matching the no-packaging-response baseline.

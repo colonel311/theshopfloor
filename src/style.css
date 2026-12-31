@@ -33,6 +33,7 @@
   --motion-panel: 220ms;
   --motion-zoom: 260ms;
   --motion-bar: 280ms;
+  --motion-forecast: 250ms;
   --motion-count: 600ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
@@ -484,6 +485,96 @@ button.menu-item {
   min-height: 52px;
   padding: 4px 0;
   border-top: 1px solid var(--hairline);
+}
+
+.plan-outcome-row {
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--hairline);
+  min-height: 52px;
+}
+
+.plan-outcome-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.plan-outcome-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.plan-outcome-ships-label {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 20px;
+  line-height: 1.1;
+  color: var(--phosphor);
+}
+
+.plan-outcome-ships-num {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 20px;
+  line-height: 1.1;
+  color: var(--phosphor);
+}
+
+.plan-outcome-status {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 15px;
+  line-height: 1.2;
+  transition:
+    color var(--motion-forecast) var(--ease-out),
+    opacity var(--motion-ui) var(--ease-out);
+}
+
+.plan-outcome-status.is-on-time {
+  color: var(--accent);
+}
+
+.plan-outcome-status.is-short {
+  color: var(--problem);
+}
+
+.plan-outcome-status.is-changing {
+  opacity: 0.35;
+}
+
+.plan-outcome-secondary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 2.5em;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--phosphor-muted);
+}
+
+.plan-outcome-bottleneck {
+  transition: opacity var(--motion-ui) var(--ease-out);
+}
+
+.plan-outcome-bottleneck.is-changing {
+  opacity: 0.35;
+}
+
+.plan-outcome-note {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plan-outcome-unassigned {
+  margin: 0;
+  min-height: 2.5em;
+  display: flex;
+  align-items: center;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--phosphor-muted);
 }
 
 .plan-decision-label {

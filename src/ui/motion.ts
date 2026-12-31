@@ -7,6 +7,7 @@ export const MOTION_MS = {
   panel: 220,
   zoom: 260,
   bar: 280,
+  forecast: 250,
   count: 600,
 } as const;
 
