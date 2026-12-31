@@ -26,8 +26,7 @@ export function mountGameHeader(): GameHeader {
         kitsLine.textContent = `${view.weekMade} of ${view.dueKits} kits`;
         kitsLine.hidden = false;
       } else if (phase === "week-plan") {
-        kitsLine.textContent = `${view.dueKits} kits due`;
-        kitsLine.hidden = false;
+        kitsLine.hidden = true;
       } else {
         kitsLine.hidden = true;
       }

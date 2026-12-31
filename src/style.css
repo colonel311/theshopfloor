@@ -230,25 +230,6 @@ body {
   opacity: 0.45;
 }
 
-.week-tap-cue {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  font-family: "Share Tech Mono", monospace;
-  font-size: 18px;
-  color: var(--phosphor-muted);
-  pointer-events: none;
-  z-index: 1;
-}
-
-.week-tap-left {
-  left: -14px;
-}
-
-.week-tap-right {
-  right: -14px;
-}
-
 .backlog-segment {
   width: 100%;
   background: var(--problem);
@@ -279,12 +260,6 @@ body {
   background: var(--problem);
 }
 
-.plan-shortfall {
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--text-muted, #666);
-}
-
 .starvation-placeholder {
   margin: 0.25rem 0.5rem;
   font-size: 0.8rem;
@@ -302,27 +277,6 @@ body {
   margin: 6px 0 2px;
   font-size: 14px;
   color: var(--phosphor-muted);
-}
-
-.plan-make {
-  flex: 1 1 100%;
-  font-size: 14px;
-  color: var(--phosphor);
-}
-
-.plan-ot-lock {
-  flex: 1 1 100%;
-  font-size: 13px;
-  color: var(--amber);
-}
-
-.week-stack.tappable {
-  cursor: pointer;
-}
-
-.week-stack.tappable .week-bar.current {
-  background: rgba(52, 232, 122, 0.14);
-  border-color: var(--accent);
 }
 
 .week-caption {
@@ -408,10 +362,235 @@ button.menu-item {
   min-height: 42px;
 }
 
-.plan-row .plan-ot-clear.btn-secondary {
-  flex: 1 1 calc(50% - 4px);
-  min-height: 42px;
+.plan-sheet-host {
+  width: 100%;
+}
+
+.plan-sheet {
+  width: 100%;
+  padding: 8px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.plan-stock-strip {
+  display: flex;
+  flex-direction: row;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.plan-stock-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+}
+
+.plan-stock-col-label {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--phosphor-muted);
+  white-space: nowrap;
+}
+
+.plan-stock-col-value {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 20px;
+  line-height: 1.1;
+  color: #e6faec;
+  white-space: nowrap;
+}
+
+.plan-stock-col-value.is-short {
+  color: var(--amber);
+}
+
+.plan-stock-col-sub {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--phosphor-muted);
+  white-space: nowrap;
+}
+
+.plan-stock-col-sub.is-short {
+  color: var(--amber);
+}
+
+.plan-sheet-meta {
+  margin-bottom: 4px;
+}
+
+.plan-sheet-committed {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--phosphor-muted);
+}
+
+.plan-decisions {
+  display: flex;
+  flex-direction: column;
+}
+
+.plan-decision-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 4px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.plan-decision-label {
+  flex: 0 0 88px;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--phosphor-muted);
+}
+
+.plan-decision-control {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 44px;
+}
+
+.plan-decision-interactive {
+  width: 100%;
+  max-width: 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.plan-decision-interactive-crew {
+  max-width: 236px;
+}
+
+.plan-decision-locked-value {
+  width: 100%;
+  max-width: 200px;
+  text-align: right;
+  font-family: "Share Tech Mono", monospace;
   font-size: 15px;
+  line-height: 1.2;
+  color: var(--phosphor);
+  white-space: nowrap;
+}
+
+.plan-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  max-width: 200px;
+}
+
+.plan-stepper-btn {
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 22px;
+  line-height: 1;
+  color: #e6faec;
+  border: 1px solid var(--secondary-border);
+  background: var(--secondary-fill);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.plan-stepper-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.plan-stepper-value {
+  flex: 1 1 auto;
+  min-width: 72px;
+  text-align: center;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 15px;
+  line-height: 1.2;
+  color: var(--phosphor);
+}
+
+.crew-balancer-block {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.crew-balancer-main {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+}
+
+.crew-readout {
+  flex: 1 1 auto;
+  min-width: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 44px;
+}
+
+.crew-readout.is-unassigned {
+  justify-content: center;
+}
+
+.crew-place-prompt {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--amber);
+  white-space: nowrap;
+}
+
+.crew-balancer-end {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 14px;
+  color: var(--phosphor);
+  white-space: nowrap;
+}
+
+.crew-balancer-arrows {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+}
+
+.crew-split-bar {
+  width: 100%;
+  height: 4px;
+  background: var(--secondary-fill);
+  border: 1px solid var(--hairline);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.crew-split-fill {
+  height: 100%;
+  background: var(--accent);
 }
 
 .event-summaries {
@@ -512,8 +691,13 @@ button.menu-item {
   color: var(--phosphor-muted);
 }
 
-.plan-row .btn-primary:disabled {
-  opacity: 0.45;
+.plan-row.plan-actions .btn-primary:disabled {
+  background: rgba(52, 232, 122, 0.35);
+  border-color: rgba(52, 232, 122, 0.35);
+  color: rgba(5, 16, 9, 0.55);
+  box-shadow: none;
+  filter: none;
+  opacity: 0.35;
   cursor: not-allowed;
 }
 

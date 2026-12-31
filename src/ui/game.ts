@@ -30,13 +30,13 @@ import { mountPlaybackBar } from "./playback";
 import { mountPopover } from "./popover";
 import { mountWeekReviewPanel } from "./review";
 import { mountScheduleStrip } from "./schedule";
-import { canRunWeek, runWeekBlockedByCrew, runWeekBlockedByEvents } from "./weekPlanEventModel";
+import { canRunWeek, runWeekGateReason } from "./weekPlanEventModel";
 import { mountWeekPlanEvents } from "./weekPlanEvents";
 import { mountGameHeader } from "./header";
 import { mountShell } from "./shell";
 import { mountStarvationStrip } from "./starvationStrip";
 import { mountWeekBoardPlaceholder } from "./weekBoardPlaceholder";
-import { mountWeekPlanCrew } from "./weekPlanCrew";
+import { mountWeekPlanSheet } from "./weekPlanSheet";
 import { applyZoomSceneAttributes, runZoomTransition } from "./zoomTransition";
 
 type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
@@ -59,7 +59,7 @@ export function mountGame(root: HTMLElement): void {
   const playback = mountPlaybackBar();
   const starvation = mountStarvationStrip();
   const weekBoard = mountWeekBoardPlaceholder();
-  const weekPlanCrew = mountWeekPlanCrew();
+  const weekPlanSheet = mountWeekPlanSheet();
   const popover = mountPopover(shell.stage, shell.canvas);
 
   const frame = shell.crtGlass.querySelector(".frame");
@@ -70,7 +70,7 @@ export function mountGame(root: HTMLElement): void {
 
   shell.stage.insertBefore(header.root, shell.canvas);
   shell.stage.insertBefore(weekBoard.root, shell.canvas);
-  shell.stage.insertBefore(weekPlanCrew.root, shell.canvas);
+  schedule.planSheetHost.append(weekPlanSheet.root);
   shell.stage.insertBefore(schedule.root, shell.canvas);
   shell.stage.insertBefore(starvation.root, shell.canvas);
   shell.stage.append(review.root, monthComplete.root);
@@ -84,15 +84,13 @@ export function mountGame(root: HTMLElement): void {
 
   function apply(next: SimState): void {
     state = next;
-    if (phase === "week-plan") {
-      schedule.setPlanState(state);
-      weekPlanCrew.sync(state);
+    if (phase === "week-plan" || phase === "playback") {
+      weekPlanSheet.sync(state, phase);
     }
     paint();
   }
 
-  schedule.onPlanChange(apply);
-  weekPlanCrew.onChange(apply);
+  weekPlanSheet.onChange(apply);
   weekPlanEvents.onChange(apply);
 
   function startPlayback(): void {
@@ -141,7 +139,6 @@ export function mountGame(root: HTMLElement): void {
     state = { ...state, playerOverridesMakeTarget: false };
     runZoomTransition(shell.stage, "week", () => {
       phase = "week-plan";
-      schedule.setPlanState(state);
       paint();
     });
   });
@@ -298,17 +295,13 @@ export function mountGame(root: HTMLElement): void {
     header.update(view, phase);
     schedule.update(view, phase);
     starvation.sync(view);
-    if (phase === "week-plan") {
-      schedule.setPlanState(state);
-      weekPlanCrew.sync(state);
+    if (phase === "week-plan" || phase === "playback") {
+      weekPlanSheet.sync(state, phase);
     }
     const weekPlan = phase === "week-plan";
     weekPlanEvents.sync(state, phase);
-    const eventGate = runWeekBlockedByEvents(state);
-    const crewGate = runWeekBlockedByCrew(state);
     const runBlocked = !canRunWeek(state);
-    const runReason = eventGate.blocked ? eventGate.reason : crewGate.reason;
-    schedule.setRunWeekGate(runBlocked, runReason);
+    schedule.setRunWeekGate(runBlocked, runWeekGateReason(state));
 
     const modalOpen = !weekPlanEvents.modalLayer.hidden;
     const weekBoardVisible = sceneModel.scene === "week" && weekPlan && !modalOpen;
@@ -386,10 +379,10 @@ export function mountGame(root: HTMLElement): void {
     paint();
   }
 
+  weekPlanSheet.sync(state, phase);
   applyZoomSceneAttributes(shell.stage, zoomSceneForPhase(phase), "stable");
   resize();
   window.addEventListener("resize", resize);
-  schedule.setPlanState(state);
   void document.fonts.ready.then(() => {
     paint();
   });
