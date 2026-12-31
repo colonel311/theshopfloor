@@ -30,6 +30,14 @@ Customer demand stays `monthScheduleKits` `[400, 450, 500, 450]`. Packaging thro
 
 **UI:** bare placeholder format in `src/ui/weekPlanForecast.ts`; `#week-plan-forecast` on the week-plan sheet updates during `weekPlanSheet.sync` (week-plan phase).
 
+## Hourly day timeline (playability step 4, 2026-12-31)
+
+**Data shape:** `DayTimeline { dayIndex; hours: HourTick[] }`, `HourTick { hour; overtime; moldStarts; moldedGood; scrap; packed; resinGramsLeft; status; reason }` with statuses `running` | `changeover` | `maintenance` | `resin-out` | `pack-backlog` | `crew-unassigned` | `idle-target-met`.
+
+**Rules:** Timeline is built **inside `produceDay`** from the same day quantities (changeover, maintenance, capacity, resin, pack pool, OT). Regular rows **hours 0–7**; separate **OT rows** (`overtime: true`) at hour 8+ (60 min each, partial last). Minute phases laid in order; kit counts split with largest-remainder. **No parallel sim**, no ledger postings. Rolled scrap splits the day's total (no extra RNG).
+
+**UI:** `formatDayTimelineLine`; Kiln hook `#day-timeline-line`. Playback calls **one real `advanceDay` at day start**, reveals `lastDayTimeline` tick-by-tick against before-state counters, commits after-state on the last tick (`msPerDay / tickCount`; OT days run longer).
+
 ## Inline-pack slow-burn cost (2026-12-29)
 
 **Why molding, not a new fee:** The response copy is “pack on the molding line.” Inline pays with **throughput and scrap on the shared line**, visible in month metrics (scrap kits, labor/OT, morale), not a hidden subsidy matching the no-packaging-response baseline.

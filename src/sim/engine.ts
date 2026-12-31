@@ -75,6 +75,7 @@ import {
   inventoryRollforwardFromLedger,
   pnlFromLedger,
 } from "./statements";
+import { buildDayTimeline, type ProduceDayTimelineInputs } from "./dayTimeline";
 import type {
   Invoice,
   PeriodActuals,
@@ -127,6 +128,7 @@ export function createSim(
     seed,
     randomness: "rolled",
     dayDiagnostics: [],
+    lastDayTimeline: null,
     rng: createRng(seed),
     clock: { monthIndex: 0, weekIndex: 0, dayIndex: 0, dayNumber: 1 },
     strategy,
@@ -744,6 +746,48 @@ function produceDay(state: SimState): SimState {
     );
   }
   next = postOutsourcePackFee(next, packed);
+
+  const resinLimited =
+    starts > 0 &&
+    starts === maxByResin &&
+    maxByResin < Math.min(capacity, remainingStarts);
+  const bind = Math.min(capacity, remainingStarts, maxByResin);
+  const targetLimited =
+    state.weekPlan.makeTarget !== "capacity" && starts < bind && bind === remainingStarts;
+  const packLimited =
+    packLaborEnforced(state) && packMinutesNeeded > packPool;
+
+  const timelineInputs: ProduceDayTimelineInputs = {
+    changeover,
+    downtime,
+    cycle,
+    regularMachine,
+    overtimeMinutesAllowed: overtimeMinutes,
+    overtimeRun,
+    starts,
+    moldedGood: good,
+    scrap,
+    packed,
+    gramsEach,
+    startResinGrams: state.inventory.resinGrams,
+    packPool,
+    packMinutesNeeded,
+    wipAfter,
+    capacity,
+    maxByResin,
+    remainingStarts,
+    initialWipKits: state.inventory.wipKits,
+    resinLimited,
+    targetLimited,
+    packLimited,
+  };
+  const dayTimeline = buildDayTimeline(
+    dayTimelineContext(state),
+    state.clock.dayIndex,
+    timelineInputs,
+  );
+  next = { ...next, lastDayTimeline: dayTimeline };
+
   if (state.randomness === "expected") {
     const limitedBy = productionLimiter(state, {
       starts,
@@ -1291,6 +1335,15 @@ export function dailyCapacity(state: SimState): number {
 
 function inboundGrams(state: SimState): number {
   return state.inbound.reduce((sum, item) => sum + item.gramsFilled, 0);
+}
+
+function dayTimelineContext(state: SimState): import("./dayTimeline").DayTimelineBuildContext {
+  const kit = kitById(state.industry, state.productionRun.kitId);
+  return {
+    crewAssigned: state.crew.assigned,
+    packLaborEnforced: packLaborEnforced(state),
+    packMinutesPerKit: packLaborMinutesPerKit(state, kit),
+  };
 }
 
 function lastCause(state: SimState, actor: ActorId): string | null {

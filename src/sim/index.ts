@@ -7,6 +7,13 @@ export {
   dailyOvertimeMinutes,
   dailyCapacity,
 } from "./engine";
+export {
+  REGULAR_HOUR_COUNT,
+  playbackTickCount,
+  cumulativeThroughTick,
+  timelineTotals,
+} from "./dayTimeline";
+export type { DayTimeline, HourTick, HourTickStatus } from "./dayTimeline";
 export type { SimCreateOptions } from "./events";
 export {
   setPackagingResponse,

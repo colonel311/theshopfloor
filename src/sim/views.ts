@@ -1,3 +1,4 @@
+import { cumulativeThroughTick, type DayTimeline } from "./dayTimeline";
 import { unitsToCents, type Cents } from "./money";
 import { packPressureRatio } from "./events";
 import { paceSnapshot } from "./player";
@@ -58,7 +59,27 @@ export interface DebugView {
   readonly log: SimState["log"];
 }
 
-export function projectFloor(state: SimState): FloorView {
+export function projectFloor(state: SimState, playback?: DayPlaybackSlice): FloorView {
+  const base = projectFloorCore(state);
+  if (!playback) {
+    return base;
+  }
+  const cum = cumulativeThroughTick(playback.timeline, playback.throughTickIndex);
+  return {
+    ...base,
+    weekMade: base.weekMade + cum.packed,
+    wipKits: Math.max(0, base.wipKits + cum.moldedGood - cum.packed),
+    resinGrams: cum.resinGramsLeft,
+    scrapKits: base.scrapKits + cum.scrap,
+  };
+}
+
+export interface DayPlaybackSlice {
+  readonly timeline: DayTimeline;
+  readonly throughTickIndex: number;
+}
+
+function projectFloorCore(state: SimState): FloorView {
   const pace = paceSnapshot(state);
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri"];
   const scheduleKits = state.schedule[state.clock.weekIndex] ?? 0;
@@ -104,6 +125,8 @@ export function projectFloor(state: SimState): FloorView {
     moldScrapKits: Math.max(0, state.actuals.scrapKits - state.actuals.qcScrapKits),
   };
 }
+
+export type { DayPlaybackSlice as FloorPlaybackSlice };
 
 export function projectDebug(state: SimState): DebugView {
   return {
