@@ -1,6 +1,16 @@
 import { balances, signedBalance, trialBalanceTotals } from "./ledger";
 import { rawInventoryUnits, standardCostCard } from "./costing";
-import { addUnits, asCents, asUnits, centsToUnits, scaleUnits, subUnits, unitsToCents, type Cents } from "./money";
+import {
+  addUnits,
+  asCents,
+  asUnits,
+  centsToUnits,
+  scaleUnits,
+  subCents,
+  subUnits,
+  unitsToCents,
+  type Cents,
+} from "./money";
 import type {
   AccountId,
   CashFlow,
@@ -139,28 +149,49 @@ export function cashFlowFromLedger(state: SimState): CashFlow {
   };
 }
 
+function receivablesSubledgerCents(state: SimState): Cents {
+  return asCents(state.receivables.reduce((sum, invoice) => sum + invoice.remainingCents, 0));
+}
+
+function payablesSubledgerCents(state: SimState): Cents {
+  return asCents(state.payables.reduce((sum, invoice) => sum + invoice.remainingCents, 0));
+}
+
+function accruedPayrollCents(state: SimState): Cents {
+  return unitsToCents(signedBalance("accruedPayroll", balances(state.ledger).accruedPayroll));
+}
+
 export function bridgeFromLedger(state: SimState, pnl: ProfitAndLoss): ProfitToCashBridge {
-  const bals = balances(state.ledger);
-  const receivablesIncreaseCents = unitsToCents(bals.receivables) - state.opening.receivablesCents;
-  const inventoryIncreaseCents = inventoryLedgerCents(state.ledger) - state.opening.inventoryCents;
-  const payablesIncreaseCents =
-    unitsToCents(signedBalance("payables", bals.payables)) - state.opening.payablesCents;
-  const accruedPayrollIncreaseCents =
-    unitsToCents(signedBalance("accruedPayroll", bals.accruedPayroll)) -
-    unitsToCents(state.opening.accruedPayrollUnits);
+  const receivablesIncreaseCents = subCents(
+    receivablesSubledgerCents(state),
+    state.opening.receivablesCents,
+  );
+  const inventoryIncreaseCents = subCents(
+    inventoryLedgerCents(state.ledger),
+    state.opening.inventoryCents,
+  );
+  const payablesIncreaseCents = subCents(
+    payablesSubledgerCents(state),
+    state.opening.payablesCents,
+  );
+  const accruedPayrollIncreaseCents = subCents(
+    accruedPayrollCents(state),
+    unitsToCents(state.opening.accruedPayrollUnits),
+  );
+  const cashFromOperationsCents = asCents(
+    pnl.operatingProfitCents -
+      receivablesIncreaseCents -
+      inventoryIncreaseCents +
+      payablesIncreaseCents +
+      accruedPayrollIncreaseCents,
+  );
   return {
     operatingProfitCents: pnl.operatingProfitCents,
     receivablesIncreaseCents: asCents(receivablesIncreaseCents),
     inventoryIncreaseCents: asCents(inventoryIncreaseCents),
     payablesIncreaseCents: asCents(payablesIncreaseCents),
     accruedPayrollIncreaseCents: asCents(accruedPayrollIncreaseCents),
-    cashFromOperationsCents: asCents(
-      pnl.operatingProfitCents -
-        receivablesIncreaseCents -
-        inventoryIncreaseCents +
-        payablesIncreaseCents +
-        accruedPayrollIncreaseCents,
-    ),
+    cashFromOperationsCents: asCents(cashFromOperationsCents),
   };
 }
 
@@ -183,6 +214,18 @@ export function inventoryRollforwardFromLedger(state: SimState): InventoryRollfo
   };
 }
 
+/** Week close before month-end: ledger cash matches sim cash and opening-to-close change (no full P&L bridge yet). */
+export function assertWeekCloseCashIdentity(state: SimState): void {
+  const cashFlow = cashFlowFromLedger(state);
+  if (cashFlow.closingCashCents !== state.cashCents) {
+    throw new Error("Week close cash flow does not match sim cash");
+  }
+  if (cashFlow.changeCents !== subCents(state.cashCents, state.opening.cashCents)) {
+    throw new Error("Week close cash change does not match opening to closing cash");
+  }
+}
+
+/** Month-to-date profit-to-cash bridge must match ledger cash change at month close. */
 export function assertBridgeTies(state: SimState): void {
   const close = state.monthClose;
   if (!close) {

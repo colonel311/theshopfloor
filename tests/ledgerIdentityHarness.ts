@@ -5,6 +5,7 @@ import {
   applyWeekPlan,
   assertBridgeTies,
   assertLedgerTies,
+  assertWeekCloseCashIdentity,
   createSim,
   defaultWeekPlan,
   setPackagingResponse,
@@ -62,18 +63,9 @@ function commitWeekPlan(state: SimState): SimState {
   return next;
 }
 
-/** Profit-to-cash bridge is asserted at month close (final week close). */
-function assertBridgeWhenClosed(state: SimState): void {
-  if (state.monthClose) {
-    assertBridgeTies(state);
-  }
-}
-
-function assertBridgeAfterWeekClose(prev: SimState, state: SimState): void {
-  const dppw = state.industry.calendar.daysPerWeek;
-  if (prev.clock.dayIndex === dppw - 1 && state.clock.dayIndex === 0) {
-    assertBridgeWhenClosed(state);
-  }
+function weekJustClosed(prev: SimState, state: SimState): boolean {
+  const dppw = prev.industry.calendar.daysPerWeek;
+  return prev.clock.dayIndex === dppw - 1 && state.clock.dayIndex === 0;
 }
 
 export function simulatePackagingMonthWithLedgerIdentity(
@@ -101,8 +93,11 @@ export function simulatePackagingMonthWithLedgerIdentity(
     const beforeDay = state;
     state = advanceDay(state);
     assertLedgerTies(state);
-    assertBridgeAfterWeekClose(beforeDay, state);
-    assertBridgeWhenClosed(state);
+    if (state.monthClose) {
+      assertBridgeTies(state);
+    } else if (weekJustClosed(beforeDay, state)) {
+      assertWeekCloseCashIdentity(state);
+    }
   }
   expectFinished(state);
   return state;
@@ -181,8 +176,11 @@ export function simulateFuzzMonth(seed: number): SimState {
     const beforeDay = state;
     state = advanceDay(state);
     assertLedgerTies(state);
-    assertBridgeAfterWeekClose(beforeDay, state);
-    assertBridgeWhenClosed(state);
+    if (state.monthClose) {
+      assertBridgeTies(state);
+    } else if (weekJustClosed(beforeDay, state)) {
+      assertWeekCloseCashIdentity(state);
+    }
   }
   expectFinished(state);
   return state;

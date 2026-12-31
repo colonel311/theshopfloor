@@ -1063,21 +1063,12 @@ function closeMonth(state: SimState): SimState {
     ]),
   };
   next = postCloseAdjustments(next);
+  next = trueUpProfitToCashMaterialCent(next);
   const pnl = pnlFromLedger(next);
+  const cashFlow = cashFlowFromLedger(next);
+  const bridge = bridgeFromLedger(next, pnl);
   next = closeVariancesToCogs(next);
   next = closeNominalToRetained(next);
-
-  const cashFlow = cashFlowFromLedger(next);
-  let bridge = bridgeFromLedger(next, pnl);
-  const bridgeDriftCents = cashFlow.changeCents - bridge.cashFromOperationsCents;
-  if (bridgeDriftCents !== 0) {
-    if (Math.abs(bridgeDriftCents) > 1) {
-      throw new Error(
-        `Profit-to-cash bridge drifts ${bridgeDriftCents} cents from cash before close (${bridge.cashFromOperationsCents} vs ${cashFlow.changeCents})`,
-      );
-    }
-    bridge = { ...bridge, cashFromOperationsCents: cashFlow.changeCents };
-  }
 
   const closed: SimState = {
     ...next,
@@ -1236,6 +1227,30 @@ function wipInventoryUnitsForKits(
     }
   }
   return total;
+}
+
+/** One-cent profit-to-cash drift posts to material usage variance (Patrick routing). */
+function trueUpProfitToCashMaterialCent(state: SimState): SimState {
+  const pnl = pnlFromLedger(state);
+  const cashFlow = cashFlowFromLedger(state);
+  const bridge = bridgeFromLedger(state, pnl);
+  const drift = cashFlow.changeCents - bridge.cashFromOperationsCents;
+  if (drift === 0) {
+    return state;
+  }
+  if (Math.abs(drift) !== 1) {
+    throw new Error(`Profit-to-cash bridge drifts ${drift} cents before penny true-up`);
+  }
+  const penny = centsToUnits(asCents(1));
+  const day = state.clock.dayNumber;
+  const lines =
+    drift < 0
+      ? [debit("materialUsageVariance", penny), credit("equity", penny)]
+      : [credit("materialUsageVariance", penny), debit("equity", penny)];
+  return {
+    ...state,
+    ledger: post(state.ledger, day, "Material usage bridge penny", "close", lines),
+  };
 }
 
 function trueUpRawInventory(

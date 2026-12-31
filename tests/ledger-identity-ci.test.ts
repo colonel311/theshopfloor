@@ -1,4 +1,4 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { assertBridgeTies, assertLedgerTies, journalImbalance } from "../src/sim";
 import type { SimRandomness } from "../src/sim/types";
 import { PACKAGING_RESPONSES } from "./playabilityPackagingHarness";
@@ -82,6 +82,20 @@ describe("fuzz player APIs", () => {
   for (const seed of FUZZ_SEEDS) {
     it(`fuzz seed ${seed} ties ledger daily and bridge at close`, () => {
       simulateFuzzMonth(seed);
+    });
+  }
+});
+
+describe("profit-to-cash bridge regression", () => {
+  for (const seed of [10_000, 10_019] as const) {
+    it(`fuzz seed ${seed} month-close bridge drift is exactly zero`, () => {
+      const month = simulateFuzzMonth(seed);
+      const close = month.monthClose;
+      if (!close) {
+        throw new Error("Month did not close");
+      }
+      expect(close.bridge.cashFromOperationsCents).toBe(close.cashFlow.changeCents);
+      expect(close.bridge.cashFromOperationsCents - close.cashFlow.changeCents).toBe(0);
     });
   }
 });
