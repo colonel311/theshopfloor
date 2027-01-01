@@ -28,8 +28,14 @@ export interface HourTick {
 
 export interface DayTimeline {
   readonly dayIndex: number;
+  /** Present hands at mold (after call-outs). */
   readonly crewAtMold: number;
+  /** Present hands at pack (after call-outs). */
   readonly crewAtPack: number;
+  readonly crewPresentMold: number;
+  readonly crewPresentPack: number;
+  readonly crewAbsentMold: number;
+  readonly crewAbsentPack: number;
   readonly hours: readonly HourTick[];
 }
 
@@ -133,8 +139,28 @@ export interface DayTimelineBuildContext {
   readonly crewAssigned: boolean;
   readonly crewAtMold: number;
   readonly crewAtPack: number;
+  readonly crewAbsentMold: number;
+  readonly crewAbsentPack: number;
   readonly packLaborEnforced: boolean;
   readonly packMinutesPerKit: number;
+}
+
+function buildTimelineResult(
+  dayIndex: number,
+  ctx: DayTimelineBuildContext,
+  hours: HourScratch[],
+  initialWipKits: number,
+): DayTimeline {
+  return {
+    dayIndex,
+    crewAtMold: ctx.crewAtMold,
+    crewAtPack: ctx.crewAtPack,
+    crewPresentMold: ctx.crewAtMold,
+    crewPresentPack: ctx.crewAtPack,
+    crewAbsentMold: ctx.crewAbsentMold,
+    crewAbsentPack: ctx.crewAbsentPack,
+    hours: finalizePackPiles(hours, initialWipKits),
+  };
 }
 
 function bottleneckFromStatus(status: HourTickStatus): StationId | null {
@@ -224,12 +250,7 @@ export function buildDayTimeline(
       h.reason = "Assign crew before run week";
       h.resinGramsLeft = inputs.startResinGrams;
     }
-    return {
-      dayIndex,
-      crewAtMold: ctx.crewAtMold,
-      crewAtPack: ctx.crewAtPack,
-      hours: finalizePackPiles(hours, inputs.initialWipKits),
-    };
+    return buildTimelineResult(dayIndex, ctx, hours, inputs.initialWipKits);
   }
 
   layMinutes(hours, inputs.changeover, (h, take) => {
@@ -338,12 +359,7 @@ export function buildDayTimeline(
     }
   }
 
-  return {
-    dayIndex,
-    crewAtMold: ctx.crewAtMold,
-    crewAtPack: ctx.crewAtPack,
-    hours: finalizePackPiles(hours, inputs.initialWipKits),
-  };
+  return buildTimelineResult(dayIndex, ctx, hours, inputs.initialWipKits);
 }
 
 export function playbackTickCount(timeline: DayTimeline): number {

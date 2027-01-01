@@ -52,6 +52,7 @@ import { mountStartPanel } from "./startPanel";
 import { MOTION_MS, prefersReducedMotion } from "./motion";
 import { PLAYBACK_MS_PER_HOUR, type PlaybackMsPerHour } from "./playbackSpeed";
 import { applyZoomSceneAttributes, runZoomTransition } from "./zoomTransition";
+import { mountZoomProgressDebug } from "./zoomProgressDebug";
 
 type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
 
@@ -98,6 +99,7 @@ export function mountGame(root: HTMLElement): void {
   const starvation = mountStarvationStrip();
   const weekBoard = mountWeekBoardPlaceholder();
   const weekPlanSheet = mountWeekPlanSheet();
+  const zoomProgressDebug = mountZoomProgressDebug();
   const startPanel = mountStartPanel();
   const popover = mountPopover(shell.stage, shell.canvas);
 
@@ -113,6 +115,7 @@ export function mountGame(root: HTMLElement): void {
 
   shell.stage.insertBefore(saveFailedNotice, shell.canvas);
   shell.stage.insertBefore(header.root, shell.canvas);
+  shell.stage.insertBefore(zoomProgressDebug.root, shell.canvas);
   shell.stage.insertBefore(dayClock.root, shell.canvas);
   shell.stage.insertBefore(weekBoard.root, shell.canvas);
   schedule.planSheetHost.append(weekPlanSheet.root);
@@ -233,7 +236,7 @@ export function mountGame(root: HTMLElement): void {
     playback.setPlaying(false);
     playback.setMsPerDay(msPerHour);
     weekPlanSheet.sync(state, phase);
-    applyZoomSceneAttributes(shell.stage, zoomSceneForPhase(phase), "stable");
+    applyZoomSceneAttributes(shell.stage, zoomSceneForPhase(phase, state.zoomProgress), "stable");
     paint();
     persistSave();
   }
@@ -272,13 +275,20 @@ export function mountGame(root: HTMLElement): void {
       beginPlaybackDay();
       phase = "playback";
     }
-    applyZoomSceneAttributes(shell.stage, zoomSceneForPhase(phase), "stable");
+    applyZoomSceneAttributes(shell.stage, zoomSceneForPhase(phase, state.zoomProgress), "stable");
     paint();
     persistSave();
   }
 
   weekPlanSheet.onChange(apply);
   weekPlanEvents.onChange(apply);
+  zoomProgressDebug.onChange((mutate) => {
+    if (phase === "playback" && stateBeforeDay) {
+      applyFloorTweak(mutate);
+      return;
+    }
+    apply(mutate(state));
+  });
 
   function finishDayPlayback(): void {
     const after = stateAfterDay;
@@ -444,7 +454,7 @@ export function mountGame(root: HTMLElement): void {
       popover.close();
       return;
     }
-    const scene = zoomSceneForPhase(phase);
+    const scene = zoomSceneForPhase(phase, state.zoomProgress);
     if (phase === "week-plan" && weekPlanInputsAllowed(state, scene)) {
       if (target === "resin") {
         popover.open(anchorX, anchorY, [
@@ -496,7 +506,7 @@ export function mountGame(root: HTMLElement): void {
   }
 
   popover.onPick((id) => {
-    const scene = zoomSceneForPhase(phase);
+    const scene = zoomSceneForPhase(phase, state.zoomProgress);
     try {
       if (phase === "week-plan") {
         if (id === "refill+50" && isPlayerInputAllowed(state, scene, "weekPlan.materialRefill")) {
@@ -655,6 +665,7 @@ export function mountGame(root: HTMLElement): void {
     const modalOpen = !weekPlanEvents.modalLayer.hidden;
     const weekBoardVisible = sceneModel.scene === "week" && weekPlan && !modalOpen;
     weekBoard.update(weekView, weekBoardVisible);
+    zoomProgressDebug.sync(displayState, sceneModel.scene, phase);
 
     shell.canvas.hidden = false;
     shell.canvas.classList.remove("floor-hidden");
@@ -736,7 +747,7 @@ export function mountGame(root: HTMLElement): void {
     startPanel.show({ seed: DEFAULT_START_SEED, canContinue: false });
   }
 
-  applyZoomSceneAttributes(shell.stage, zoomSceneForPhase(phase), "stable");
+  applyZoomSceneAttributes(shell.stage, zoomSceneForPhase(phase, state.zoomProgress), "stable");
   resize();
   window.addEventListener("resize", resize);
   void document.fonts.ready.then(() => {

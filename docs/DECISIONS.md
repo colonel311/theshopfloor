@@ -2,6 +2,20 @@
 
 Short entries for builder-scope decisions not yet folded into ROADMAP. Ledger posting detail lives in [ACCOUNTING_RULES.md](./ACCOUNTING_RULES.md).
 
+## v0.6 zoom morale, idle labor, habit recovery (2027-01-01, Patrick)
+
+**Decided:** Low crew morale applies a small deterministic throughput penalty (up to **5%** loss at morale 0; linear; see `MORALE_EFFECTS` / `moraleThroughputMultiplier`). Morale recovers toward baseline **2** points per day plus **0.5** per adopted system habit when below 100, **skipped on days in weeks with committed overtime**. System/habit/shift-lead/zoom-in crew idle minutes post as **abnormal idle** — Dr `laborEfficiencyVariance`, Cr `accruedPayroll` at standard rate (`postAbnormalIdleLaborMinutes`).
+
+**Superseded (2027-01-01):** Escalating zoom-in cash fees per week and `zoomInsThisWeek` — replaced by **shift-lead severance** ([v0.6 zoom-in severance and tenure](#v0-6-zoom-in-severance-and-tenure-2027-01-01-patrick)).
+
+## v0.6 zoom-in severance and tenure (2027-01-01, Patrick)
+
+**Decided:** Zoom-in = career step back — pays shift-lead **severance**, removes the lead, player must **rehire** at week start to unlock the board again. Severance cash = **shift-lead weekly pay × (2 + full game months of tenure)**, **capped at 26 weeks** total. One game month = one year of service. Weekly pay = regular week at industry labor rate (`shiftLeadWeeklyPayCents`). Integer cent math with existing ledger rounding; **no equity plug**. Post **Dr `severanceExpense`, Cr `cash`**. Track **`shiftLeadHiredMonthIndex`** and **`shiftLeadHiredDayNumber`** on hire/rehire; clear on zoom-in removal. Saves without tenure fields default hire month/day to the save clock when a lead exists.
+
+## v0.6 floor burnout and absenteeism (2027-01-01, Patrick)
+
+**Decided:** Weekly **performance** scorecard at zoom-in (schedule pace + scrap rate; red/green only). Zoom-in on a **mostly red** week sets **`floorBurnout`**, blocking **zoom out** until a **mostly green** week closes (`weekScorecardFromWeekClose` on `finishWeek`). Not read from morale directly. **Absenteeism:** deterministic seeded daily call-out chance rises as morale falls (zero at baseline morale); unpaid — fewer hands via `effectiveCrewAvailability`. `DayTimeline` exposes `crewAbsentMold`, `crewAbsentPack`, `crewPresentMold`, `crewPresentPack`. Tunables: `WEEK_SCORECARD_TUNING`, `ABSENTEEISM_TUNING`.
+
 ## GAAP gameplay exceptions EX-002–EX-005 (2027-01-01, Patrick)
 
 Jan 1, 2027 ~10:27 AM ET: Patrick **aligned to recommendations** on `docs/ACCOUNTING_RULES.md` GAAP review. Promoted four items from “possible gaps” to **Exceptions to GAAP (for gameplay)**:

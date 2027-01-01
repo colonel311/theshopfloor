@@ -1,6 +1,11 @@
-import type { SimState } from "./types";
+import type { SimState, ZoomProgressState } from "./types";
 import { isWeekPlanLocked } from "./weekPlan";
 import { projectFloor, type FloorView } from "./views";
+import {
+  boardSceneAllowed,
+  effectivePlaybackScene,
+  weeklyZoomUnlocked,
+} from "./zoomProgress";
 
 /** Player-facing zoom place: floor (day) or scheduling board (week). */
 export type ZoomScene = "day" | "week";
@@ -19,7 +24,11 @@ export type PlayerInputId =
   | "floor.pace"
   | "floor.crew"
   | "floor.maintenance"
-  | "floor.scrapBias";
+  | "floor.scrapBias"
+  | "zoom.investHabit"
+  | "zoom.hireShiftLead"
+  | "zoom.zoomIn"
+  | "zoom.zoomOut";
 
 export interface SceneModel {
   readonly scene: ZoomScene;
@@ -47,8 +56,23 @@ export class FloorTweakLockedError extends Error {
   }
 }
 
-export function zoomSceneForPhase(phase: GamePhase): ZoomScene {
-  return phase === "playback" ? "day" : "week";
+/** When progress is omitted, treats weekly zoom as unlocked (headless / legacy tests). */
+export function zoomSceneForPhase(
+  phase: GamePhase,
+  progress?: ZoomProgressState,
+): ZoomScene {
+  const unlocked = progress ? weeklyZoomUnlocked(progress) : true;
+  const boardOk = progress ? boardSceneAllowed(progress) : unlocked;
+  if (phase === "playback") {
+    if (!unlocked) {
+      return "day";
+    }
+    return progress ? effectivePlaybackScene(progress) : "day";
+  }
+  if (!unlocked || !boardOk) {
+    return "day";
+  }
+  return "week";
 }
 
 export function isMidWeek(state: SimState): boolean {
@@ -63,10 +87,13 @@ export function floorTweaksAllowed(state: SimState, scene: ZoomScene): boolean {
 }
 
 export function weekPlanInputsAllowed(state: SimState, scene: ZoomScene): boolean {
-  if (state.finished || scene !== "week") {
+  if (state.finished || isWeekPlanLocked(state)) {
     return false;
   }
-  return !isWeekPlanLocked(state);
+  if (scene === "week") {
+    return true;
+  }
+  return scene === "day" && !boardSceneAllowed(state.zoomProgress);
 }
 
 export function isPlayerInputAllowed(
@@ -79,6 +106,42 @@ export function isPlayerInputAllowed(
   }
   if (input.startsWith("floor.")) {
     return floorTweaksAllowed(state, scene);
+  }
+  if (input.startsWith("zoom.")) {
+    return zoomProgressInputsAllowed(state, scene, input);
+  }
+  return false;
+}
+
+function zoomProgressInputsAllowed(
+  state: SimState,
+  scene: ZoomScene,
+  input: PlayerInputId,
+): boolean {
+  if (state.finished) {
+    return false;
+  }
+  const atWeekStart = !isWeekPlanLocked(state);
+  if (input === "zoom.investHabit" || input === "zoom.hireShiftLead") {
+    if (!atWeekStart) {
+      return false;
+    }
+    return scene === "week" || !boardSceneAllowed(state.zoomProgress);
+  }
+  if (input === "zoom.zoomIn") {
+    return (
+      isMidWeek(state) &&
+      weeklyZoomUnlocked(state.zoomProgress) &&
+      effectivePlaybackScene(state.zoomProgress) === "week" &&
+      scene === "week"
+    );
+  }
+  if (input === "zoom.zoomOut") {
+    return (
+      boardSceneAllowed(state.zoomProgress) &&
+      effectivePlaybackScene(state.zoomProgress) === "day" &&
+      scene === "day"
+    );
   }
   return false;
 }
@@ -93,6 +156,10 @@ const ALL_INPUTS: readonly PlayerInputId[] = [
   "floor.crew",
   "floor.maintenance",
   "floor.scrapBias",
+  "zoom.investHabit",
+  "zoom.hireShiftLead",
+  "zoom.zoomIn",
+  "zoom.zoomOut",
 ];
 
 export function allowedPlayerInputs(state: SimState, scene: ZoomScene): readonly PlayerInputId[] {
@@ -104,7 +171,7 @@ export function buildSceneModel(
   phase: GamePhase,
   transition: ZoomTransition = "stable",
 ): SceneModel {
-  const scene = zoomSceneForPhase(phase);
+  const scene = zoomSceneForPhase(phase, state.zoomProgress);
   return {
     scene,
     transition,

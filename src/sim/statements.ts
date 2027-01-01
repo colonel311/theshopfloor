@@ -69,6 +69,7 @@ export function pnlFromLedger(state: SimState): ProfitAndLoss {
   const operatingExpenseCents = asCents(
     accountCents(state.ledger, "rentExpense") +
       accountCents(state.ledger, "otherOperatingExpense") +
+      accountCents(state.ledger, "severanceExpense") +
       accountCents(state.ledger, "qualityScrapLoss"),
   );
   const variances = variancesFromLedger(state.ledger);
