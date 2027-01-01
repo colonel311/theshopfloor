@@ -10,6 +10,7 @@ import {
   type SimState,
 } from "../sim";
 import type { GamePhase, PlayerInputId, ZoomScene } from "../sim/scene";
+import { isDebugEnabled } from "./isDebugEnabled";
 
 export interface ZoomProgressDebugMount {
   readonly root: HTMLElement;
@@ -91,7 +92,8 @@ export function mountZoomProgressDebug(): ZoomProgressDebugMount {
       currentScene = scene;
       const view = projectZoomProgress(state);
       const show =
-        phase === "week-plan" || phase === "playback" || phase === "week-review";
+        isDebugEnabled() &&
+        (phase === "week-plan" || phase === "playback" || phase === "week-review");
       root.hidden = !show;
       line.textContent = `Zoom ${view.weeklyZoomUnlocked ? "board on" : "floor only"} · habits ${view.habitCount}/${view.habitsRequired} · lead ${view.shiftLeadHired ? "yes" : "no"} · scene ${scene}`;
       for (const btn of actions.querySelectorAll<HTMLButtonElement>("button[data-habit-id]")) {

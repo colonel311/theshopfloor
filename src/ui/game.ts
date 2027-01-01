@@ -52,6 +52,7 @@ import { mountStartPanel } from "./startPanel";
 import { MOTION_MS, prefersReducedMotion } from "./motion";
 import { PLAYBACK_MS_PER_HOUR, type PlaybackMsPerHour } from "./playbackSpeed";
 import { applyZoomSceneAttributes, runZoomTransition } from "./zoomTransition";
+import { isDebugEnabled } from "./isDebugEnabled";
 import { mountZoomProgressDebug } from "./zoomProgressDebug";
 
 type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
@@ -99,7 +100,7 @@ export function mountGame(root: HTMLElement): void {
   const starvation = mountStarvationStrip();
   const weekBoard = mountWeekBoardPlaceholder();
   const weekPlanSheet = mountWeekPlanSheet();
-  const zoomProgressDebug = mountZoomProgressDebug();
+  const zoomProgressDebug = isDebugEnabled() ? mountZoomProgressDebug() : undefined;
   const startPanel = mountStartPanel();
   const popover = mountPopover(shell.stage, shell.canvas);
 
@@ -115,7 +116,9 @@ export function mountGame(root: HTMLElement): void {
 
   shell.stage.insertBefore(saveFailedNotice, shell.canvas);
   shell.stage.insertBefore(header.root, shell.canvas);
-  shell.stage.insertBefore(zoomProgressDebug.root, shell.canvas);
+  if (zoomProgressDebug) {
+    shell.stage.insertBefore(zoomProgressDebug.root, shell.canvas);
+  }
   shell.stage.insertBefore(dayClock.root, shell.canvas);
   shell.stage.insertBefore(weekBoard.root, shell.canvas);
   schedule.planSheetHost.append(weekPlanSheet.root);
@@ -282,7 +285,7 @@ export function mountGame(root: HTMLElement): void {
 
   weekPlanSheet.onChange(apply);
   weekPlanEvents.onChange(apply);
-  zoomProgressDebug.onChange((mutate) => {
+  zoomProgressDebug?.onChange((mutate) => {
     if (phase === "playback" && stateBeforeDay) {
       applyFloorTweak(mutate);
       return;
@@ -665,7 +668,7 @@ export function mountGame(root: HTMLElement): void {
     const modalOpen = !weekPlanEvents.modalLayer.hidden;
     const weekBoardVisible = sceneModel.scene === "week" && weekPlan && !modalOpen;
     weekBoard.update(weekView, weekBoardVisible);
-    zoomProgressDebug.sync(displayState, sceneModel.scene, phase);
+    zoomProgressDebug?.sync(displayState, sceneModel.scene, phase);
 
     shell.canvas.hidden = false;
     shell.canvas.classList.remove("floor-hidden");
