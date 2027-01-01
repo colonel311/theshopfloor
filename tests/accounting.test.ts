@@ -12,9 +12,12 @@ import {
   trialBalanceTotals,
   type StrategyId,
 } from "../src/sim";
+import { conversionResidualUnitsOnLedger } from "../src/sim/conversionPosting";
 import {
+  appliedUnitsFromConversionJournals,
   journalCentBalances,
   journalCentDrift,
+  MAX_ROUNDING_RESIDUAL_CENT_DRIFT,
   ROUNDING_RESIDUAL_ACCOUNTS,
   signedBalance,
   signedJournalCents,
@@ -116,7 +119,7 @@ describe("accounting tie-out", () => {
     const industry = withLaborMinutes(withLaborRate(1667), 7);
     const month = simulateMonth(21, "schedule-true", industry);
     const card = standardCostCard(industry, industry.kits[0].id);
-    const applied = scaleUnits(card.laborUnits, month.actuals.goodKits);
+    const applied = appliedUnitsFromConversionJournals(month.ledger, "laborApplied");
     const exact = laborUnits(month.actuals.goodKits * card.laborMinutes, 1667);
     expect(applied).not.toBe(exact);
     const standardOnActual = month.actuals.laborAtStandardRateUnits;
@@ -137,6 +140,42 @@ describe("accounting tie-out", () => {
     expect(variance(month, "laborEfficiency")).toBe(unitsToCents(subUnits(standardOnActual, applied)));
     expect(laborEfficiencyCents).not.toBe(unitsToCents(subUnits(standardOnActual, exact)));
     expectVisiblePnlAddsUp(month);
+  });
+
+  it("matches hand-computed variances for 1667 labor rate and overtime payroll", () => {
+    const industry = withLaborMinutes(withLaborRate(1667), 7);
+    const month = simulateMonth(21, "scrap-overtime", {
+      ...industry,
+      standards: { ...industry.standards, overtimeRateCentsPerHour: 3002 },
+    });
+    expectHandComputedVariances(month);
+  });
+
+  it("matches hand-computed variances when captains are produced", () => {
+    const month = simulateMonth(21, "schedule-true", undefined, {
+      autoEventDefaults: true,
+      packagingResponseOverride: "outsource-pack",
+      secondKitResponseOverride: "long-runs",
+    });
+    expectHandComputedVariances(month);
+    const captainConversions = month.ledger.journals.filter((j) => j.memo === "Apply conversion captain");
+    expect(captainConversions.length).toBeGreaterThan(0);
+  });
+
+  it("matches hand-computed variances when rework completes kits", () => {
+    const month = simulateMonth(21, "schedule-true", undefined, {
+      autoEventDefaults: true,
+      packagingResponseOverride: "outsource-pack",
+      secondKitResponseOverride: "decline-premium",
+      qualityReturnsResponseOverride: "rework-loop",
+    });
+    expect(month.actuals.reworkKits).toBeGreaterThan(0);
+    expect(
+      month.ledger.journals.some(
+        (j) => j.memo.startsWith("Apply conversion") && j.causeId === "quality-rework",
+      ),
+    ).toBe(true);
+    expectHandComputedVariances(month);
   });
 
   it("books the labor-rate 1667 conversion residual on a variance line", () => {
@@ -391,6 +430,47 @@ function priceVariance(month: ReturnType<typeof simulateMonth>): number {
 
 function variance(month: ReturnType<typeof simulateMonth>, id: string): number {
   return month.monthClose?.pnl.variances.find((line) => line.id === id)?.amountCents ?? 0;
+}
+
+function ledgerBeforeMonthCloseAdjustments(month: ReturnType<typeof simulateMonth>) {
+  const cut = month.ledger.journals.findIndex((entry) => entry.memo === "Clear labor applied");
+  expect(cut).toBeGreaterThan(0);
+  return { journals: month.ledger.journals.slice(0, cut), nextJournal: month.ledger.nextJournal };
+}
+
+function expectHandComputedVariances(month: ReturnType<typeof simulateMonth>): void {
+  const preClose = ledgerBeforeMonthCloseAdjustments(month);
+  const preBals = balances(preClose);
+  const appliedLabor = appliedUnitsFromConversionJournals(month.ledger, "laborApplied");
+  const appliedVoh = appliedUnitsFromConversionJournals(month.ledger, "variableOhApplied");
+  const convLabor = conversionResidualUnitsOnLedger(month.ledger, "laborEfficiencyVariance");
+  const convVoh = conversionResidualUnitsOnLedger(month.ledger, "variableOhSpendingVariance");
+  const actualLabor = subUnits(preBals.laborEfficiencyVariance, convLabor);
+  const actualVoh = subUnits(preBals.variableOhSpendingVariance, convVoh);
+  const vohSpendUnits = subUnits(actualVoh, month.actuals.vohStandardOnActualUnits);
+  const vohAfterClearUnits = subUnits(actualVoh, appliedVoh);
+  const vohEffUnits = subUnits(vohAfterClearUnits, vohSpendUnits);
+
+  const expected = {
+    laborEfficiency: unitsToCents(subUnits(month.actuals.laborAtStandardRateUnits, appliedLabor)),
+    laborRate: unitsToCents(subUnits(actualLabor, month.actuals.laborAtStandardRateUnits)),
+    variableOhSpending: unitsToCents(vohSpendUnits),
+    variableOhEfficiency: unitsToCents(vohEffUnits),
+  };
+  const varianceIds = [
+    ["laborEfficiency", expected.laborEfficiency],
+    ["laborRate", expected.laborRate],
+    ["variableOhSpending", expected.variableOhSpending],
+    ["variableOhEfficiency", expected.variableOhEfficiency],
+  ] as const;
+  for (const [id, expectedCents] of varianceIds) {
+    const residual = variance(month, id) - expectedCents;
+    if (residual === 0) {
+      expect(variance(month, id)).toBe(expectedCents);
+      continue;
+    }
+    expect(Math.abs(residual)).toBeLessThanOrEqual(MAX_ROUNDING_RESIDUAL_CENT_DRIFT);
+  }
 }
 
 function expectRoundingTrueUp(

@@ -47,6 +47,22 @@ export function emptyLedger(): LedgerState {
   return { journals: [], nextJournal: 1 };
 }
 
+/** Net credit units posted to an account on Apply conversion journals only. */
+export function appliedUnitsFromConversionJournals(ledger: LedgerState, account: AccountId): Units {
+  let units = 0;
+  for (const journal of ledger.journals) {
+    if (!journal.memo.startsWith("Apply conversion")) {
+      continue;
+    }
+    for (const line of journal.lines) {
+      if (line.account === account) {
+        units += line.creditUnits - line.debitUnits;
+      }
+    }
+  }
+  return asUnits(units);
+}
+
 export function post(
   ledger: LedgerState,
   day: number,
@@ -197,6 +213,33 @@ export function journalCentBalances(ledger: LedgerState): Record<AccountId, numb
 export function signedJournalCents(account: AccountId, debitMinusCreditCents: number): number {
   const signed = CREDIT_NORMAL.has(account) ? -debitMinusCreditCents : debitMinusCreditCents;
   return signed === 0 ? 0 : signed;
+}
+
+/** Cent drift a rounding residual may clear in one journal entry. */
+export const MAX_ROUNDING_RESIDUAL_CENT_DRIFT = 99;
+
+export function centBalanceWithVarianceResidual(
+  lines: JournalLine[],
+  variance: AccountId,
+): JournalLine[] {
+  const drift = journalCentDrift({ id: "", day: 0, memo: "", causeId: "", lines: [...lines] });
+  if (drift === 0) {
+    return lines;
+  }
+  if (Math.abs(drift) > MAX_ROUNDING_RESIDUAL_CENT_DRIFT) {
+    throw new Error(`Rounding residual drift ${drift} exceeds cap on ${variance}`);
+  }
+  assertRoundingResidualAccount(variance);
+  for (const sign of drift > 0 ? [1, -1] : [-1, 1]) {
+    for (let piece = 1; piece <= MAX_ROUNDING_RESIDUAL_CENT_DRIFT; piece += 1) {
+      const line = sign > 0 ? debit(variance, asUnits(piece)) : credit(variance, asUnits(piece));
+      const trial = [...lines, line];
+      if (journalCentDrift({ id: "", day: 0, memo: "", causeId: "", lines: trial }) === 0) {
+        return trial;
+      }
+    }
+  }
+  throw new Error(`Journal could not cent-balance on ${variance}: drift ${drift}`);
 }
 
 export function journalCentDrift(entry: JournalEntry): number {

@@ -15,13 +15,19 @@ const CONVERSION_ACCOUNTS: readonly AccountId[] = [
   "fixedOhAbsorbed",
 ];
 
+const INVENTORY_ROUND_PAIR_ACCOUNTS: readonly AccountId[] = [
+  "wipInventory",
+  "rawInventory",
+  "finishedInventory",
+  "returnedGoodsInventory",
+];
+
 const APPLIED_OVERHEAD_ACCOUNTS: readonly AccountId[] = [
   "laborApplied",
   "variableOhApplied",
   "fixedOhAbsorbed",
 ];
 
-/** Journals that may legitimately post applied/absorbed overhead lines. */
 function journalAllowsAppliedOverhead(memo: string): boolean {
   return (
     memo.startsWith("Apply conversion") ||
@@ -30,7 +36,6 @@ function journalAllowsAppliedOverhead(memo: string): boolean {
   );
 }
 
-/** Extra cent-balance lines beyond the conversion posting skeleton. */
 function conversionResidualLines(journal: JournalEntry): JournalEntry["lines"] {
   if (!journal.memo.startsWith("Apply conversion")) {
     return [];
@@ -38,15 +43,26 @@ function conversionResidualLines(journal: JournalEntry): JournalEntry["lines"] {
   return journal.lines.filter((line) => !CONVERSION_ACCOUNTS.includes(line.account));
 }
 
-function assertResidualsStayOnVariances(journals: readonly JournalEntry[], label: string): void {
+function assertEveryJournalResidualRules(journals: readonly JournalEntry[], label: string): void {
   for (const journal of journals) {
     for (const line of conversionResidualLines(journal)) {
       expect(ROUNDING_RESIDUAL_ACCOUNTS, `${label} ${journal.memo}`).toContain(line.account);
       expect(line.account, `${label} ${journal.memo}`).not.toBe("equity");
     }
+
+    if (journal.causeId === "round") {
+      for (const line of journal.lines) {
+        if (INVENTORY_ROUND_PAIR_ACCOUNTS.includes(line.account)) {
+          continue;
+        }
+        expect(ROUNDING_RESIDUAL_ACCOUNTS, `${label} round ${journal.memo}`).toContain(line.account);
+      }
+    }
+
     if (journal.memo === "Opening balances") {
       continue;
     }
+
     for (const line of journal.lines) {
       if (line.account === "equity") {
         expect(journal.memo, label).toBe("Opening balances");
@@ -55,9 +71,31 @@ function assertResidualsStayOnVariances(journals: readonly JournalEntry[], label
         APPLIED_OVERHEAD_ACCOUNTS.includes(line.account) &&
         !journalAllowsAppliedOverhead(journal.memo)
       ) {
-        expect.fail(`${label} ${journal.memo} posted ${line.account} outside conversion/clear/foh close`);
+        expect.fail(`${label} ${journal.memo} posted ${line.account} outside allowed overhead journals`);
       }
     }
+  }
+}
+
+function assertRetainedEarningsCloseOnly(journals: readonly JournalEntry[], label: string): void {
+  const withRetained = journals.filter((journal) =>
+    journal.lines.some((line) => line.account === "retainedEarnings"),
+  );
+  expect(withRetained, label).toHaveLength(1);
+  expect(withRetained[0]?.memo).toBe("Close profit to retained earnings");
+  for (const line of withRetained[0]?.lines ?? []) {
+    if (line.account === "retainedEarnings") {
+      continue;
+    }
+    const allowedNominal = [
+      "revenue",
+      "salesReturns",
+      "cogs",
+      "qualityScrapLoss",
+      "rentExpense",
+      "otherOperatingExpense",
+    ] as const;
+    expect(allowedNominal, `${label} unexpected nominal in retained close`).toContain(line.account);
   }
 }
 
@@ -71,12 +109,14 @@ describe("rounding residual accounts", () => {
     expect(() => assertRoundingResidualAccount("laborEfficiencyVariance")).not.toThrow();
   });
 
-  it("keeps seed 21 and fuzz residuals off equity and other non-variance accounts", () => {
+  it("keeps seed 21 and fuzz residuals on variance accounts only", () => {
     const golden = simulateMonth(21, "schedule-true");
-    assertResidualsStayOnVariances(golden.ledger.journals, "seed 21");
+    assertEveryJournalResidualRules(golden.ledger.journals, "seed 21");
+    assertRetainedEarningsCloseOnly(golden.ledger.journals, "seed 21");
     for (const seed of FUZZ_SEEDS) {
       const month = simulateFuzzMonth(seed);
-      assertResidualsStayOnVariances(month.ledger.journals, `fuzz ${seed}`);
+      assertEveryJournalResidualRules(month.ledger.journals, `fuzz ${seed}`);
+      assertRetainedEarningsCloseOnly(month.ledger.journals, `fuzz ${seed}`);
     }
   });
 

@@ -16,7 +16,9 @@ A rounding residual is the leftover from making a journal balance to the cent. I
 
 Apply conversion keeps one line each for labor applied, variable overhead applied, and fixed overhead absorbed. If those rounded cents do not balance, the residual units move onto a variance line in that same journal. Labor rounding goes to labor efficiency, because conversion posts standard labor and the labor-rate variance is recognized later from actual pay. Variable overhead rounding goes to variable overhead spending. Fixed overhead rounding goes to fixed overhead volume. If more than one component rounded, the residual goes to the component whose remainder matches the journal drift and sits farthest from a whole cent.
 
-Month-end P&L labor efficiency is one cent round of standard labor on actual output minus standard labor applied to good kits at the cost card rate (not the applied-overhead ledger balance after conversion residuals move units off applied). Conversion residuals on `laborEfficiencyVariance` are included in that line. When kit-cost conversion leaves applied units shy of the card scale, month close skips a rate split that would only reclassify those residuals, then true-ups efficiency against the card-scaled applied amount with a paired variance-only journal (`Labor efficiency statement true-up`) when journal cents differ by a cent.
+Month-end statements read journal cents on each variance account after applied overhead is cleared and rate/spending splits run. Standard labor applied for the labor-efficiency comparison is the net `laborApplied` credited on every `Apply conversion` journal (including units moved off applied into variance on those journals), not a single-kit cost card scaled by total good kits. Any cent drift from clearing applied overhead posts only to the matching variance account and must be at most ninety-nine cents or the sim throws.
+
+Rework completions post an `Apply conversion` journal that credits applied overhead and debits variance so good kits from rework carry the same applied base as floor completions before month-end clear.
 
 ## Overtime undo before Run week (2026-12-29)
 
