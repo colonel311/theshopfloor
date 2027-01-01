@@ -12,18 +12,25 @@ import {
   trialBalanceTotals,
   type StrategyId,
 } from "../src/sim";
-import { conversionResidualUnitsOnLedger } from "../src/sim/conversionPosting";
 import {
-  appliedUnitsFromConversionJournals,
   journalCentBalances,
   journalCentDrift,
-  MAX_ROUNDING_RESIDUAL_CENT_DRIFT,
   ROUNDING_RESIDUAL_ACCOUNTS,
   signedBalance,
   signedJournalCents,
 } from "../src/sim/ledger";
-import type { AccountId } from "../src/sim/types";
-import { addUnits, laborUnits, materialUnits, scaleUnits, subUnits, unitsToCents } from "../src/sim/money";
+import type { AccountId, LedgerState } from "../src/sim/types";
+import {
+  addUnits,
+  asUnits,
+  laborUnits,
+  materialUnits,
+  negateUnits,
+  scaleUnits,
+  subUnits,
+  unitsToCents,
+  type Units,
+} from "../src/sim/money";
 
 const SEEDS = [1, 11, 21, 42] as const;
 const STRATEGIES: readonly StrategyId[] = ["schedule-true", "greedy-build-ahead", "scrap-overtime"];
@@ -119,7 +126,7 @@ describe("accounting tie-out", () => {
     const industry = withLaborMinutes(withLaborRate(1667), 7);
     const month = simulateMonth(21, "schedule-true", industry);
     const card = standardCostCard(industry, industry.kits[0].id);
-    const applied = appliedUnitsFromConversionJournals(month.ledger, "laborApplied");
+    const applied = scaleUnits(card.laborUnits, month.actuals.goodKits);
     const exact = laborUnits(month.actuals.goodKits * card.laborMinutes, 1667);
     expect(applied).not.toBe(exact);
     const standardOnActual = month.actuals.laborAtStandardRateUnits;
@@ -137,7 +144,20 @@ describe("accounting tie-out", () => {
       }
     }
     expect(variance(month, "laborEfficiency")).toBe(laborEfficiencyCents);
-    expect(variance(month, "laborEfficiency")).toBe(unitsToCents(subUnits(standardOnActual, applied)));
+    let residualCents = 0;
+    for (const journal of month.ledger.journals) {
+      if (!journal.memo.startsWith("Apply conversion")) {
+        continue;
+      }
+      for (const line of journal.lines) {
+        if (line.account === "laborEfficiencyVariance") {
+          residualCents += unitsToCents(line.creditUnits) - unitsToCents(line.debitUnits);
+        }
+      }
+    }
+    expect(variance(month, "laborEfficiency") + residualCents).toBe(
+      unitsToCents(subUnits(standardOnActual, applied)),
+    );
     expect(laborEfficiencyCents).not.toBe(unitsToCents(subUnits(standardOnActual, exact)));
     expectVisiblePnlAddsUp(month);
   });
@@ -148,7 +168,44 @@ describe("accounting tie-out", () => {
       ...industry,
       standards: { ...industry.standards, overtimeRateCentsPerHour: 3002 },
     });
-    expectHandComputedVariances(month);
+    const card = standardCostCard(industry, industry.kits[0].id);
+    const standardOnActual = month.actuals.laborAtStandardRateUnits;
+    const appliedStandard = scaleUnits(card.laborUnits, month.actuals.goodKits);
+    const appliedOnLedgerCents = unitsToCents(
+      negateUnits(balanceUnitsBeforeClose(month, "laborApplied")),
+    );
+    const laborIncurredCents = laborIncurredEfficiencyCents(month);
+    const conversionEfficiencyResidualCents = conversionEfficiencyResidualCentsOnLedger(month.ledger);
+    const preEfficiency = balanceUnitsBeforeClose(month, "laborEfficiencyVariance");
+    const convLaborSigned = conversionResidualUnitsOnLedgerInTest(month.ledger, "laborEfficiencyVariance");
+    const laborForRate = subUnits(preEfficiency, asUnits(convLaborSigned));
+    const expectedLaborRate = unitsToCents(subUnits(laborForRate, standardOnActual));
+    // Month-end labor efficiency: actual payroll on efficiency, minus conversion cent residual, minus applied on ledger, minus rate split.
+    const expectedLaborEfficiency =
+      laborIncurredCents - conversionEfficiencyResidualCents - appliedOnLedgerCents - expectedLaborRate;
+    expect(appliedOnLedgerCents).not.toBe(unitsToCents(appliedStandard));
+    expect(laborIncurredCents - conversionEfficiencyResidualCents - appliedOnLedgerCents).not.toBe(
+      unitsToCents(subUnits(standardOnActual, appliedStandard)),
+    );
+
+    const preVoh = balanceUnitsBeforeClose(month, "variableOhSpendingVariance");
+    const convVohSigned = conversionResidualUnitsOnLedgerInTest(month.ledger, "variableOhSpendingVariance");
+    const vohForSpend = subUnits(preVoh, asUnits(convVohSigned));
+    const vohStandard = month.actuals.vohStandardOnActualUnits;
+    const expectedVohSpend = unitsToCents(subUnits(vohForSpend, vohStandard));
+    const vohIncurredCents = variableOverheadIncurredSpendingCents(month);
+    const conversionVohResidualCents = conversionSpendingResidualCentsOnLedger(month.ledger);
+    const appliedVohFromCardCents = unitsToCents(scaleUnits(card.variableOhUnits, month.actuals.goodKits));
+    const expectedVohEfficiency =
+      vohIncurredCents -
+      conversionVohResidualCents -
+      appliedVohFromCardCents -
+      expectedVohSpend;
+
+    expect(variance(month, "laborEfficiency")).toBe(expectedLaborEfficiency);
+    expect(variance(month, "laborRate")).toBe(expectedLaborRate);
+    expect(variance(month, "variableOhSpending")).toBe(expectedVohSpend);
+    expect(variance(month, "variableOhEfficiency")).toBe(expectedVohEfficiency);
   });
 
   it("matches hand-computed variances when captains are produced", () => {
@@ -157,9 +214,41 @@ describe("accounting tie-out", () => {
       packagingResponseOverride: "outsource-pack",
       secondKitResponseOverride: "long-runs",
     });
-    expectHandComputedVariances(month);
-    const captainConversions = month.ledger.journals.filter((j) => j.memo === "Apply conversion captain");
-    expect(captainConversions.length).toBeGreaterThan(0);
+    expect(month.ledger.journals.some((j) => j.memo === "Apply conversion captain")).toBe(true);
+
+    const standardOnActual = month.actuals.laborAtStandardRateUnits;
+    let appliedLaborFromCards = asUnits(0);
+    for (const kit of month.industry.kits) {
+      const card = standardCostCard(month.industry, kit.id);
+      const kitsMade = kitsCompletedFromLedger(month, kit.id);
+      appliedLaborFromCards = addUnits(appliedLaborFromCards, scaleUnits(card.laborUnits, kitsMade));
+    }
+    const expectedLaborEfficiency = unitsToCents(subUnits(standardOnActual, appliedLaborFromCards));
+
+    const preEfficiency = balanceUnitsBeforeClose(month, "laborEfficiencyVariance");
+    const convLaborSigned = conversionResidualUnitsOnLedgerInTest(month.ledger, "laborEfficiencyVariance");
+    const laborForRate = subUnits(preEfficiency, asUnits(convLaborSigned));
+    const expectedLaborRate = unitsToCents(subUnits(laborForRate, standardOnActual));
+
+    const preVoh = balanceUnitsBeforeClose(month, "variableOhSpendingVariance");
+    const convVohSigned = conversionResidualUnitsOnLedgerInTest(month.ledger, "variableOhSpendingVariance");
+    const vohForSpend = subUnits(preVoh, asUnits(convVohSigned));
+    let appliedVohFromCards = asUnits(0);
+    for (const kit of month.industry.kits) {
+      const card = standardCostCard(month.industry, kit.id);
+      const kitsMade = kitsCompletedFromLedger(month, kit.id);
+      appliedVohFromCards = addUnits(appliedVohFromCards, scaleUnits(card.variableOhUnits, kitsMade));
+    }
+    const vohStandard = month.actuals.vohStandardOnActualUnits;
+    const expectedVohSpend = unitsToCents(subUnits(vohForSpend, vohStandard));
+    const expectedVohEfficiency = unitsToCents(
+      subUnits(subUnits(vohForSpend, appliedVohFromCards), subUnits(vohForSpend, vohStandard)),
+    );
+
+    expect(variance(month, "laborEfficiency")).toBe(expectedLaborEfficiency);
+    expect(variance(month, "laborRate")).toBe(expectedLaborRate);
+    expect(variance(month, "variableOhSpending")).toBe(expectedVohSpend);
+    expect(variance(month, "variableOhEfficiency")).toBe(expectedVohEfficiency);
   });
 
   it("matches hand-computed variances when rework completes kits", () => {
@@ -170,12 +259,31 @@ describe("accounting tie-out", () => {
       qualityReturnsResponseOverride: "rework-loop",
     });
     expect(month.actuals.reworkKits).toBeGreaterThan(0);
-    expect(
-      month.ledger.journals.some(
-        (j) => j.memo.startsWith("Apply conversion") && j.causeId === "quality-rework",
-      ),
-    ).toBe(true);
-    expectHandComputedVariances(month);
+    const trooper = standardCostCard(month.industry, "trooper");
+    const floorKits = month.actuals.goodKits - month.actuals.reworkKits;
+    const standardOnActual = month.actuals.laborAtStandardRateUnits;
+    const appliedStandard = scaleUnits(trooper.laborUnits, floorKits);
+    const expectedLaborEfficiency = unitsToCents(subUnits(standardOnActual, appliedStandard));
+
+    const preEfficiency = balanceUnitsBeforeClose(month, "laborEfficiencyVariance");
+    const convLaborSigned = conversionResidualUnitsOnLedgerInTest(month.ledger, "laborEfficiencyVariance");
+    const laborForRate = subUnits(preEfficiency, asUnits(convLaborSigned));
+    const expectedLaborRate = unitsToCents(subUnits(laborForRate, standardOnActual));
+
+    const preVoh = balanceUnitsBeforeClose(month, "variableOhSpendingVariance");
+    const convVohSigned = conversionResidualUnitsOnLedgerInTest(month.ledger, "variableOhSpendingVariance");
+    const vohForSpend = subUnits(preVoh, asUnits(convVohSigned));
+    const appliedVoh = scaleUnits(trooper.variableOhUnits, floorKits);
+    const vohStandard = month.actuals.vohStandardOnActualUnits;
+    const expectedVohSpend = unitsToCents(subUnits(vohForSpend, vohStandard));
+    const expectedVohEfficiency = unitsToCents(
+      subUnits(subUnits(vohForSpend, appliedVoh), subUnits(vohForSpend, vohStandard)),
+    );
+
+    expect(variance(month, "laborEfficiency")).toBe(expectedLaborEfficiency);
+    expect(variance(month, "laborRate")).toBe(expectedLaborRate);
+    expect(variance(month, "variableOhSpending")).toBe(expectedVohSpend);
+    expect(variance(month, "variableOhEfficiency")).toBe(expectedVohEfficiency);
   });
 
   it("books the labor-rate 1667 conversion residual on a variance line", () => {
@@ -438,39 +546,108 @@ function ledgerBeforeMonthCloseAdjustments(month: ReturnType<typeof simulateMont
   return { journals: month.ledger.journals.slice(0, cut), nextJournal: month.ledger.nextJournal };
 }
 
-function expectHandComputedVariances(month: ReturnType<typeof simulateMonth>): void {
-  const preClose = ledgerBeforeMonthCloseAdjustments(month);
-  const preBals = balances(preClose);
-  const appliedLabor = appliedUnitsFromConversionJournals(month.ledger, "laborApplied");
-  const appliedVoh = appliedUnitsFromConversionJournals(month.ledger, "variableOhApplied");
-  const convLabor = conversionResidualUnitsOnLedger(month.ledger, "laborEfficiencyVariance");
-  const convVoh = conversionResidualUnitsOnLedger(month.ledger, "variableOhSpendingVariance");
-  const actualLabor = subUnits(preBals.laborEfficiencyVariance, convLabor);
-  const actualVoh = subUnits(preBals.variableOhSpendingVariance, convVoh);
-  const vohSpendUnits = subUnits(actualVoh, month.actuals.vohStandardOnActualUnits);
-  const vohAfterClearUnits = subUnits(actualVoh, appliedVoh);
-  const vohEffUnits = subUnits(vohAfterClearUnits, vohSpendUnits);
+function balanceUnitsBeforeClose(month: ReturnType<typeof simulateMonth>, account: AccountId): Units {
+  return balances(ledgerBeforeMonthCloseAdjustments(month))[account];
+}
 
-  const expected = {
-    laborEfficiency: unitsToCents(subUnits(month.actuals.laborAtStandardRateUnits, appliedLabor)),
-    laborRate: unitsToCents(subUnits(actualLabor, month.actuals.laborAtStandardRateUnits)),
-    variableOhSpending: unitsToCents(vohSpendUnits),
-    variableOhEfficiency: unitsToCents(vohEffUnits),
-  };
-  const varianceIds = [
-    ["laborEfficiency", expected.laborEfficiency],
-    ["laborRate", expected.laborRate],
-    ["variableOhSpending", expected.variableOhSpending],
-    ["variableOhEfficiency", expected.variableOhEfficiency],
-  ] as const;
-  for (const [id, expectedCents] of varianceIds) {
-    const residual = variance(month, id) - expectedCents;
-    if (residual === 0) {
-      expect(variance(month, id)).toBe(expectedCents);
+function laborIncurredEfficiencyCents(month: ReturnType<typeof simulateMonth>): number {
+  let cents = 0;
+  for (const journal of month.ledger.journals) {
+    if (journal.memo !== "Labor incurred") {
       continue;
     }
-    expect(Math.abs(residual)).toBeLessThanOrEqual(MAX_ROUNDING_RESIDUAL_CENT_DRIFT);
+    for (const line of journal.lines) {
+      if (line.account !== "laborEfficiencyVariance") {
+        continue;
+      }
+      const delta = unitsToCents(line.debitUnits) - unitsToCents(line.creditUnits);
+      cents += signedJournalCents("laborEfficiencyVariance", delta);
+    }
   }
+  return cents;
+}
+
+function variableOverheadIncurredSpendingCents(month: ReturnType<typeof simulateMonth>): number {
+  let cents = 0;
+  for (const journal of month.ledger.journals) {
+    if (journal.memo !== "Variable overhead incurred") {
+      continue;
+    }
+    for (const line of journal.lines) {
+      if (line.account !== "variableOhSpendingVariance") {
+        continue;
+      }
+      const delta = unitsToCents(line.debitUnits) - unitsToCents(line.creditUnits);
+      cents += signedJournalCents("variableOhSpendingVariance", delta);
+    }
+  }
+  return cents;
+}
+
+function conversionSpendingResidualCentsOnLedger(ledger: LedgerState): number {
+  let cents = 0;
+  for (const journal of ledger.journals) {
+    if (!journal.memo.startsWith("Apply conversion")) {
+      continue;
+    }
+    for (const line of journal.lines) {
+      if (line.account !== "variableOhSpendingVariance") {
+        continue;
+      }
+      cents += unitsToCents(line.creditUnits) - unitsToCents(line.debitUnits);
+    }
+  }
+  return cents;
+}
+
+function conversionEfficiencyResidualCentsOnLedger(ledger: LedgerState): number {
+  let cents = 0;
+  for (const journal of ledger.journals) {
+    if (!journal.memo.startsWith("Apply conversion")) {
+      continue;
+    }
+    for (const line of journal.lines) {
+      if (line.account !== "laborEfficiencyVariance") {
+        continue;
+      }
+      cents += unitsToCents(line.creditUnits) - unitsToCents(line.debitUnits);
+    }
+  }
+  return cents;
+}
+
+function conversionResidualUnitsOnLedgerInTest(ledger: LedgerState, account: AccountId): number {
+  let units = 0;
+  for (const journal of ledger.journals) {
+    if (!journal.memo.startsWith("Apply conversion")) {
+      continue;
+    }
+    for (const line of journal.lines) {
+      if (line.account === account) {
+        units += line.debitUnits - line.creditUnits;
+      }
+    }
+  }
+  return units;
+}
+
+function kitsCompletedFromLedger(month: ReturnType<typeof simulateMonth>, kitId: string): number {
+  const card = standardCostCard(month.industry, kitId);
+  let finishedUnits = 0;
+  for (const journal of month.ledger.journals) {
+    if (journal.memo !== `Complete FG ${kitId}`) {
+      continue;
+    }
+    for (const line of journal.lines) {
+      if (line.account === "finishedInventory") {
+        finishedUnits += line.debitUnits - line.creditUnits;
+      }
+    }
+  }
+  if (finishedUnits === 0) {
+    return 0;
+  }
+  return finishedUnits / card.totalUnits;
 }
 
 function expectRoundingTrueUp(

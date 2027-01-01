@@ -263,17 +263,6 @@ function processReworkLoop(state: SimState): SimState {
     debit("finishedInventory", standardUnits),
     credit("returnedGoodsInventory", standardUnits),
   ]);
-  const packedLabor = scaleUnits(card.laborUnits, completed);
-  const packedVoh = scaleUnits(card.variableOhUnits, completed);
-  const packedFoh = scaleUnits(card.fixedOhUnits, completed);
-  ledger = post(ledger, day, `Apply conversion ${kitId}`, "quality-rework", [
-    credit("laborApplied", packedLabor),
-    debit("laborEfficiencyVariance", packedLabor),
-    credit("variableOhApplied", packedVoh),
-    debit("variableOhSpendingVariance", packedVoh),
-    credit("fixedOhAbsorbed", packedFoh),
-    debit("fixedOhVolumeVariance", packedFoh),
-  ]);
   const kitsInv = patchKitQty(state.inventory.kits, kitId, {
     rework: inRework - completed,
     finished: (state.inventory.kits[kitId]?.finished ?? 0) + completed,

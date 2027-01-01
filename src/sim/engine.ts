@@ -1203,17 +1203,15 @@ function postCloseAdjustments(state: SimState): SimState {
       afterLabor.variableOhApplied ?? 0,
     ),
   ]);
-  const rateCents = unitsToCents(laborRate);
   ledger = post(ledger, day, "Recognize labor rate variance", "close", [
-    ...centPreservingLegs("laborRateVariance", laborRate, rateCents),
-    ...centPreservingLegs("laborEfficiencyVariance", -laborRate, -rateCents),
+    debit("laborRateVariance", laborRate),
+    credit("laborEfficiencyVariance", laborRate),
   ]);
   const vohAfterClear = balances(ledger).variableOhSpendingVariance;
   const vohSplit = subUnits(vohAfterClear, vohSpend);
-  const vohSplitCents = unitsToCents(vohSplit);
   ledger = post(ledger, day, "Split variable overhead variances", "close", [
-    ...centPreservingLegs("variableOhEfficiencyVariance", vohSplit, vohSplitCents),
-    ...centPreservingLegs("variableOhSpendingVariance", -vohSplit, -vohSplitCents),
+    debit("variableOhEfficiencyVariance", vohSplit),
+    credit("variableOhSpendingVariance", vohSplit),
   ]);
 
   const fohCents = journalCentBalances(ledger);

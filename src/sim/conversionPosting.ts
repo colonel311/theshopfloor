@@ -31,7 +31,7 @@ export function buildConversionJournalLines(
   return bookConversionRoundingResidual(lines);
 }
 
-/** Cent-rounding credits on variance from Apply conversion only (not rework standard-applied debits). */
+/** Signed unit net on variance from Apply conversion (debit − credit); credit residuals are negative. */
 export function conversionResidualUnitsOnLedger(ledger: LedgerState, account: AccountId): Units {
   let units = 0;
   for (const journal of ledger.journals) {
@@ -39,8 +39,8 @@ export function conversionResidualUnitsOnLedger(ledger: LedgerState, account: Ac
       continue;
     }
     for (const line of journal.lines) {
-      if (line.account === account && line.creditUnits > 0) {
-        units += line.creditUnits;
+      if (line.account === account) {
+        units += line.debitUnits - line.creditUnits;
       }
     }
   }

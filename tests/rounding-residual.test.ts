@@ -43,6 +43,30 @@ function conversionResidualLines(journal: JournalEntry): JournalEntry["lines"] {
   return journal.lines.filter((line) => !CONVERSION_ACCOUNTS.includes(line.account));
 }
 
+const PAYROLL_ROUNDING_MEMO = "Pay payroll";
+const VOH_ROUNDING_MEMO = "Variable overhead incurred";
+
+function assertPayrollAndVohRounding(journals: readonly JournalEntry[], label: string): void {
+  for (const journal of journals) {
+    if (journal.memo === PAYROLL_ROUNDING_MEMO) {
+      for (const line of journal.lines) {
+        if (line.account === "accruedPayroll" || line.account === "cash") {
+          continue;
+        }
+        expect(ROUNDING_RESIDUAL_ACCOUNTS, `${label} ${journal.memo}`).toContain(line.account);
+      }
+    }
+    if (journal.memo === VOH_ROUNDING_MEMO && journal.causeId === "voh") {
+      for (const line of journal.lines) {
+        if (line.account === "cash") {
+          continue;
+        }
+        expect(ROUNDING_RESIDUAL_ACCOUNTS, `${label} ${journal.memo}`).toContain(line.account);
+      }
+    }
+  }
+}
+
 function assertEveryJournalResidualRules(journals: readonly JournalEntry[], label: string): void {
   for (const journal of journals) {
     for (const line of conversionResidualLines(journal)) {
@@ -112,10 +136,12 @@ describe("rounding residual accounts", () => {
   it("keeps seed 21 and fuzz residuals on variance accounts only", () => {
     const golden = simulateMonth(21, "schedule-true");
     assertEveryJournalResidualRules(golden.ledger.journals, "seed 21");
+    assertPayrollAndVohRounding(golden.ledger.journals, "seed 21");
     assertRetainedEarningsCloseOnly(golden.ledger.journals, "seed 21");
     for (const seed of FUZZ_SEEDS) {
       const month = simulateFuzzMonth(seed);
       assertEveryJournalResidualRules(month.ledger.journals, `fuzz ${seed}`);
+      assertPayrollAndVohRounding(month.ledger.journals, `fuzz ${seed}`);
       assertRetainedEarningsCloseOnly(month.ledger.journals, `fuzz ${seed}`);
     }
   });
