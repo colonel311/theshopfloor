@@ -72,7 +72,7 @@ Per kit, from BOM and routing data:
 
 Inventory (raw, WIP material layer, finished, returned goods) is carried at **standard** totals unless a specific event posts a variance.
 
-**Later: GAAP inventory valuation** — current engine is **non-GAAP**: inventory stays at standard; purchase price differences hit `materialPriceVariance`; rounding never true-ups inventory (Patrick LOCKED 2026-12-31, `docs/DECISIONS.md`).
+**Later: GAAP inventory valuation** ([ROADMAP.md](../ROADMAP.md) — prorate variances to ending inventory when Patrick prioritizes GAAP-close books): inventory is carried at **standard**; purchase price differences hit `materialPriceVariance`. **Patrick LOCKED 2026-12-31:** conversion **cent plugs** never touch inventory or applied/absorbed lines (`docs/DECISIONS.md`). Separately, `causeId` **`round`** journals **do** true-up `rawInventory` (`engine.ts` `trueUpRawInventory`, ~1397–1414) and WIP material (`produceDay` ~633–636, ~689–692) to standard grams/kits, offsetting material price or usage variance — not conversion plugs.
 
 ---
 
@@ -225,7 +225,7 @@ Driver map (`CONVERSION_DRIVERS`):
 | Rework labor | `laborEfficiencyVariance` / `accruedPayroll` | `qualityReturns.ts` |
 | Rework to FG | `finishedInventory` / `returnedGoodsInventory` at standard | `qualityReturns.ts` |
 
-Rework kits re-enter finished goods **without** a second Apply conversion (tests note six / ten rework completions).
+Rework kits re-enter finished goods **without** a second Apply conversion (`expect(month.actuals.reworkKits).toBe(10)` in `tests/accounting.test.ts` ~297; captain “six rework” — test comment only at ~244, not asserted).
 
 ---
 
@@ -271,8 +271,8 @@ Summary:
 
 - **Absorption stays** `standard × qty` on applied/absorbed lines.
 - **Leftover whole cent(s)** from unit/cent rounding post only to the **incurred** account of the causing driver (see `ROUNDING_RESIDUAL_ACCOUNTS` in `src/sim/ledger.ts`).
-- **Never** post rounding to equity, retained earnings, inventory, or applied/absorbed pools.
-- Plugs are **period expense** (variance → P&L), not inventory adjustment.
+- **Never** post **conversion cent plugs** to equity, retained earnings, inventory, or applied/absorbed pools (distinct from `causeId` **`round`** inventory true-ups above).
+- Conversion plugs are **period expense** (variance → P&L), not absorption adjustments.
 
 Allowed plug accounts:
 
@@ -324,35 +324,34 @@ export const ROUNDING_RESIDUAL_ACCOUNTS: readonly AccountId[] = [
 
 | Game rule | GAAP alignment | Citation / note |
 |-----------|----------------|-----------------|
-| Standard cost card per kit (material, labor, VOH, FOH rate) | **Aligned** | **ASC 330-10-30-4**: inventory may be stated at **standard cost** if it **reasonably approximates actual cost** and variances are **recognized in a manner that results in allocation to inventory in an amount that approximates actual cost**. |
-| Raw / WIP / FG carried at standard; price paid ≠ standard hits `materialPriceVariance` | **Partial** | **ASC 330-10-30-4**: purchase price variances are part of standard-cost systems; GAAP expects variances **allocated to inventory and cost of sales** so inventories approximate actual — game holds inventory at **pure standard** until specific true-ups, then **closes variances to COGS** at month-end (see close sequence). |
-| Variances (material, labor, OH) computed and closed to COGS | **Aligned** | **ASC 330-10-30-4**; manufacturing variances commonly closed to cost of sales when not prorated to inventory. |
-| Fixed OH absorbed at predetermined rate on **normal capacity** (`monthlyNormalCapacityKits`) | **Aligned** | **ASC 330-10-30-7**: fixed production overhead allocated based on **normal capacity** of production facilities; unallocated fixed OH recognized as period expense (volume variance exposes under/over absorption). |
-| FOH volume variance at close (`budget − absorbed`) | **Aligned** | Under-absorption over normal capacity is expensed through variance / COGS rather than inventorialized beyond normal-capacity rates (**ASC 330-10-30-7**). |
-| Issue to WIP at **standard** material price, not FIFO/LIFO | **Partial** | **ASC 330-10-30-1**: cost includes applicable allocable costs; standard cost is permitted (**330-10-30-4**) but does not replace all **cost flow** nuances (e.g. **ASC 330-10-30-10** LIFO layers) — game uses one standard layer. |
+| Standard cost card per kit (material, labor, VOH, FOH rate) | **Aligned** | **ASC 330-10-30-12** (~327–394): inventory may be stated at **standard cost** if it **reasonably approximates actual cost**; variances analyzed and **allocated so ending inventory and cost of sales approximate actual** under the entity’s policy. |
+| Raw / WIP / FG carried at standard; price paid ≠ standard hits `materialPriceVariance` | **Partial** | **ASC 330-10-30-12**: purchase and usage variances are part of standard-cost systems; GAAP expects **significant** variances **capitalized to inventory** where appropriate — game holds balances at **pure standard** plus `round` true-ups, then **closes all variances to COGS** (see gaps). |
+| Variances (material, labor, OH) computed; month-end **all** closed to COGS | **Partial** | **ASC 330-10-30-12**: closing **all** variances to COGS is **acceptable only when immaterial**; **normal variances on ending inventory should be capitalized** so inventory approximates actual. Game always closes to COGS — see [Possible GAAP gaps](#possible-gaap-gaps-for-patrick-to-decide). |
+| Fixed OH absorbed at predetermined rate on **normal capacity** (`monthlyNormalCapacityKits`) | **Aligned** | **ASC 330-10-30-3** to **330-10-30-4**: fixed production overhead allocated using **normal capacity** of production facilities. |
+| FOH volume variance at close (`budget − absorbed`) | **Aligned** | **ASC 330-10-30-3** to **330-10-30-7**: capacity-related under/over absorption flows through spending and **volume** variances; amounts not allocated at normal capacity are recognized in period. |
+| Single standard cost layer (no LIFO/FIFO layers) | **Partial** | **ASC 330-10-30-1**: inventory at cost; cost-flow assumptions (FIFO, etc.) begin at **ASC 330-10-30-9** — game uses one standard layer for teaching. |
 
 ### Material purchase, usage, and scrap
 
 | Game rule | GAAP alignment | Citation / note |
 |-----------|----------------|-----------------|
-| Receipt: inventory at standard; payable at actual; price variance for difference | **Partial** | Consistent with standard-cost purchase variance practice under **ASC 330-10-30-4**; GAAP may require **capitalizing** proportion of price variances to inventory — game uses variance accounts and month-end close to COGS. |
-| Floor scrap: `materialUsageVariance` / WIP at standard material | **Partial** | **ASC 330-10-30-1**: shrinkage and normal spoilage can be part of inventory cost; **abnormal** spoilage often charged to expense in period. Game routes floor scrap through usage variance (treated like efficiency/usage, not separately labeled “abnormal”). See [Possible GAAP gaps](#possible-gaap-gaps-for-patrick-to-decide). |
+| Receipt: inventory at standard; payable at actual; price variance for difference | **Partial** | **ASC 330-10-30-12**: purchase price variances analyzed under standard cost; capitalization to remaining inventory when significant — game uses variance accounts and month-end close to COGS. |
+| Floor scrap: `materialUsageVariance` / WIP at standard material | **Partial** | **ASC 330-10-30-7**: **abnormal** spoilage and idle plant costs expensed in period; normal spoilage may remain in inventory cost. Game routes floor scrap through `materialUsageVariance` (`engine.ts` ~606–610). See gaps. |
 
 ### Labor and overhead
 
 | Game rule | GAAP alignment | Citation / note |
 |-----------|----------------|-----------------|
-| Labor at actual to accrued payroll; standard applied at conversion | **Aligned** | Standard costing template: actual payroll vs standard hours × rate → rate and efficiency variances (**ASC 330-10-30-4** variance analysis). |
+| Labor at actual to accrued payroll; standard applied at conversion | **Aligned** | Standard costing template: actual payroll vs standard hours × rate → rate and efficiency variances (**ASC 330-10-30-12**). |
 | Overtime premium → labor rate variance at month-end | **Aligned** | Rate variance captures pay above standard rate. |
-| Idle / changeover labor in payroll → efficiency variance bucket until close | **Partial** | GAAP may treat **abnormal idle capacity** as period expense (**ASC 330-10-30-7**); game folds into labor efficiency variance. See gaps. |
-| VOH on actual labor hours; spending vs efficiency split at close | **Aligned** | Variable overhead variances analogous to labor efficiency/spending in standard systems. |
-| VOH paid in cash daily | **Partial** | GAAP often accrues overhead; game uses immediate cash for VOH pool — timing presentation gap only if immaterial. |
+| Idle / changeover labor in payroll → labor efficiency variance → close to COGS | **Partial** | **ASC 330-10-30-7**: unallocated fixed OH and **abnormal** idle capacity expensed in period; idle labor in LE still reaches period COGS via variance close — **presentation** differs from labeling idle as period OH only. |
+| VOH on actual labor hours; spending vs efficiency split at close | **Aligned** | Variable overhead variances analogous to labor efficiency/spending in standard systems (**ASC 330-10-30-12**). |
 
 ### Apply conversion and absorption
 
 | Game rule | GAAP alignment | Citation / note |
 |-----------|----------------|-----------------|
-| At pack: debit WIP (conversion), credit labor applied, VOH applied, FOH absorbed at **standard × qty** | **Aligned** | Standard absorption of conversion costs into inventory under **ASC 330-10-30-4** and **330-10-30-7** (fixed at normal capacity rate). |
+| At pack: debit WIP (conversion), credit labor applied, VOH applied, FOH absorbed at **standard × qty** | **Aligned** | Standard absorption of conversion costs into inventory (**ASC 330-10-30-12**); fixed OH at normal capacity rate (**330-10-30-3** to **330-10-30-4**). |
 | Complete FG: move standard total to finished goods | **Aligned** | Transfers at standard in a standard-cost system. |
 
 ### Sales, COGS, and returns (ASC 606)
@@ -361,21 +360,21 @@ export const ROUNDING_RESIDUAL_ACCOUNTS: readonly AccountId[] = [
 |-----------|----------------|-----------------|
 | Ship: revenue at sell price; COGS and FG at standard; variances already in P&L/close | **Aligned** | Revenue on transfer of control (**ASC 606-10-25-30** et seq.); COGS at standard with variances closed — common manufacturing presentation. |
 | COGS at standard **pure** on shipment (`centPreservingLegs`) | **Aligned** | Separates standard COGS from variance lines — consistent with standard-cost income statement presentation. |
-| Customer return: `salesReturns`, AR reduction, `returnedGoodsInventory` at standard, COGS credit | **Partial** | **ASC 606-10-32-3** — refund liability / return asset mechanics; **ASC 606-10-55-95** onward (right of return). Game simplifies to gross return entries without explicit refund liability roll-forward. See gaps. |
+| Customer return: `salesReturns`, AR reduction, `returnedGoodsInventory` at standard, COGS credit | **Partial** | Right of return: **ASC 606-10-55-22** to **55-29**; refund liability **606-10-32-10**; returns asset **606-10-55-27**. Game posts on physical return, not estimated at sale. See gaps. |
 | Scrap returned kits: `qualityScrapLoss` vs returned goods inventory | **Partial** | Distinction between **revenue deduction** vs **inventory impairment** / scrap expense; game uses `qualityScrapLoss` — reasonable teaching simplification. |
 
 ### Month-end close
 
 | Game rule | GAAP alignment | Citation / note |
 |-----------|----------------|-----------------|
-| Close variances to COGS | **Aligned** | **ASC 330-10-30-4** — variances recognized so inventory and cost of sales approximate actual. |
+| Close variances to COGS | **Partial** | **ASC 330-10-30-12** — acceptable when immaterial; **normal variances on ending inventory** should be **capitalized** when significant so inventory approximates actual. |
 | Single close to retained earnings | **Aligned** | Nominal accounts closed to equity in period-end close (conceptual framework / standard bookkeeping). |
 
 ### Rounding residuals (Patrick Dec 31, 2026)
 
 | Game rule | GAAP alignment | Citation / note |
 |-----------|----------------|-----------------|
-| Cent plugs to variance / period expense; inventory **not** true-upped for rounding | **ACCEPTED DEVIATION** | **ASC 330-10-30-1** and **330-10-30-4**: inventory measured to approximate **actual cost**; capitalizing or absorbing immaterial differences into inventory would be closer to GAAP. Game **expenses** rounding in period via variances — see **Exception EX-001**. |
+| Conversion **cent plugs** to variance / period expense; not to inventory or applied lines | **ACCEPTED DEVIATION** | **ASC 330-10-30-12**: at full precision, sub-cent drift might be allocated to inventory; at whole-cent materiality, expensing is a **deliberate simplification** — see **EX-001** (not a material GAAP breach). |
 
 ### Exceptions to GAAP (for gameplay)
 
@@ -383,104 +382,113 @@ Patrick-approved departures from GAAP. Gaps in analysis are **not** exceptions u
 
 | ID | Date decided | Decided by | What GAAP expects | What the game does instead | Why (gameplay) | Planned fix |
 |----|--------------|------------|-------------------|----------------------------|----------------|-------------|
-| **EX-001** | 2026-12-31 | Patrick | Inventory and cost of sales should reflect **actual costs** within materiality; immaterial capitalizable differences typically adjust inventory or absorbed cost, not arbitrary period expense (**ASC 330-10-30-1**, **330-10-30-4**). Applied overhead should reconcile to standard rates capitalized into inventory. | **Rounding residuals** post only to incurred variance accounts (`ROUNDING_RESIDUAL_ACCOUNTS`); absorption stays **standard × qty**; leftover whole cents are **period expense**, never equity, retained earnings, inventory, or applied/absorbed lines. Documented as **non-GAAP inventory valuation** in standard cost section (“Later: GAAP inventory valuation”). | Keep absorption identity **card × qty** for teaching and test determinism; avoid cent true-ups that would change WIP/FG on the floor sim. | **Planned fix:** “Later: GAAP inventory valuation” — revisit proration of rounding to inventory vs expense when Patrick prioritizes GAAP-close books over simplicity. |
+| **EX-001** | 2026-12-31 | Patrick | **ASC 330-10-30-12**: variances allocated so inventory and COGS approximate actual; **immaterial** differences may be expensed rather than inventorialized. Applied overhead at standard reconciles to units capitalized. | **Rounding residuals** (conversion/clear/payroll cent plugs) post only to `ROUNDING_RESIDUAL_ACCOUNTS`; absorption stays **standard × qty**; leftover **whole cents** hit period variance, not equity, RE, inventory, or applied/absorbed lines. (Separate `round` true-ups adjust raw/WIP **material** to standard — see standard cost section.) | Keep absorption identity **card × qty** for teaching and test determinism; whole-cent plugs are **immaterial** vs inventory balances. | **Planned fix:** [ROADMAP.md](../ROADMAP.md) **Later: GAAP inventory valuation** — optional proration of rounding to inventory if Patrick wants stricter GAAP presentation. |
 
 ### Possible GAAP gaps for Patrick to decide
 
-Each row is **not** an approved exception. Promote to **Exceptions** only after Patrick records a decision (or fix the engine to align).
+Each row is **not** an approved exception. Promote to **Exceptions** only after Patrick records a decision (or fix the engine to align). No posting changes in this doc — decisions for Patrick.
 
-| Topic | What GAAP expects | What the game does | Notes |
-|-------|-------------------|--------------------|-------|
-| **Inventory at pure standard** | Variances prorated between **inventory and COGS** when significant so ending inventory approximates actual (**ASC 330-10-30-4**). | Month-end closes **all** variances to COGS; inventory balances stay at **standard** totals. | Simplifies rollforward; may overstate COGS vs inventory when production ≠ sales. |
-| **Purchase price variance capitalization** | Price variances on purchases may need allocation to remaining raw materials inventory. | Price variance account; true-up memos pair small inventory deltas with variance. | Related to EX-001 / later GAAP pass. |
-| **Abnormal vs normal spoilage** | **Abnormal** spoilage charged to expense in period; normal within standard cost (**ASC 330-10-30-1**). | Floor scrap → `materialUsageVariance` like usage. | Teaching: one “usage” line on month review. |
-| **Idle capacity / abnormal costs** | Unallocated fixed OH and some idle costs expensed when not due to normal capacity (**ASC 330-10-30-7**). | Idle labor in payroll → labor efficiency variance. | May inventorialize or spread differently under strict GAAP. |
-| **Rework without re-absorption** | Rework costs often added to inventory at actual or standard rework rates. | Rework labor to variance; FG at **full standard card** without second Apply conversion. | Gameplay speed; tests lock behavior. |
-| **ASC 606 return asset / refund liability** | Return asset and refund liability at expected values (**ASC 606-10-55-95** et seq.). | Gross `salesReturns` + `returnedGoodsInventory` at standard. | Acceptable simplification for hidden ledger until management zoom. |
-| **VOH cash vs accrual** | Overhead often accrued. | VOH debits cash same day. | Timing presentation. |
-| **P&L before variance close to COGS** | Presentation choice. | `pnlFromLedger` while variances open, then close to COGS. | Display matches manufacturing P&L with variance lines. |
-| **Outsource pack fee** | May be inventory conversion cost or COGS depending on facts. | `otherOperatingExpense` + AP. | Event fee, not unit standard. |
+| # | Topic | What GAAP expects | What the game does | Notes |
+|---|-------|-------------------|--------------------|-------|
+| **1** | **Inventory at pure standard; variance proration** | **ASC 330-10-30-12**: **significant** variances on ending inventory **capitalized** so inventory approximates actual; purchase price variances allocated to remaining raw materials when appropriate. | Month-end closes **all** variances to COGS; inventory stays at **standard** (plus `round` material true-ups); PPV sits in variance accounts until close. | Tied to [ROADMAP.md](../ROADMAP.md) **Later: GAAP inventory valuation** and EX-001 planned fix. |
+| **2** | **Normal vs abnormal spoilage** | **ASC 330-10-30-7**: **abnormal** spoilage expensed in period; normal spoilage may remain in product cost. | Floor scrap debits `materialUsageVariance`, credits WIP at standard material (`engine.ts` ~606–610). | Single “usage” line on month review. |
+| **3** | **Outsource pack fee classification** | Third-party conversion may be **inventory cost** (outside processing) or period expense depending on facts (**ASC 330-10-30-1**). | Flat fee debits `otherOperatingExpense`, credits `payables` (`events.ts` ~141–164). | Event fee, not per-kit standard. |
+| **4** | **Rework labor not re-absorbed** | Rework costs often added to inventory at actual or standard rework rates (**ASC 330-10-30-12**). | Rework labor debits `laborEfficiencyVariance` (`qualityReturns.ts` ~257–265); FG restored at **full standard card** without second Apply conversion. | Tests lock behavior (`accounting.test.ts` rework scenarios). |
+| **5** | **ASC 606 — returns not estimated at sale** | Refund liability **606-10-32-10**; returns asset **606-10-55-27**; constrain revenue for **right of return** at sale (**606-10-55-22** to **55-29**). | Revenue at ship; return entries when goods arrive (`qualityReturns.ts`). | Simplification until management zoom. |
 
 ---
 
 ## Worked examples (from passing tests on `main`)
 
-Amounts are **whole cents** unless noted. Journal shapes follow engine memos; unit amounts are omitted when tests assert cents only.
+Amounts are **whole cents** unless noted. Each figure lists a **`expect(...)`** line or is marked **(test comment, not asserted)**. Journal shapes follow engine memos.
 
 ### A. Golden month seed 21, schedule-true
 
 Source: `tests/accounting.test.ts` lines 76–103.
 
-| Metric | Value |
-|--------|------:|
-| Kits shipped | 1,800 |
-| Good kits (packed) | 1,801 |
-| Scrap kits | 59 |
-| Cash ending | $23,760.00 |
-| Operating profit | $32,682.40 |
-| Material usage variance | $47.20 |
-| Labor efficiency variance | $2,396.00 |
-| VOH efficiency variance | $958.40 |
-| FOH volume variance | $796.00 |
+| Metric | Value | Assertion |
+|--------|------:|-----------|
+| Kits shipped | 1,800 | `expect(month.actuals.shippedKits).toBe(1800)` ~83 |
+| Good kits (packed) | 1,801 | `expect(month.actuals.goodKits).toBe(1801)` ~84 |
+| Scrap kits | 59 | `expect(month.actuals.scrapKits).toBe(59)` ~85 |
+| Cash ending | $23,760.00 | `expect(month.cashCents).toBe(2_376_000)` ~86 |
+| Operating profit | $32,682.40 | `expect(close.pnl.operatingProfitCents).toBe(3_268_240)` ~87 |
+| Material usage variance | $47.20 | `expect(close.pnl.variances … materialUsage).toBe(4720)` ~90 |
+| Labor efficiency variance | $2,396.00 | variance array ~93 |
+| VOH efficiency variance | $958.40 | variance array ~94 |
+| FOH volume variance | $796.00 | variance array ~96 |
 
-COGS at standard ties to `1,800 ×` trooper card total (`tests/accounting.test.ts` 105–113).
+COGS at standard: `expect(month.monthClose?.pnl.cogsStandardCents).toBe(unitsToCents(scaleUnits(card.totalUnits, shippedKits)))` ~111–113.
 
 ### B. 1,667¢/hr, 7 labor min, seed 21 — card × qty vs line cents
 
 Source: `tests/accounting.test.ts` 122–158, `tests/conversion-residual-sign.test.ts` 25–56.
 
-| Item | Value |
-|------|------:|
-| Labor units per kit | 19,448 (194¢) |
-| Good kits packed | 1,801 |
-| Labor applied units total | 35,025,848 |
-| `unitsToCents(card × qty)` labor | 350,258¢ |
-| Sum of labor applied **line** cents | 350,260¢ (+2 cross-foot) |
-| Clear labor plug on LE | −2¢ |
-| Conversion plug on LE (two 1-kit packs) | −2¢ |
-| **Labor plug total** | **−4¢** |
-| Pure LE | 116,502¢ |
-| **Displayed LE** | **116,498¢** |
-| VOH applied line sum vs card × qty | 168,089 vs 168,087 (+2); spending plug −2¢ |
-| **VOH efficiency** | **55,913¢** |
+| Item | Value | Assertion |
+|------|------:|-----------|
+| Sum of labor applied line cents | 350,260¢ | `expect(appliedLaborLineCents).toBe(350_260)` ~133 |
+| Cross-foot vs `unitsToCents(card×qty)` | +2¢ | `expect(appliedLaborLineCents - 350_258).toBe(2)` ~136 |
+| **Displayed LE** | **116,498¢** | `expect(variance(…, "laborEfficiency")).toBe(116_498)` ~147 |
+| VOH applied line sum | 168,089¢ | `expect(appliedVohLineCents).toBe(168_089)` ~134 |
+| **VOH spending** | **−2¢** | `expect(variance(…, "variableOhSpending")).toBe(-2)` ~156 |
+| **VOH efficiency** | **55,913¢** | `expect(variance(…, "variableOhEfficiency")).toBe(55_913)` ~158 |
+| Labor applied units (1,801 kits) | 35,025,848 | `expectAbsorbedEqualsCardQty` ~161–168 |
+| Conversion plug total (month) | −2¢ | `expect(conversionPlugCents).toBe(-2)` `conversion-residual-sign.test.ts` ~56 |
+| Two 1-kit packs | 2 | `expect(oneKitPacks).toBe(2)` ~53 |
+| Clear + conversion plug split −4¢ total | (test comment, not asserted) | Constants −2/−2 in arithmetic ~141–146, only LE ~147 asserted |
+| Pure LE 116,502¢ | (test comment, not asserted) | ~140 |
 
-**Apply conversion (one kit, 1667/7)** — `tests/conversion-residual-sign.test.ts` 37–38:
+**Apply conversion (one kit, 1667/7)** — structure from `buildConversionJournalLines` (`conversionPosting.ts` ~41–53); cent split **(test comment, not asserted)** at `conversion-residual-sign.test.ts` ~37.
 
 | Dr | Cr |
 |----|-----|
-| `wipInventory` 688¢ | `laborApplied` 194¢ |
-| | `variableOhApplied` 93¢ |
-| | `fixedOhAbsorbed` 400¢ |
-| | *(plug)* `laborEfficiencyVariance` 1¢ credit-side adjustment **−1¢** P&L |
+| `wipInventory` (conversion units; **688¢** line cents per comment) | `laborApplied` (**194¢**) |
+| | `variableOhApplied` (**93¢**) |
+| | `fixedOhAbsorbed` (**400¢**) |
+| | `laborEfficiencyVariance` plug leg 1: `centPreservingLegs(LE, −100 units, **−1¢**)` |
+| | `laborEfficiencyVariance` plug leg 2: `centPreservingLegs(LE, +100 units, **0¢**)` |
 
-Two such packs → −2¢ on labor efficiency from conversion journals.
+Journal **cent-balances** after both plug legs (+1¢ drift removed). Signed P&L on labor efficiency **−1¢** per pack (`conversionPlugCents` sums to **−2¢** for two packs, `expect` ~56).
 
 ### C. Overtime month — labor plug +4¢, LE 35,962¢
 
 Source: `tests/accounting.test.ts` 181–206, strategy `scrap-overtime`, OT rate 3,002¢/hr.
 
-| Plug component | ¢ |
-|----------------|---:|
-| Conversion labor (five 1-kit packs × −1) | −5 |
-| Clear labor applied | +3 |
-| Payroll cash vs incurred lines | +6 |
-| **Total labor plug** | **+4** |
-| Pure LE 35,958 + plug | **35,962** |
+| Plug component | ¢ | Assertion |
+|----------------|---:|-----------|
+| Payroll rounding component | +6 | `expect(payrollLaborRoundingCents).toBe(6)` ~200 |
+| **Total labor plug** | **+4** | `expect(laborPlugCents).toBe(4)` ~202 |
+| **Displayed LE** | **35,962** | `expect(variance(…, "laborEfficiency")).toBe(35_962)` ~206 |
+| Conversion −5 / clear +3 split | (test comment, not asserted) | Literals ~197–198; only total plug ~202 asserted |
+| Five 1-kit packs × −1¢ | (test comment, not asserted) | ~192 |
+| Daily labor incurred line sum 448,049¢ | (test comment, not asserted) | ~194 |
+| Pure LE 35,958¢ | (test comment, not asserted) | ~196 |
 
 ### D. Captain production + rework
 
 Source: `tests/accounting.test.ts` 235–287.
 
-- Trooper absorbed labor 63,040,000 units (630,400¢); captain 7,200,000 (72,000¢).
-- **Labor efficiency** 200,400¢; **labor rate** 2,800¢ (rework minutes in rate bucket).
-- **VOH efficiency** 80,160¢; spending plug 0.
+| Item | Assertion |
+|------|-----------|
+| Apply conversion captain exists | `expect(…memo === "Apply conversion captain")` ~241 |
+| **Labor efficiency** 200,400¢ | `expect(variance(…, "laborEfficiency")).toBe(200_400)` ~250 |
+| **Labor rate** 2,800¢ | `expect(variance(…, "laborRate")).toBe(2_800)` ~252 |
+| **VOH efficiency** 80,160¢ | `expect(variance(…, "variableOhEfficiency")).toBe(80_160)` ~257 |
+| Trooper/captain absorbed totals | `expectAbsorbedEqualsCardQty` ~258–287 |
+| Six rework kits without second conversion | (test comment, not asserted) ~244 |
 
 ### E. Rework loop (quality returns)
 
 Source: `tests/accounting.test.ts` 290–327.
 
-- 1,734 trooper packs; 10 rework completions; **good kits** 1,744.
-- **Labor efficiency** 186,400¢; **labor rate** 4,667¢ (rework labor); **VOH efficiency** 74,560¢.
+| Item | Assertion |
+|------|-----------|
+| Rework completions | `expect(month.actuals.reworkKits).toBe(10)` ~297 |
+| **Good kits** | `expect(month.actuals.goodKits).toBe(1744)` ~302 |
+| **Labor efficiency** 186,400¢ | `expect(variance(…, "laborEfficiency")).toBe(186_400)` ~305 |
+| **Labor rate** 4,667¢ | `expect(variance(…, "laborRate")).toBe(4_667)` ~307 |
+| **VOH efficiency** 74,560¢ | `expect(variance(…, "variableOhEfficiency")).toBe(74_560)` ~311 |
+| 1,734 packs | (test comment, not asserted) ~298 |
 
 ---
 
@@ -496,9 +504,7 @@ These follow from code and tests but are **not** LOCKED in `docs/DECISIONS.md`. 
 | Daily labor posts entirely to **labor efficiency**; rate split only at month-end | `src/sim/engine.ts` |
 | Rework labor at incurral to efficiency; rate variance at close captures minutes outside `laborAtStandardRateUnits` | `src/sim/qualityReturns.ts`, `postCloseAdjustments` |
 | Ship COGS / FG relief via `centPreservingLegs` when unit sum cents ≠ sum of rounded lines | `src/sim/engine.ts` `shipDay` |
-| Inventory true-ups (`causeId` `round`) pair inventory with price or usage variance only | `trueUpRawInventory`, WIP material rounding |
-| P&L snapshot taken **before** variances close to COGS (`pnlFromLedger` then `closeVariancesToCogs`) | `src/sim/engine.ts` `closeMonth` |
-| `otherOperatingExpense` used for outsource pack fees | `src/sim/events.ts` |
+| Inventory true-ups (`causeId` `round`) pair raw/WIP **material** with price or usage variance — not conversion cent plugs | `engine.ts` `trueUpRawInventory` ~1397–1414; WIP material ~633–636, ~689–692 |
 
 ---
 
