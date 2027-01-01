@@ -4,6 +4,9 @@ import { daysPerCalendarMonth, firstDayOfMonth } from "./ledgerCompaction";
 /** Minimum recent events kept even when the two-month window is smaller. */
 export const DECISION_LOG_MIN_RECENT = 200;
 
+/** Rolling cap on summarized months kept in saves (trimmed event log rollups). */
+export const DECISION_LOG_SUMMARY_MONTH_LIMIT = 24;
+
 function summarizeEvents(
   events: readonly DecisionEvent[],
   daysPerMonth: number,
@@ -69,6 +72,15 @@ function mergeSummaries(
   return [...map.values()].sort((a, b) => a.monthIndex - b.monthIndex);
 }
 
+function capDecisionLogSummaries(
+  summaries: readonly MonthDecisionLogSummary[],
+): readonly MonthDecisionLogSummary[] {
+  if (summaries.length <= DECISION_LOG_SUMMARY_MONTH_LIMIT) {
+    return summaries;
+  }
+  return summaries.slice(-DECISION_LOG_SUMMARY_MONTH_LIMIT);
+}
+
 /** Cap event log after month close; roll trimmed months into summaries for later reveal. */
 export function trimDecisionLogAfterMonthClose(state: SimState): SimState {
   const daysPerMonth = daysPerCalendarMonth(
@@ -92,6 +104,8 @@ export function trimDecisionLogAfterMonthClose(state: SimState): SimState {
   return {
     ...state,
     log: keep,
-    decisionLogSummaries: mergeSummaries(state.decisionLogSummaries, summaries),
+    decisionLogSummaries: capDecisionLogSummaries(
+      mergeSummaries(state.decisionLogSummaries, summaries),
+    ),
   };
 }

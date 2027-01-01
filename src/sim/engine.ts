@@ -93,6 +93,7 @@ import { moraleThroughputMultiplier } from "./moraleEffects";
 import { defaultZoomProgress, habitCount, resetPlaybackZoomForWeek } from "./zoomProgress";
 import {
   assertLedgerTies,
+  assertMonthCloseCashFlowIdentity,
   assertPeriodCloseAccounts,
   bridgeFromLedger,
   cashFlowFromLedger,
@@ -1228,11 +1229,8 @@ function closeMonth(state: SimState): SimState {
       "Displayed profit does not equal retained earnings",
     );
   }
-  if (
-    closed.monthClose &&
-    closed.monthClose.bridge.cashFromOperationsCents !== closed.monthClose.cashFlow.changeCents
-  ) {
-    throw new Error("Profit-to-cash bridge does not match the change in cash");
+  if (closed.monthClose) {
+    assertMonthCloseCashFlowIdentity(closed.monthClose);
   }
   let finalized: SimState = { ...closed, runEnd: resolveRunEndAfterClose(closed) };
   if (!finalized.disableStorageCompaction) {

@@ -277,6 +277,8 @@ export interface CashFlow {
   readonly supplierPaymentsCents: Cents;
   readonly payrollCents: Cents;
   readonly overheadCents: Cents;
+  /** Cash journals in the period not in collections, payables, payroll, or overhead memos. */
+  readonly otherCents: Cents;
   readonly closingCashCents: Cents;
   readonly changeCents: Cents;
 }

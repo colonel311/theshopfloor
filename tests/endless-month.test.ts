@@ -3,6 +3,7 @@ import { monthScheduleKits, DEMAND_PLATEAU_MULTIPLIER } from "../src/data/monthD
 import { miniaturesIndustry } from "../src/data/miniatures";
 import {
   advanceDay,
+  applyWeekPlan,
   continueToNextMonth,
   createSim,
   deserializeGame,
@@ -10,12 +11,22 @@ import {
   serializeGame,
   serializeSimState,
   simulateMonth,
+  zoomInToFloor,
 } from "../src/sim";
 import { isMonthReviewPending, MONTH_PNL_HISTORY_LIMIT } from "../src/sim/calendar";
+import { DECISION_LOG_SUMMARY_MONTH_LIMIT } from "../src/sim/decisionLog";
 import { balances, signedJournalCents, journalCentBalances } from "../src/sim/ledger";
 import { ledgerBalancesFingerprint } from "../src/sim/ledgerCompaction";
-import { assertLedgerTies, assertPeriodCloseAccounts } from "../src/sim/statements";
+import { commitPendingCrewAtRunWeek, setPendingCrewAtMold } from "../src/sim/player";
+import {
+  assertLedgerTies,
+  assertMonthCloseCashFlowIdentity,
+  assertPeriodCloseAccounts,
+  classifiedCashFlowChangeCents,
+} from "../src/sim/statements";
+import { isMostlyRed, weekPerformanceScorecard } from "../src/sim/weekScorecard";
 import { hireShiftLead, investSystemHabit } from "../src/sim/zoomProgress";
+import type { Invoice } from "../src/sim/types";
 
 function runThroughMonthEnd(state: ReturnType<typeof createSim>): ReturnType<typeof createSim> {
   const cap = state.industry.calendar.weeksPerMonth * state.industry.calendar.daysPerWeek + 2;
@@ -47,6 +58,43 @@ function runMonthLoop(
 
 function serializedSimBytes(state: ReturnType<typeof createSim>): number {
   return JSON.stringify(serializeSimState(state)).length;
+}
+
+function weekPlanLowOutput(state: ReturnType<typeof createSim>) {
+  return applyWeekPlan(state, {
+    makeTarget: 10,
+    overtimeMinutes: 0,
+    pace: 1,
+    scrapBias: 0,
+    materialRefillGrams: 80_000,
+    batchKits: 5,
+    runOrder: state.weekPlan.runOrder,
+  });
+}
+
+function burnOutViaZoomIn(state: ReturnType<typeof createSim>) {
+  let next = advanceDay(state);
+  next = {
+    ...next,
+    weekMade: 10,
+    actuals: { ...next.actuals, scrapKits: next.weekScrapAtStart + 5 },
+  };
+  expect(isMostlyRed(weekPerformanceScorecard(next))).toBe(true);
+  return zoomInToFloor(next);
+}
+
+function burnOutWeekOneThenFinishMonth(state: ReturnType<typeof createSim>) {
+  let next = weekPlanLowOutput(state);
+  next = commitPendingCrewAtRunWeek(setPendingCrewAtMold(next, 3));
+  next = burnOutViaZoomIn(next);
+  return runThroughMonthEnd(next);
+}
+
+function openPayableRows(payables: readonly Invoice[]) {
+  return payables
+    .filter((row) => row.remainingCents > 0)
+    .map((row) => `${row.id}:${row.remainingCents}:${row.dueDay}`)
+  .sort();
 }
 
 describe("endless month rollover", () => {
@@ -111,36 +159,61 @@ describe("endless month rollover", () => {
   it("carries shift lead, habits, inbound resin, burnout, and balance sheet into month 2", () => {
     let state = createSim(21, "schedule-true", miniaturesIndustry, {
       applyHeadlessStrategyCrew: true,
+      autoEventDefaults: true,
     });
     state = investSystemHabit(state, "standard-work");
     state = investSystemHabit(state, "visual-board");
     state = hireShiftLead(state);
-    state = {
-      ...state,
-      zoomProgress: { ...state.zoomProgress, floorBurnout: true },
-    };
-    const tenureDay = state.zoomProgress.shiftLeadHiredDayNumber;
     const habitIds = Object.keys(state.zoomProgress.habits).sort();
-    const closed = runThroughMonthEnd(state);
-    const month1End: typeof closed = {
-      ...closed,
-      zoomProgress: { ...closed.zoomProgress, floorBurnout: true },
-    };
+    const month1End = burnOutWeekOneThenFinishMonth(state);
+    expect(month1End.zoomProgress.floorBurnout).toBe(true);
+    expect(month1End.zoomProgress.shiftLeadHired).toBe(false);
+    expect(month1End.actuals.resinReceivedGrams).toBeGreaterThan(0);
+    expect(month1End.payables.some((row) => row.remainingCents > 0)).toBe(true);
+    expect(month1End.accruedPayrollUnits).not.toBe(0);
     const inboundArriveDays = month1End.inbound.map((row) => row.arriveDay);
-    const payablesOpen = month1End.payables.filter((row) => row.remainingCents > 0).length;
+    const payablesBefore = openPayableRows(month1End.payables);
     const accrued = month1End.accruedPayrollUnits;
     const month2 = continueToNextMonth(month1End);
-    expect(month2.zoomProgress.shiftLeadHiredDayNumber).toBe(tenureDay);
-    expect(month2.zoomProgress.shiftLeadHiredMonthIndex).toBe(0);
     expect(Object.keys(month2.zoomProgress.habits).sort()).toEqual(habitIds);
+    expect(month2.zoomProgress.shiftLeadHired).toBe(false);
     expect(month2.zoomProgress.floorBurnout).toBe(true);
     expect(month2.inbound.map((row) => row.arriveDay)).toEqual(inboundArriveDays);
+    expect(openPayableRows(month2.payables)).toEqual(payablesBefore);
     expect(month2.inventory.resinGrams).toBe(month1End.inventory.resinGrams);
     expect(month2.inventory.finishedKits).toBe(month1End.inventory.finishedKits);
     expect(month2.inventory.wipKits).toBe(month1End.inventory.wipKits);
-    expect(month2.payables.filter((row) => row.remainingCents > 0).length).toBe(payablesOpen);
     expect(month2.accruedPayrollUnits).toBe(accrued);
     expect(balances(month2.ledger).rawInventory).toBe(balances(month1End.ledger).rawInventory);
+  });
+
+  it("classifies each month cash flow in period through ledger compaction", () => {
+    const snapshots = new Map<number, ReturnType<typeof createSim>["monthClose"]>();
+    let state = createSim(7, "schedule-true", miniaturesIndustry, {
+      applyHeadlessStrategyCrew: true,
+      autoEventDefaults: true,
+    });
+    for (let m = 0; m < 16; m += 1) {
+      state = runThroughMonthEnd(state);
+      expect(state.monthClose).not.toBeNull();
+      assertMonthCloseCashFlowIdentity(state.monthClose!);
+      expect(classifiedCashFlowChangeCents(state.monthClose!.cashFlow)).toBe(
+        state.monthClose!.cashFlow.changeCents,
+      );
+      snapshots.set(state.clock.monthIndex, state.monthClose);
+      if (m < 15) {
+        state = continueToNextMonth(state);
+      }
+    }
+    expect(state.clock.monthIndex).toBe(15);
+    for (const record of state.monthPnlHistory) {
+      assertMonthCloseCashFlowIdentity(record.close);
+      const snap = snapshots.get(record.monthIndex);
+      if (snap) {
+        expect(record.close.cashFlow.changeCents).toBe(snap.cashFlow.changeCents);
+        expect(record.close.cashFlow.collectionsCents).toBe(snap.cashFlow.collectionsCents);
+      }
+    }
   });
 
   it("bounds serialized save size over 36 months vs uncompacted reference", () => {
@@ -156,6 +229,9 @@ describe("endless month rollover", () => {
     expect(size36).toBeLessThan(size14 * 1.12);
     expect(compacted.ledger.journals.length).toBeLessThan(reference.ledger.journals.length);
     expect(compacted.log.length).toBeLessThanOrEqual(250);
+    expect(compacted.decisionLogSummaries.length).toBeLessThanOrEqual(
+      DECISION_LOG_SUMMARY_MONTH_LIMIT,
+    );
   });
 
   it("loads pre-rollover saves missing monthIndex, runEnd, and summaries", () => {
@@ -181,6 +257,7 @@ describe("endless month rollover", () => {
     const loaded = deserializeGame(parsePersistedGame(raw));
     expect(loaded.state.clock.monthIndex).toBe(0);
     expect(loaded.state.runEnd).toBeNull();
+    expect(loaded.state.monthPnlHistory).toEqual([]);
     expect(loaded.state.decisionLogSummaries).toEqual([]);
     expect(loaded.state.cashCents).toBe(month1.cashCents);
   });

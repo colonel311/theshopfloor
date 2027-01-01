@@ -80,6 +80,19 @@ interface ClosedMonthRecord {
 
 At most **13** records (rolling). Older entries drop off. Saves persist the list.
 
+## Storage hygiene at month close
+
+Aligned with **EX-006** in `docs/ACCOUNTING_RULES.md`:
+
+| Artifact | Retention |
+|----------|-----------|
+| Ledger journal **detail** | Current closed month + **12** prior closed months (13 months rolling). Older detail compresses to one summarized opening journal; balances unchanged. Current **fiscal year** always fits inside this window. |
+| `log` (decision events) | Current and prior calendar month, plus at least **200** most recent events. |
+| `decisionLogSummaries` | Up to **24** months of rolled-up counts from trimmed log months. |
+| AR/AP invoices | Open items only; `remainingCents === 0` rows prune after close. |
+
+Month-close **cash flow** on `monthClose` uses only journals posted in the closed month (`day` from that month's first day through the close day). Snapshots are taken **before** compaction, so review UI stays consistent after later compactions.
+
 ## Saves
 
 - Format version **2** adds `monthPnlHistory`.
