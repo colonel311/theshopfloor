@@ -955,6 +955,22 @@ button.menu-item {
   color: var(--phosphor);
 }
 
+.start-panel > p:first-child {
+  margin: 0;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 22px;
+  color: var(--phosphor);
+}
+
+.start-panel {
+  justify-content: center;
+  gap: 16px;
+}
+
+.start-panel .btn-primary {
+  width: 100%;
+}
+
 .review-facts {
   display: grid;
   grid-template-columns: auto 1fr;
