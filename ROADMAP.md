@@ -389,7 +389,7 @@ Forge queue in dependency order (one PR per row). Detail gates for **v0.6a**–*
 |---|---|---|---|
 | Acceptance CI / invariants | Daily `assertLedgerTies`; cent-balanced journals; matrix + fuzz gates (landed **#20** on `main`). | No | Base for all v0.6 forge work. |
 | **Zoom-out & crew progression (rebuild)** | Earn daily→weekly zoom via system habits + shift-lead hire; zoom-in costs cash, morale, and idle minutes on the ledger, never equity. | Yes — `#zoom-progress-panel`, week board | Fresh from `main`; **#12** reference only; queued with rest of v0.6. **After** acceptance CI; **before** Kiln motion so DOM hooks exist. |
-| Kiln motion / outcome / day clock | Plan-sheet motion, week outcome row, day clock strip (**#18**). | Yes | Patrick visual pass; follows zoom-progress hooks. |
+| Kiln motion / outcome / day clock | Plan-sheet motion, week outcome row, day clock strip (**#18**). | Yes | **Shipped** on `main` at `cce7412` (PR **#18**, 2026-12-31). Plan-sheet forecast Outcome row, hourly day clock strip, playback Normal 1000 / Slow 2000 / Fast 375 ms per game hour. |
 | v0.6a — Parked ledger follow-ups | Close [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md) ledger rows. | No | |
 | v0.6b — Balance pass | Pace/changeover/scrap/schedule economics and starvation thresholds. | No | |
 | v0.6c — Visual polish | Floor readability and mobile portrait. | Yes | Includes automatic rule checks (week plan lock, OT blocks, supply lead time). |
