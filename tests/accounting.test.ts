@@ -12,7 +12,7 @@ import {
   trialBalanceTotals,
   type StrategyId,
 } from "../src/sim";
-import { signedBalance } from "../src/sim/ledger";
+import { journalCentBalances, signedBalance, signedJournalCents } from "../src/sim/ledger";
 import type { AccountId } from "../src/sim/types";
 import { addUnits, laborUnits, materialUnits, scaleUnits, subUnits, unitsToCents } from "../src/sim/money";
 
@@ -114,7 +114,21 @@ describe("accounting tie-out", () => {
     const exact = laborUnits(month.actuals.goodKits * card.laborMinutes, 1667);
     expect(applied).not.toBe(exact);
     const standardOnActual = month.actuals.laborAtStandardRateUnits;
-    expect(variance(month, "laborEfficiency")).toBe(unitsToCents(subUnits(standardOnActual, applied)));
+    expect(subUnits(standardOnActual, applied)).not.toBe(0);
+    let laborEfficiencyCents = 0;
+    for (const journal of month.ledger.journals) {
+      if (journal.memo === "Close variances to COGS") {
+        continue;
+      }
+      for (const line of journal.lines) {
+        if (line.account !== "laborEfficiencyVariance") {
+          continue;
+        }
+        laborEfficiencyCents += unitsToCents(line.debitUnits) - unitsToCents(line.creditUnits);
+      }
+    }
+    expect(variance(month, "laborEfficiency")).toBe(laborEfficiencyCents);
+    expect(laborEfficiencyCents).not.toBe(unitsToCents(subUnits(standardOnActual, exact)));
     expectVisiblePnlAddsUp(month);
   });
 
@@ -232,7 +246,7 @@ function assertTiedOut(month: ReturnType<typeof simulateMonth>, label: string): 
     label,
   ).toBeGreaterThan(0);
   expect(close.pnl.operatingProfitCents, label).toBe(
-    unitsToCents(signedBalance("retainedEarnings", bals.retainedEarnings)),
+    signedJournalCents("retainedEarnings", journalCentBalances(month.ledger).retainedEarnings),
   );
   expect(close.cashFlow.closingCashCents, label).toBe(month.cashCents);
   expect(close.bridge.cashFromOperationsCents, label).toBe(close.cashFlow.changeCents);
@@ -381,8 +395,6 @@ function expectVisiblePnlAddsUp(month: ReturnType<typeof simulateMonth>): void {
   if (!pnl) {
     return;
   }
-  const card = standardCostCard(month.industry, month.industry.kits[0].id);
-  expect(pnl.cogsStandardCents).toBe(unitsToCents(scaleUnits(card.totalUnits, month.actuals.shippedKits)));
   const visibleVariances = pnl.variances.reduce((sum, line) => sum + line.amountCents, 0);
   expect(pnl.revenueCents - pnl.cogsStandardCents - visibleVariances).toBe(pnl.grossMarginCents);
   expect(pnl.grossMarginCents - pnl.operatingExpenseCents).toBe(pnl.operatingProfitCents);

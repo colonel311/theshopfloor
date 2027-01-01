@@ -11,6 +11,7 @@ import {
   setPackagingResponse,
   type SimState,
 } from "../src/sim";
+import { journalCentDrift } from "../src/sim/ledger";
 import { setQualityReturnsResponse } from "../src/sim/qualityReturns";
 import { setSecondKitResponse } from "../src/sim/secondKit";
 import {
@@ -93,6 +94,7 @@ export function simulatePackagingMonthWithLedgerIdentity(
     const beforeDay = state;
     state = advanceDay(state);
     assertLedgerTies(state);
+    assertJournalsCentBalanced(state);
     if (state.monthClose) {
       assertBridgeTies(state);
     } else if (weekJustClosed(beforeDay, state)) {
@@ -101,6 +103,14 @@ export function simulatePackagingMonthWithLedgerIdentity(
   }
   expectFinished(state);
   return state;
+}
+
+function assertJournalsCentBalanced(state: SimState): void {
+  for (const journal of state.ledger.journals) {
+    if (journalCentDrift(journal) !== 0) {
+      throw new Error(`Journal ${journal.memo} is not cent-balanced`);
+    }
+  }
 }
 
 function expectFinished(state: SimState): void {
@@ -177,6 +187,7 @@ export function simulateFuzzMonth(seed: number, options?: { readonly assertBridg
     const beforeDay = state;
     state = advanceDay(state);
     assertLedgerTies(state);
+    assertJournalsCentBalanced(state);
     if (state.monthClose) {
       if (assertBridgeAtClose) {
         assertBridgeTies(state);
