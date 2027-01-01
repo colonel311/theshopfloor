@@ -2,6 +2,10 @@
 
 Short entries for builder-scope decisions not yet folded into ROADMAP.
 
+## v0.5b closed; zoom-out moves to v0.6 (2026-12-31)
+
+Dec 31, 2026: Patrick closed #12; zoom-out rebuilt fresh as a v0.6 slice.
+
 ## LOCKED: Rounding residuals post only to variance accounts; never equity. (2026-12-31)
 
 A rounding residual is the leftover from making a journal balance to the cent. It may post only to a named variance account: material price, material usage, labor rate, labor efficiency, variable overhead spending, variable overhead efficiency, fixed overhead spending, or fixed overhead volume. It must never post to equity, retained earnings, cash, inventory, payables, receivables, payroll, applied overhead, or absorbed overhead.
