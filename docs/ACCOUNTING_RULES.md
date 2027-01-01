@@ -271,8 +271,8 @@ Summary:
 
 - **Absorption stays** `standard × qty` on applied/absorbed lines.
 - **Leftover whole cent(s)** from unit/cent rounding post only to the **incurred** account of the causing driver (see `ROUNDING_RESIDUAL_ACCOUNTS` in `src/sim/ledger.ts`).
-- **Never** post **conversion cent plugs** to equity, retained earnings, inventory, or applied/absorbed pools (distinct from `causeId` **`round`** inventory true-ups above).
-- Conversion plugs are **period expense** (variance → P&L), not absorption adjustments.
+- **Never** post **any rounding residual** (Apply conversion plugs, month-end **Clear** applied cross-foot plugs, **Pay payroll** cent drift, **Variable overhead incurred** cent drift) to **equity**, **retained earnings**, **inventory**, or **applied/absorbed overhead** (`docs/DECISIONS.md` lines 13–23). Distinct from `causeId` **`round`** material true-ups on raw/WIP.
+- Rounding residuals reach **P&L in the period** via incurred variance accounts only — not absorption or inventory valuation adjustments.
 
 Allowed plug accounts:
 
@@ -426,29 +426,29 @@ Source: `tests/accounting.test.ts` 122–158, `tests/conversion-residual-sign.te
 
 | Item | Value | Assertion |
 |------|------:|-----------|
+| Labor units per kit (card) | 19,448 | `expectAbsorbedEqualsCardQty` `laborUnits: 19_448` ~164 |
 | Sum of labor applied line cents | 350,260¢ | `expect(appliedLaborLineCents).toBe(350_260)` ~133 |
-| Cross-foot vs `unitsToCents(card×qty)` | +2¢ | `expect(appliedLaborLineCents - 350_258).toBe(2)` ~136 |
+| Cross-foot vs `unitsToCents(card×qty)` | +2¢ | `expect(appliedLaborLineCents - laborCardCents).toBe(2)` (`laborCardCents = 350_258`) ~135–136 |
+| **LE before plug total** | **116,502¢** | `expect(variance(…, "laborEfficiency")).toBe(116_502 + laborPlugCents)` ~146 (`laborPlugCents = −4`) |
 | **Displayed LE** | **116,498¢** | `expect(variance(…, "laborEfficiency")).toBe(116_498)` ~147 |
 | VOH applied line sum | 168,089¢ | `expect(appliedVohLineCents).toBe(168_089)` ~134 |
 | **VOH spending** | **−2¢** | `expect(variance(…, "variableOhSpending")).toBe(-2)` ~156 |
 | **VOH efficiency** | **55,913¢** | `expect(variance(…, "variableOhEfficiency")).toBe(55_913)` ~158 |
-| Labor applied units (1,801 kits) | 35,025,848 | `expectAbsorbedEqualsCardQty` ~161–168 |
+| Labor applied units (1,801 kits) | 35,025,848 | `expectAbsorbedEqualsCardQty` `laborUnitsTotal` ~168 |
 | Conversion plug total (month) | −2¢ | `expect(conversionPlugCents).toBe(-2)` `conversion-residual-sign.test.ts` ~56 |
 | Two 1-kit packs | 2 | `expect(oneKitPacks).toBe(2)` ~53 |
-| Clear + conversion plug split −4¢ total | (test comment, not asserted) | Constants −2/−2 in arithmetic ~141–146, only LE ~147 asserted |
-| Pure LE 116,502¢ | (test comment, not asserted) | ~140 |
+| Clear + conversion plug −2¢ / −2¢ split | (test comment, not asserted) | Literals ~141–142; total plug −4¢ via ~146 |
 
-**Apply conversion (one kit, 1667/7)** — structure from `buildConversionJournalLines` (`conversionPosting.ts` ~41–53); cent split **(test comment, not asserted)** at `conversion-residual-sign.test.ts` ~37.
+**Apply conversion (one kit, 1667/7)** — `buildConversionJournalLines` (`conversionPosting.ts` ~41–53); one-kit units from card (19,448 + 9,333 + 40,000 = 68,781 WIP debit). **688¢**, **194¢**, **93¢**, **400¢** are **comment-derived** (`conversion-residual-sign.test.ts` ~37), not separate `expect` calls on line cents.
 
-| Dr | Cr |
-|----|-----|
-| `wipInventory` (conversion units; **688¢** line cents per comment) | `laborApplied` (**194¢**) |
-| | `variableOhApplied` (**93¢**) |
-| | `fixedOhAbsorbed` (**400¢**) |
-| | `laborEfficiencyVariance` plug leg 1: `centPreservingLegs(LE, −100 units, **−1¢**)` |
-| | `laborEfficiencyVariance` plug leg 2: `centPreservingLegs(LE, +100 units, **0¢**)` |
+| Dr (units) | Cr (units) |
+|------------|-------------|
+| `wipInventory` **68,781** | `laborApplied` **19,448** (comment-derived **194¢**) |
+| `laborEfficiencyVariance` plug leg 2: **100** units (**0¢**) — `centPreservingLegs(LE, +100, 0)` → **debit** (`ledger.ts` ~168–173) | `variableOhApplied` **9,333** (comment-derived **93¢**) |
+| | `fixedOhAbsorbed` **40,000** (comment-derived **400¢**) |
+| | `laborEfficiencyVariance` plug leg 1: **100** units (**−1¢**) — `centPreservingLegs(LE, −100, −1)` → **credit** |
 
-Journal **cent-balances** after both plug legs (+1¢ drift removed). Signed P&L on labor efficiency **−1¢** per pack (`conversionPlugCents` sums to **−2¢** for two packs, `expect` ~56).
+Journal **cent-balances** after both plug legs. Signed P&L on labor efficiency **−1¢** per pack (`conversionPlugCents` **−2¢** for two packs, `expect` ~56).
 
 ### C. Overtime month — labor plug +4¢, LE 35,962¢
 
@@ -505,6 +505,8 @@ These follow from code and tests but are **not** LOCKED in `docs/DECISIONS.md`. 
 | Rework labor at incurral to efficiency; rate variance at close captures minutes outside `laborAtStandardRateUnits` | `src/sim/qualityReturns.ts`, `postCloseAdjustments` |
 | Ship COGS / FG relief via `centPreservingLegs` when unit sum cents ≠ sum of rounded lines | `src/sim/engine.ts` `shipDay` |
 | Inventory true-ups (`causeId` `round`) pair raw/WIP **material** with price or usage variance — not conversion cent plugs | `engine.ts` `trueUpRawInventory` ~1397–1414; WIP material ~633–636, ~689–692 |
+| P&L snapshot taken **before** variances close to COGS (`pnlFromLedger` then `closeVariancesToCogs`) | `src/sim/engine.ts` `closeMonth` |
+| `otherOperatingExpense` used for outsource pack fees | `src/sim/events.ts` ~141–164 |
 
 ---
 
