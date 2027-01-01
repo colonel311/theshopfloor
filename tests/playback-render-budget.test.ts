@@ -79,6 +79,7 @@ describe("playback UI render budget", () => {
     flushFrames(2);
 
     document.querySelector<HTMLButtonElement>(".plan-actions .btn-primary")?.click();
+    await new Promise((resolve) => setTimeout(resolve, 300));
     for (let i = 0; i < 30; i += 1) {
       flushFrames(1, 20);
     }

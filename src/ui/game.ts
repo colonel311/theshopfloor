@@ -431,7 +431,8 @@ export function mountGame(root: HTMLElement): void {
   function startPlayback(): void {
     phase = "playback";
     playing = true;
-    lastTick = 0;
+    lastTick = performance.now();
+    accumulator = 0;
     beginPlaybackDay();
     playback.setPlaying(true);
     persistSave();
@@ -646,10 +647,6 @@ export function mountGame(root: HTMLElement): void {
     onCanvasTap(ev.clientX, ev.clientY);
   });
 
-  function syncChrome(): void {
-    paint();
-  }
-
   function paintPlaybackFrame(now: number): void {
     if (phase !== "playback" || !dayTimeline || !stateBeforeDay) {
       return;
@@ -740,7 +737,20 @@ export function mountGame(root: HTMLElement): void {
     if (tickIndex < max) {
       tickIndex += 1;
       tickProgress = 0;
-      syncChrome();
+      const now = performance.now();
+      paintPlaybackFrame(now);
+      const view = projectFloor(stateBeforeDay!, buildPlaybackSlice());
+      const clockPlayback =
+        tickIndex >= 0
+          ? {
+              timeline: dayTimeline,
+              tickIndex,
+              tickProgress,
+              dayLabel: view.dayLabel,
+            }
+          : { placeholder: true as const, dayLabel: view.dayLabel || "Mon" };
+      dayClock.sync(clockPlayback);
+      schedule.update(view, phase);
       return;
     }
     tickProgress = 1;
@@ -779,7 +789,14 @@ export function mountGame(root: HTMLElement): void {
         ? 1
         : Math.min(1, accumulator / msPerHour);
       paintPlaybackFrame(now);
-      while (accumulator >= msPerHour && phase === "playback" && playing) {
+      let hourSteps = 0;
+      while (
+        accumulator >= msPerHour &&
+        phase === "playback" &&
+        playing &&
+        hourSteps < 32
+      ) {
+        hourSteps += 1;
         accumulator -= msPerHour;
         advancePlaybackHour();
         tickProgress = prefersReducedMotion()
