@@ -1,3 +1,4 @@
+import type { StationId } from "../data/floor";
 
 export const REGULAR_HOUR_COUNT = 8;
 const MINUTES_PER_REGULAR_HOUR = 60;
@@ -18,13 +19,17 @@ export interface HourTick {
   readonly moldedGood: number;
   readonly scrap: number;
   readonly packed: number;
+  readonly packPileKits: number;
   readonly resinGramsLeft: number;
   readonly status: HourTickStatus;
   readonly reason: string;
+  readonly bottleneck: StationId | null;
 }
 
 export interface DayTimeline {
   readonly dayIndex: number;
+  readonly crewAtMold: number;
+  readonly crewAtPack: number;
   readonly hours: readonly HourTick[];
 }
 
@@ -126,8 +131,47 @@ function layMinutes(
 
 export interface DayTimelineBuildContext {
   readonly crewAssigned: boolean;
+  readonly crewAtMold: number;
+  readonly crewAtPack: number;
   readonly packLaborEnforced: boolean;
   readonly packMinutesPerKit: number;
+}
+
+function bottleneckFromStatus(status: HourTickStatus): StationId | null {
+  switch (status) {
+    case "pack-backlog":
+      return "pack";
+    case "changeover":
+    case "maintenance":
+    case "resin-out":
+      return "mold";
+    default:
+      return null;
+  }
+}
+
+function mapHourScratch(h: HourScratch, packPileKits: number): HourTick {
+  return {
+    hour: h.hour,
+    overtime: h.overtime,
+    moldStarts: h.moldStarts,
+    moldedGood: h.moldedGood,
+    scrap: h.scrap,
+    packed: h.packed,
+    packPileKits,
+    resinGramsLeft: h.resinGramsLeft,
+    status: h.status,
+    reason: h.reason,
+    bottleneck: bottleneckFromStatus(h.status),
+  };
+}
+
+function finalizePackPiles(hours: HourScratch[], initialWipKits: number): HourTick[] {
+  let pile = initialWipKits;
+  return hours.map((h) => {
+    pile = Math.max(0, pile + h.moldedGood - h.packed);
+    return mapHourScratch(h, pile);
+  });
 }
 
 function otRowCount(overtimeMinutesAllowed: number): number {
@@ -180,7 +224,12 @@ export function buildDayTimeline(
       h.reason = "Assign crew before run week";
       h.resinGramsLeft = inputs.startResinGrams;
     }
-    return { dayIndex, hours };
+    return {
+      dayIndex,
+      crewAtMold: ctx.crewAtMold,
+      crewAtPack: ctx.crewAtPack,
+      hours: finalizePackPiles(hours, inputs.initialWipKits),
+    };
   }
 
   layMinutes(hours, inputs.changeover, (h, take) => {
@@ -291,17 +340,9 @@ export function buildDayTimeline(
 
   return {
     dayIndex,
-    hours: hours.map((h) => ({
-      hour: h.hour,
-      overtime: h.overtime,
-      moldStarts: h.moldStarts,
-      moldedGood: h.moldedGood,
-      scrap: h.scrap,
-      packed: h.packed,
-      resinGramsLeft: h.resinGramsLeft,
-      status: h.status,
-      reason: h.reason,
-    })),
+    crewAtMold: ctx.crewAtMold,
+    crewAtPack: ctx.crewAtPack,
+    hours: finalizePackPiles(hours, inputs.initialWipKits),
   };
 }
 

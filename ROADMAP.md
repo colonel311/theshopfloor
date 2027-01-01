@@ -394,7 +394,7 @@ Forge queue in dependency order (one PR per row). Detail gates for **v0.6a**–*
 | v0.6b — Balance pass | Pace/changeover/scrap/schedule economics and starvation thresholds. | No | |
 | v0.6c — Visual polish | Floor readability and mobile portrait. | Yes | Includes automatic rule checks (week plan lock, OT blocks, supply lead time). |
 | v0.6d — Accessibility + optional sound | Colorblind-safe reds/greens; muteable cues. | No | |
-| **Alive pass** | Make the floor feel lived-in, not a calculator. **Candidates** until Patrick picks one; Kiln mocks all three. | Yes — motion, sound, copy | Forge: read-only sim projections only (see slice). **After** v0.6d; **before** public demo package. |
+| **Alive pass** | **Floor option 1 — bigger live floor** (Patrick, 2026-12-31). Bottleneck zoom (camera + minimap) queued after. Foreman cast and week report card dropped (too generated). | Yes — motion, sound, copy | Forge: read-only sim projections only (see slice). **After** v0.6d; **before** public demo package. |
 | v0.6f — Public demo package | README, screenshot/GIF, live link; v0.6 milestone gate. | No | |
 
 Lettered slices (one PR each):
@@ -417,19 +417,13 @@ Stop for review.
 
 #### Alive pass
 
-**Status:** **candidates** — waiting on Patrick’s pick. Kiln owns visuals, sound, and copy; Forge owns sim data shapes that Kiln reads.
+**Status:** **Floor option 1 — bigger live floor** (Patrick, 2026-12-31). Kiln draws a denser animated floor from hourly playback; **bottleneck zoom** (camera focus + minimap) is the next queued slice after sim hooks land. **Dropped:** foreman dialog (candidate B) and week report card (candidate C) — too generated for the tone we want.
 
 **Milestone rules:** Golden month **21** unchanged. All Alive sim output is a **read-only projection** of existing state (no new ledger postings, no golden or harness changes).
 
-Pick **one** candidate (or a narrow combo Patrick names) for the next PR after mock review:
+**Forge sim needs (option 1):** Per-hour **pack pile** at pack (`packPileKits` on `HourTick`) and **bottleneck station** (`mold` \| `pack` \| null from tick status). **`DayTimeline`** exposes **crew split used that day** (`crewAtMold` / `crewAtPack`) so playback can show committed Run-week crew on week day 1 without mutating day-start state. Kiln reads these fields only; no parallel sim.
 
-| | Candidate | Player feel | Kiln | Forge sim needs |
-|---|---|---|---|---|
-| **A** | **The floor is the star** | Crew walking the line, presses stamping, truck on ship day, ambient floor sound. | Walk cycles, press beat, ship-day beat, ambient mix. | Per-tick **floor event stream** from hourly day playback: crew id, station, state (`walking` \| `working` \| `idle` \| `changeover`); discrete ticks for press cycle, kit complete, shipment. Display-only derivation from playback + existing counters — no parallel sim. |
-| **B** | **A cast** | Foreman one-line reactions to what just happened; week-scale reactions when the plan slips or holds. | Dialog timing, tone, week reaction copy. | Reuse existing **event trigger ids** for moment lines; add **derived week signals** (pace vs due, scrap vs standard, OT committed, cash tight) — **red/green only**, no amber. Signals are projections, not new choices. |
-| **C** | **Big moments** | End-of-day whistle, week-end report card, celebration or gut-punch on due hit/miss. | Whistle, card layout, beat on week close. | **Week-outcome summary** projection: due kits, made vs plan, scrap, OT, cash posture — red/green indicators, not letter grades. End-of-day boundary already exists in sim; this slice surfaces it. |
-
-Stop for review after Patrick picks and the chosen candidate’s gate passes.
+Stop for review after each Alive slice gate passes.
 
 #### v0.6f — Public demo package
 

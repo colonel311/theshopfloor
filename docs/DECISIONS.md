@@ -8,7 +8,7 @@ Dec 31, 2026: Patrick closed #12; zoom-out rebuilt fresh as a v0.6 slice.
 
 ## Alive pass (2026-12-31)
 
-Dec 31, 2026: Alive pass added; A/B/C are candidates until Patrick picks.
+Dec 31, 2026: Alive pass added; A/B/C were candidates until Patrick picked **floor option 1 — bigger live floor**. Bottleneck zoom (camera + minimap) queued next. Foreman dialog and week report card dropped (too generated).
 
 ## LOCKED: Rounding residuals post only to variance accounts; never equity. (2026-12-31)
 
@@ -46,7 +46,7 @@ Customer demand stays `monthScheduleKits` `[400, 450, 500, 450]`. Packaging thro
 
 ## Hourly day timeline (playability step 4, 2026-12-31)
 
-**Data shape:** `DayTimeline { dayIndex; hours: HourTick[] }`, `HourTick { hour; overtime; moldStarts; moldedGood; scrap; packed; resinGramsLeft; status; reason }` with statuses `running` | `changeover` | `maintenance` | `resin-out` | `pack-backlog` | `crew-unassigned` | `idle-target-met`.
+**Data shape:** `DayTimeline { dayIndex; crewAtMold; crewAtPack; hours: HourTick[] }`, `HourTick { hour; overtime; moldStarts; moldedGood; scrap; packed; packPileKits; resinGramsLeft; status; reason; bottleneck }` with statuses `running` | `changeover` | `maintenance` | `resin-out` | `pack-backlog` | `crew-unassigned` | `idle-target-met`. `packPileKits` is running WIP at pack (opening day WIP plus cumulative molded good minus packed, clamped ≥0). `bottleneck` is `pack` on `pack-backlog`, `mold` on `changeover` | `maintenance` | `resin-out`, else `null`. Crew on the timeline is the split at **produceDay** (after Run-week commit on day 0).
 
 **Rules:** Timeline is built **inside `produceDay`** from the same day quantities (changeover, maintenance, capacity, resin, pack pool, OT). Regular rows **hours 0–7**; separate **OT rows** (`overtime: true`) at hour 8+ (60 min each, partial last). Minute phases laid in order; kit counts split with largest-remainder. **No parallel sim**, no ledger postings. Rolled scrap splits the day's total (no extra RNG).
 
