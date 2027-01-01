@@ -14,6 +14,7 @@ export {
   timelineTotals,
 } from "./dayTimeline";
 export type { DayTimeline, HourTick, HourTickStatus } from "./dayTimeline";
+export { computeDayEnd } from "./dayPlayback";
 export type { SimCreateOptions } from "./events";
 export {
   setPackagingResponse,
@@ -93,8 +94,19 @@ export type {
   ZoomTransition,
 } from "./scene";
 export { projectDebug, projectFloor } from "./views";
+export {
+  assertMonthEndPhysicalNoMoneyLeak,
+  MONTH_END_PHYSICAL_FIELD_KEYS,
+  projectMonthEndPhysical,
+} from "./monthReview";
+export type { MonthEndPhysicalView, MonthWeekPhysicalRow } from "./monthReview";
 export { balances, journalImbalance, trialBalanceTotals } from "./ledger";
-export { assertBridgeTies, assertLedgerTies, inventoryLedgerCents } from "./statements";
+export {
+  assertBridgeTies,
+  assertLedgerTies,
+  assertWeekCloseCashIdentity,
+  inventoryLedgerCents,
+} from "./statements";
 export {
   packLaborMinutesPerKit,
   packLaborMinutesPool,
@@ -116,3 +128,15 @@ export { rawInventoryUnits } from "./costing";
 export { unitsToCents } from "./money";
 export type { FloorView, DebugView } from "./views";
 export type { SimState, StrategyId, MonthClose, PendingCrewPlan, PendingOvertimePlan } from "./types";
+export {
+  SAVE_FORMAT_VERSION,
+  deserializeGame,
+  deserializeSimState,
+  industryForId,
+  parsePersistedGame,
+  persistGameThroughJson,
+  serializeGame,
+  serializeSimState,
+  validatePersistedGameV1,
+} from "./persistence";
+export type { PersistedGameV1, PersistedSimV1 } from "./persistence";

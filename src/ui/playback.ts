@@ -6,6 +6,8 @@ export interface PlaybackBar {
   onPlay(handler: () => void): void;
   onSpeed(handler: (msPerHour: number) => void): void;
   setPlaying(playing: boolean): void;
+  /** Persists playback speed in save slot `msPerDay` (ms per simulated hour). */
+  setMsPerDay(msPerHour: number): void;
 }
 
 export function mountPlaybackBar(): PlaybackBar {
@@ -19,12 +21,12 @@ export function mountPlaybackBar(): PlaybackBar {
 
   const slow = document.createElement("button");
   slow.type = "button";
-  slow.className = "btn-secondary";
+  slow.className = "btn-secondary event-choice";
   slow.textContent = "Slow";
 
   const fast = document.createElement("button");
   fast.type = "button";
-  fast.className = "btn-secondary";
+  fast.className = "btn-secondary event-choice";
   fast.textContent = "Fast";
 
   root.append(play, slow, fast);
@@ -49,6 +51,15 @@ export function mountPlaybackBar(): PlaybackBar {
   slow.addEventListener("click", () => onSpeedFn?.(PLAYBACK_MS_PER_HOUR.slow));
   fast.addEventListener("click", () => onSpeedFn?.(PLAYBACK_MS_PER_HOUR.fast));
 
+  function reflectSpeed(msPerHour: number): void {
+    slow.classList.toggle("selected", msPerHour === PLAYBACK_MS_PER_HOUR.slow);
+    fast.classList.toggle("selected", msPerHour === PLAYBACK_MS_PER_HOUR.fast);
+    slow.setAttribute("aria-pressed", String(msPerHour === PLAYBACK_MS_PER_HOUR.slow));
+    fast.setAttribute("aria-pressed", String(msPerHour === PLAYBACK_MS_PER_HOUR.fast));
+  }
+
+  reflectSpeed(PLAYBACK_MS_PER_HOUR.normal);
+
   return {
     root,
     onPause(fn) {
@@ -63,6 +74,9 @@ export function mountPlaybackBar(): PlaybackBar {
     setPlaying(p) {
       playing = p;
       play.textContent = p ? "Pause" : "Play";
+    },
+    setMsPerDay(msPerHour) {
+      reflectSpeed(msPerHour);
     },
   };
 }

@@ -12,7 +12,13 @@ import {
   trialBalanceTotals,
   type StrategyId,
 } from "../src/sim";
-import { signedBalance } from "../src/sim/ledger";
+import {
+  journalCentBalances,
+  journalCentDrift,
+  ROUNDING_RESIDUAL_ACCOUNTS,
+  signedBalance,
+  signedJournalCents,
+} from "../src/sim/ledger";
 import type { AccountId } from "../src/sim/types";
 import { addUnits, laborUnits, materialUnits, scaleUnits, subUnits, unitsToCents } from "../src/sim/money";
 
@@ -114,8 +120,69 @@ describe("accounting tie-out", () => {
     const exact = laborUnits(month.actuals.goodKits * card.laborMinutes, 1667);
     expect(applied).not.toBe(exact);
     const standardOnActual = month.actuals.laborAtStandardRateUnits;
-    expect(variance(month, "laborEfficiency")).toBe(unitsToCents(subUnits(standardOnActual, applied)));
+    expect(subUnits(standardOnActual, applied)).not.toBe(0);
+    let laborEfficiencyCents = 0;
+    for (const journal of month.ledger.journals) {
+      if (journal.memo === "Close variances to COGS") {
+        continue;
+      }
+      for (const line of journal.lines) {
+        if (line.account !== "laborEfficiencyVariance") {
+          continue;
+        }
+        laborEfficiencyCents += unitsToCents(line.debitUnits) - unitsToCents(line.creditUnits);
+      }
+    }
+    expect(variance(month, "laborEfficiency")).toBe(laborEfficiencyCents);
+    let residualCents = 0;
+    for (const journal of month.ledger.journals) {
+      if (!journal.memo.startsWith("Apply conversion")) {
+        continue;
+      }
+      for (const line of journal.lines) {
+        if (line.account === "laborEfficiencyVariance") {
+          residualCents += unitsToCents(line.creditUnits) - unitsToCents(line.debitUnits);
+        }
+      }
+    }
+    expect(variance(month, "laborEfficiency") + residualCents).toBe(
+      unitsToCents(subUnits(standardOnActual, applied)),
+    );
+    expect(laborEfficiencyCents).not.toBe(unitsToCents(subUnits(standardOnActual, exact)));
     expectVisiblePnlAddsUp(month);
+  });
+
+  it("books the labor-rate 1667 conversion residual on a variance line", () => {
+    const industry = withLaborMinutes(withLaborRate(1667), 7);
+    const month = simulateMonth(21, "schedule-true", industry);
+    const conversions = month.ledger.journals.filter((journal) => journal.memo.startsWith("Apply conversion"));
+    const residualJournals = conversions.filter((journal) =>
+      journal.lines.some((line) => ROUNDING_RESIDUAL_ACCOUNTS.includes(line.account)),
+    );
+    expect(residualJournals.length).toBeGreaterThan(0);
+    for (const journal of conversions) {
+      expect(journalCentDrift(journal)).toBe(0);
+      for (const account of ["laborApplied", "variableOhApplied", "fixedOhAbsorbed"] as const) {
+        expect(journal.lines.filter((line) => line.account === account)).toHaveLength(1);
+      }
+      for (const line of journal.lines) {
+        if (
+          line.account === "wipInventory" ||
+          line.account === "laborApplied" ||
+          line.account === "variableOhApplied" ||
+          line.account === "fixedOhAbsorbed"
+        ) {
+          continue;
+        }
+        expect(ROUNDING_RESIDUAL_ACCOUNTS).toContain(line.account);
+        expect(line.account).not.toBe("equity");
+      }
+    }
+    expect(
+      residualJournals.some((journal) =>
+        journal.lines.some((line) => line.account === "laborEfficiencyVariance"),
+      ),
+    ).toBe(true);
   });
 
   it("routes each rounding piece to the variance it came from", () => {
@@ -232,7 +299,7 @@ function assertTiedOut(month: ReturnType<typeof simulateMonth>, label: string): 
     label,
   ).toBeGreaterThan(0);
   expect(close.pnl.operatingProfitCents, label).toBe(
-    unitsToCents(signedBalance("retainedEarnings", bals.retainedEarnings)),
+    signedJournalCents("retainedEarnings", journalCentBalances(month.ledger).retainedEarnings),
   );
   expect(close.cashFlow.closingCashCents, label).toBe(month.cashCents);
   expect(close.bridge.cashFromOperationsCents, label).toBe(close.cashFlow.changeCents);

@@ -84,13 +84,14 @@ describe("motion mid-tween", () => {
       moldingKitId: "trooper",
     } as unknown as FloorView;
     header.update(base, "week-plan");
-    header.update({ ...base, weekMade: 0 }, "playback", 0, PLAYBACK_MS_PER_HOUR.normal);
-    header.update(
-      { ...base, weekMade: 80, dayLabel: "Tue" },
-      "playback",
-      80,
-      PLAYBACK_MS_PER_HOUR.normal,
-    );
+    header.update({ ...base, weekMade: 0 }, "playback", {
+      weekMadeTarget: 0,
+      playbackTickMs: PLAYBACK_MS_PER_HOUR.normal,
+    });
+    header.update({ ...base, weekMade: 80, dayLabel: "Tue" }, "playback", {
+      weekMadeTarget: 80,
+      playbackTickMs: PLAYBACK_MS_PER_HOUR.normal,
+    });
     vi.advanceTimersByTime(500);
     const mid = readLeadingInt(header.root.querySelector(".header-kits")?.textContent ?? "");
     expect(mid).not.toBeNull();

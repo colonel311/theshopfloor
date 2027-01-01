@@ -1,43 +1,101 @@
+import { projectMonthEndPhysical, type MonthEndPhysicalView } from "../sim/monthReview";
 import type { SimState } from "../sim/types";
 
-export interface MonthCompletePanel {
+export interface MonthEndReviewPanel {
   readonly root: HTMLElement;
   show(state: SimState): void;
   hide(): void;
+  onNewGame(handler: () => void): void;
 }
 
-export function mountMonthCompletePanel(): MonthCompletePanel {
+/** @deprecated Use MonthEndReviewPanel */
+export type MonthCompletePanel = MonthEndReviewPanel;
+
+export function mountMonthEndReviewPanel(): MonthEndReviewPanel {
   const root = document.createElement("section");
-  root.className = "panel month-panel";
+  root.className = "panel review-panel month-end-panel";
   root.hidden = true;
 
-  const title = document.createElement("p");
-  title.textContent = "Month complete";
+  const card = document.createElement("div");
+  card.className = "review-card";
 
-  const list = document.createElement("dl");
-  list.className = "review-facts";
+  const headline = document.createElement("h2");
+  headline.className = "review-headline";
 
-  root.append(title, list);
+  const weeksList = document.createElement("dl");
+  weeksList.className = "review-facts month-week-rows";
+
+  const summary = document.createElement("dl");
+  summary.className = "review-facts";
+
+  const readiness = document.createElement("p");
+
+  const newGame = document.createElement("button");
+  newGame.type = "button";
+  newGame.className = "btn-primary";
+  newGame.textContent = "New seed";
+
+  card.append(headline, weeksList, summary, readiness, newGame);
+  root.append(card);
+
+  let newGameHandler: (() => void) | null = null;
+  newGame.addEventListener("click", () => newGameHandler?.());
+
+  function render(view: MonthEndPhysicalView): void {
+    headline.textContent = view.monthScheduleMet
+      ? "Month schedule met"
+      : `Month missed by ${view.monthMissKits}`;
+    headline.className = view.monthScheduleMet
+      ? "review-headline ok"
+      : "review-headline miss";
+
+    weeksList.replaceChildren();
+    for (const row of view.weeks) {
+      addFact(
+        weeksList,
+        `Week ${row.weekNumber}`,
+        row.scheduleMet
+          ? `${row.shippedKits} of ${row.dueKits}`
+          : `${row.shippedKits} of ${row.dueKits}, missed ${row.missKits}`,
+      );
+    }
+
+    summary.replaceChildren();
+    addFact(summary, "Shipped", `${view.totalShippedKits} of ${view.totalDueKits}`);
+    addFact(summary, "Backlog", String(view.backlogCarried));
+    addFact(summary, "Scrap", String(view.scrapKits));
+    addFact(summary, "People", `${view.crewAtMold} mold, ${view.crewAtPack} pack`);
+    addFact(summary, "Finished on hand", String(view.finishedOnHand));
+    addFact(summary, "Resin", `${view.resinKg} kg`);
+
+    const showReadiness = view.zoomReadiness.length > 0;
+    readiness.hidden = !showReadiness;
+    readiness.textContent = showReadiness ? view.zoomReadiness : "";
+  }
 
   return {
     root,
     show(state) {
+      const view = projectMonthEndPhysical(state);
+      if (!view) {
+        root.hidden = true;
+        return;
+      }
       root.hidden = false;
-      list.replaceChildren();
-      const shipped = state.weekResults.reduce((s, w) => s + w.shippedKits, 0);
-      const scrap = state.weekResults.reduce((s, w) => s + w.scrapKits, 0);
-      add(list, "Weeks", String(state.weekResults.length));
-      add(list, "Shipped", String(shipped));
-      add(list, "Backlog", String(state.backlog));
-      add(list, "Scrap", String(scrap));
+      render(view);
     },
     hide() {
       root.hidden = true;
     },
+    onNewGame(handler) {
+      newGameHandler = handler;
+    },
   };
 }
 
-function add(list: HTMLDListElement, term: string, value: string): void {
+export const mountMonthCompletePanel = mountMonthEndReviewPanel;
+
+function addFact(list: HTMLDListElement, term: string, value: string): void {
   const dt = document.createElement("dt");
   dt.textContent = term;
   const dd = document.createElement("dd");

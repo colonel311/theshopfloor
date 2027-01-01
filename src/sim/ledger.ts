@@ -1,4 +1,4 @@
-import { asUnits, type Units } from "./money";
+import { asUnits, unitsToCents, type Units } from "./money";
 import type { AccountId, JournalEntry, JournalLine, LedgerState } from "./types";
 
 export const ACCOUNT_IDS: readonly AccountId[] = [
@@ -59,6 +59,7 @@ export function post(
     return ledger;
   }
   assertBalanced(cleaned, memo);
+  assertCentBalanced(cleaned, memo);
   const entry: JournalEntry = {
     id: `j${ledger.nextJournal}`,
     day,
@@ -129,6 +130,89 @@ export function journalImbalance(entry: JournalEntry): Units {
     creditUnits += line.creditUnits;
   }
   return asUnits(debitUnits - creditUnits);
+}
+
+/** Only these accounts may receive a rounding residual. Equity is never on this list. */
+export const ROUNDING_RESIDUAL_ACCOUNTS: readonly AccountId[] = [
+  "materialPriceVariance",
+  "materialUsageVariance",
+  "laborRateVariance",
+  "laborEfficiencyVariance",
+  "variableOhSpendingVariance",
+  "variableOhEfficiencyVariance",
+  "fixedOhSpendingVariance",
+  "fixedOhVolumeVariance",
+];
+
+export function assertRoundingResidualAccount(account: AccountId): void {
+  if (!ROUNDING_RESIDUAL_ACCOUNTS.includes(account)) {
+    throw new Error(`Rounding residual cannot post to ${account}`);
+  }
+}
+
+const ZERO_CENT_UNIT_LIMIT = 49;
+
+function pushDelta(lines: JournalLine[], account: AccountId, debitMinusCreditUnits: number): void {
+  if (debitMinusCreditUnits > 0) {
+    lines.push(debit(account, asUnits(debitMinusCreditUnits)));
+  } else if (debitMinusCreditUnits < 0) {
+    lines.push(credit(account, asUnits(-debitMinusCreditUnits)));
+  }
+}
+
+/** Post a unit delta whose journal cents equal the given cent delta. Remainder units stay under half a cent. */
+export function centPreservingLegs(
+  account: AccountId,
+  debitMinusCreditUnits: number,
+  debitMinusCreditCents: number,
+): JournalLine[] {
+  const lines: JournalLine[] = [];
+  const wholeUnits = debitMinusCreditCents * 100;
+  pushDelta(lines, account, wholeUnits);
+  let remainder = debitMinusCreditUnits - wholeUnits;
+  while (remainder !== 0) {
+    const step =
+      remainder > 0
+        ? Math.min(remainder, ZERO_CENT_UNIT_LIMIT)
+        : Math.max(remainder, -ZERO_CENT_UNIT_LIMIT);
+    pushDelta(lines, account, step);
+    remainder -= step;
+  }
+  return lines;
+}
+
+export function journalCentBalances(ledger: LedgerState): Record<AccountId, number> {
+  const result = {} as Record<AccountId, number>;
+  for (const account of ACCOUNT_IDS) {
+    result[account] = 0;
+  }
+  for (const journal of ledger.journals) {
+    for (const line of journal.lines) {
+      result[line.account] += unitsToCents(line.debitUnits) - unitsToCents(line.creditUnits);
+    }
+  }
+  return result;
+}
+
+export function signedJournalCents(account: AccountId, debitMinusCreditCents: number): number {
+  const signed = CREDIT_NORMAL.has(account) ? -debitMinusCreditCents : debitMinusCreditCents;
+  return signed === 0 ? 0 : signed;
+}
+
+export function journalCentDrift(entry: JournalEntry): number {
+  let debitCents = 0;
+  let creditCents = 0;
+  for (const line of entry.lines) {
+    debitCents += unitsToCents(line.debitUnits);
+    creditCents += unitsToCents(line.creditUnits);
+  }
+  return debitCents - creditCents;
+}
+
+function assertCentBalanced(lines: readonly JournalLine[], memo: string): void {
+  if (journalCentDrift({ id: "", day: 0, memo, causeId: "", lines: [...lines] }) !== 0) {
+    throw new Error(`Journal ${memo} is not cent-balanced`);
+  }
 }
 
 function assertBalanced(lines: readonly JournalLine[], memo: string): void {

@@ -5,8 +5,8 @@ import { blendFloorModels } from "../render/blend";
 import { floorRenderModel, type FloorRenderModel } from "../render/model";
 import { playbackTickCount } from "../sim/dayTimeline";
 import {
-  advanceDay,
   buildSceneModel,
+  computeDayEnd,
   createSim,
   floorTweaksAllowed,
   isPlayerInputAllowed,
@@ -41,16 +41,41 @@ import { mountShell } from "./shell";
 import { mountStarvationStrip } from "./starvationStrip";
 import { mountWeekBoardPlaceholder } from "./weekBoardPlaceholder";
 import { mountWeekPlanSheet } from "./weekPlanSheet";
+import {
+  clearLocalSave,
+  loadLocalSave,
+  readShareSeedFromLocation,
+  writeLocalSave,
+  writeShareSeedToLocation,
+} from "./gameStorage";
+import { mountStartPanel } from "./startPanel";
 import { MOTION_MS, prefersReducedMotion } from "./motion";
 import { PLAYBACK_MS_PER_HOUR, type PlaybackMsPerHour } from "./playbackSpeed";
 import { applyZoomSceneAttributes, runZoomTransition } from "./zoomTransition";
 
 type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
 
+const DEFAULT_START_SEED = 7;
+
+function legacyPlaybackMsFromSave(msPerDay: number): PlaybackMsPerHour | number {
+  if (msPerDay === 650) {
+    return PLAYBACK_MS_PER_HOUR.normal;
+  }
+  if (msPerDay === 1200) {
+    return PLAYBACK_MS_PER_HOUR.slow;
+  }
+  if (msPerDay === 350) {
+    return PLAYBACK_MS_PER_HOUR.fast;
+  }
+  return msPerDay;
+}
+
 export function mountGame(root: HTMLElement): void {
-  let state = createSim(7, "schedule-true");
+  let seed = DEFAULT_START_SEED;
+  let state = createSim(seed, "schedule-true");
   let phase: Phase = "week-plan";
   let msPerHour: PlaybackMsPerHour | number = PLAYBACK_MS_PER_HOUR.normal;
+  let bootstrapped = false;
   let playing = false;
   let lastTick = 0;
   let accumulator = 0;
@@ -73,6 +98,7 @@ export function mountGame(root: HTMLElement): void {
   const starvation = mountStarvationStrip();
   const weekBoard = mountWeekBoardPlaceholder();
   const weekPlanSheet = mountWeekPlanSheet();
+  const startPanel = mountStartPanel();
   const popover = mountPopover(shell.stage, shell.canvas);
 
   const frame = shell.crtGlass.querySelector(".frame");
@@ -81,13 +107,18 @@ export function mountGame(root: HTMLElement): void {
   }
   frame.append(weekPlanEvents.modalLayer);
 
+  const saveFailedNotice = document.createElement("p");
+  saveFailedNotice.hidden = true;
+  saveFailedNotice.textContent = "Couldn't save — progress won't survive a reload";
+
+  shell.stage.insertBefore(saveFailedNotice, shell.canvas);
   shell.stage.insertBefore(header.root, shell.canvas);
   shell.stage.insertBefore(dayClock.root, shell.canvas);
   shell.stage.insertBefore(weekBoard.root, shell.canvas);
   schedule.planSheetHost.append(weekPlanSheet.root);
   shell.stage.insertBefore(schedule.root, shell.canvas);
   shell.stage.insertBefore(starvation.root, shell.canvas);
-  shell.stage.append(review.root, monthComplete.root);
+  shell.stage.append(review.root, monthComplete.root, startPanel.root);
   shell.footer.append(playback.root);
 
   const context = shell.canvas.getContext("2d");
@@ -153,8 +184,20 @@ export function mountGame(root: HTMLElement): void {
     ctx.clearRect(0, 0, shell.canvas.width, shell.canvas.height);
     ctx.restore();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const dim = overtimeDimOn && !prefersReducedMotion() ? 0.25 : overtimeDimOn ? 0.25 : 0;
+    const dim = overtimeDimOn ? 0.25 : 0;
     drawFloor(ctx, floorLayout, w, h, now, blendedModel(now), dim);
+  }
+
+  function simForSave(): SimState {
+    return phase === "playback" && stateBeforeDay ? stateBeforeDay : state;
+  }
+
+  function persistSave(): void {
+    if (!bootstrapped) {
+      return;
+    }
+    const saved = writeLocalSave(seed, phase, msPerHour, simForSave());
+    saveFailedNotice.hidden = saved;
   }
 
   function apply(next: SimState): void {
@@ -163,6 +206,75 @@ export function mountGame(root: HTMLElement): void {
       weekPlanSheet.sync(state, phase);
     }
     paint();
+    persistSave();
+  }
+
+  function beginNewGame(nextSeed: number): void {
+    clearLocalSave();
+    seed = nextSeed >>> 0;
+    writeShareSeedToLocation(seed);
+    state = createSim(seed, "schedule-true");
+    phase = "week-plan";
+    msPerHour = PLAYBACK_MS_PER_HOUR.normal;
+    playing = false;
+    lastReview = null;
+    dayTimeline = null;
+    stateBeforeDay = null;
+    stateAfterDay = null;
+    tickIndex = -1;
+    tickProgress = 0;
+    accumulator = 0;
+    overtimeDimOn = false;
+    bootstrapped = true;
+    review.hide();
+    monthComplete.hide();
+    startPanel.hide();
+    popover.close();
+    playback.setPlaying(false);
+    playback.setMsPerDay(msPerHour);
+    weekPlanSheet.sync(state, phase);
+    applyZoomSceneAttributes(shell.stage, zoomSceneForPhase(phase), "stable");
+    paint();
+    persistSave();
+  }
+
+  function resumeSavedGame(): void {
+    const loaded = loadLocalSave();
+    if (!loaded) {
+      return;
+    }
+    seed = loaded.seed;
+    writeShareSeedToLocation(seed);
+    state = loaded.state;
+    phase = loaded.phase;
+    msPerHour = legacyPlaybackMsFromSave(loaded.msPerDay);
+    playing = false;
+    lastReview = state.weekResults[state.weekResults.length - 1] ?? null;
+    dayTimeline = null;
+    stateBeforeDay = null;
+    stateAfterDay = null;
+    tickIndex = -1;
+    tickProgress = 0;
+    accumulator = 0;
+    overtimeDimOn = false;
+    bootstrapped = true;
+    startPanel.hide();
+    review.hide();
+    monthComplete.hide();
+    popover.close();
+    playback.setPlaying(false);
+    playback.setMsPerDay(msPerHour);
+    if (phase === "week-review" && lastReview) {
+      review.show(lastReview, state);
+    } else if (phase === "month-complete") {
+      monthComplete.show(state);
+    } else if (phase === "playback") {
+      beginPlaybackDay();
+      phase = "playback";
+    }
+    applyZoomSceneAttributes(shell.stage, zoomSceneForPhase(phase), "stable");
+    paint();
+    persistSave();
   }
 
   weekPlanSheet.onChange(apply);
@@ -193,6 +305,7 @@ export function mountGame(root: HTMLElement): void {
       if (lastReview) {
         review.show(lastReview, state);
       }
+      persistSave();
       paint();
       return;
     }
@@ -201,24 +314,48 @@ export function mountGame(root: HTMLElement): void {
       monthComplete.show(state);
       playing = false;
       playback.setPlaying(false);
+      persistSave();
       paint();
       return;
     }
     if (phase === "playback") {
       beginPlaybackDay();
     }
+    persistSave();
     paint();
   }
 
   function beginPlaybackDay(): void {
     stateBeforeDay = state;
-    const after = advanceDay(state);
+    const { after, timeline } = computeDayEnd(state);
     stateAfterDay = after;
-    dayTimeline = after.lastDayTimeline;
-    tickIndex = 0;
+    dayTimeline = timeline;
+    tickIndex = -1;
     tickProgress = 0;
     accumulator = 0;
     overtimeDimOn = false;
+  }
+
+  /** Applies floor tweak to the day-start state and recomputes the day through the engine. */
+  function applyFloorTweak(mutate: (base: SimState) => SimState): void {
+    const base = phase === "playback" && stateBeforeDay ? stateBeforeDay : state;
+    const next = mutate(base);
+    if (phase === "playback" && stateBeforeDay) {
+      const priorTick = tickIndex;
+      stateBeforeDay = next;
+      state = next;
+      const { after, timeline } = computeDayEnd(next);
+      stateAfterDay = after;
+      dayTimeline = timeline;
+      if (timeline && priorTick >= 0) {
+        tickIndex = Math.min(priorTick, playbackTickCount(timeline) - 1);
+      }
+      weekPlanSheet.sync(state, phase);
+      paint();
+      persistSave();
+      return;
+    }
+    apply(next);
   }
 
   function startPlayback(): void {
@@ -227,6 +364,7 @@ export function mountGame(root: HTMLElement): void {
     lastTick = 0;
     beginPlaybackDay();
     playback.setPlaying(true);
+    persistSave();
     paint();
   }
 
@@ -261,14 +399,28 @@ export function mountGame(root: HTMLElement): void {
     if (state.finished || weeksDone >= state.industry.calendar.weeksPerMonth) {
       phase = "month-complete";
       monthComplete.show(state);
+      persistSave();
       paint();
       return;
     }
     state = { ...state, playerOverridesMakeTarget: false };
     runZoomTransition(shell.stage, "week", () => {
       phase = "week-plan";
+      persistSave();
       paint();
     });
+  });
+
+  monthComplete.onNewGame(() => {
+    startPanel.show({ seed, canContinue: false });
+  });
+
+  startPanel.onStart((nextSeed) => {
+    beginNewGame(nextSeed);
+  });
+
+  startPanel.onContinue(() => {
+    resumeSavedGame();
   });
 
   playback.onPause(() => {
@@ -280,6 +432,8 @@ export function mountGame(root: HTMLElement): void {
   });
   playback.onSpeed((ms) => {
     msPerHour = ms;
+    playback.setMsPerDay(ms);
+    persistSave();
   });
 
   function actionsForTarget(target: FloorTarget | null, anchorX: number, anchorY: number): void {
@@ -377,19 +531,19 @@ export function mountGame(root: HTMLElement): void {
         return;
       }
       if (id === "pace-up" && isPlayerInputAllowed(state, "day", "floor.pace")) {
-        apply(setMachinePace(state, state.weekPlan.pace + 0.1));
+        applyFloorTweak((s) => setMachinePace(s, s.weekPlan.pace + 0.1));
       } else if (id === "pace-down" && isPlayerInputAllowed(state, "day", "floor.pace")) {
-        apply(setMachinePace(state, state.weekPlan.pace - 0.1));
+        applyFloorTweak((s) => setMachinePace(s, s.weekPlan.pace - 0.1));
       } else if (id === "maint" && isPlayerInputAllowed(state, "day", "floor.maintenance")) {
-        apply(setMaintenanceDefer(state, !state.playerMaintenanceDefer));
+        applyFloorTweak((s) => setMaintenanceDefer(s, !s.playerMaintenanceDefer));
       } else if (id === "crew-mold" && isPlayerInputAllowed(state, "day", "floor.crew")) {
-        apply(shiftCrewToMold(state, 1));
+        applyFloorTweak((s) => shiftCrewToMold(s, 1));
       } else if (id === "crew-pack" && isPlayerInputAllowed(state, "day", "floor.crew")) {
-        apply(shiftCrewToMold(state, -1));
+        applyFloorTweak((s) => shiftCrewToMold(s, -1));
       } else if (id === "more-rework" && isPlayerInputAllowed(state, "day", "floor.scrapBias")) {
-        apply(setScrapBias(state, state.weekPlan.scrapBias - 0.03));
+        applyFloorTweak((s) => setScrapBias(s, s.weekPlan.scrapBias - 0.03));
       } else if (id === "more-scrap" && isPlayerInputAllowed(state, "day", "floor.scrapBias")) {
-        apply(setScrapBias(state, state.weekPlan.scrapBias + 0.03));
+        applyFloorTweak((s) => setScrapBias(s, s.weekPlan.scrapBias + 0.03));
       }
     } catch (err) {
       if (err instanceof WeekPlanLockedError || err instanceof FloorTweakLockedError) {
@@ -443,12 +597,14 @@ export function mountGame(root: HTMLElement): void {
         : undefined;
     const view = projectFloor(displayState, playbackSlice);
     const weekView = projectWeekBoard(displayState, sceneModel.scene);
-    header.update(
-      view,
-      phase,
-      phase === "playback" ? view.weekMade : undefined,
-      phase === "playback" ? msPerHour : undefined,
-    );
+    header.update(view, phase, {
+      weekMadeTarget: phase === "playback" ? view.weekMade : undefined,
+      playbackTickMs: phase === "playback" ? msPerHour : undefined,
+      timeline:
+        playbackSlice && tick
+          ? { timeline: dayTimeline!, hour: tick.hour }
+          : undefined,
+    });
     const clockPlayback =
       playbackSlice && tick
         ? {
@@ -462,8 +618,7 @@ export function mountGame(root: HTMLElement): void {
           : null;
     dayClock.sync(clockPlayback);
 
-    const otActive = Boolean(tick?.overtime);
-    overtimeDimOn = otActive;
+    overtimeDimOn = Boolean(tick?.overtime);
     schedule.update(view, phase);
     starvation.sync(view);
     if (phase === "week-plan" || phase === "playback") {
@@ -538,12 +693,30 @@ export function mountGame(root: HTMLElement): void {
     paint();
   }
 
-  weekPlanSheet.sync(state, phase);
+  function bootstrap(): void {
+    const shareSeed = readShareSeedFromLocation();
+    const saved = loadLocalSave();
+    if (saved) {
+      const seedConflict = shareSeed !== null && shareSeed !== saved.seed;
+      if (seedConflict) {
+        startPanel.show({ seed: shareSeed, canContinue: true });
+        return;
+      }
+      resumeSavedGame();
+      return;
+    }
+    if (shareSeed !== null) {
+      beginNewGame(shareSeed);
+      return;
+    }
+    startPanel.show({ seed: DEFAULT_START_SEED, canContinue: false });
+  }
+
   applyZoomSceneAttributes(shell.stage, zoomSceneForPhase(phase), "stable");
   resize();
   window.addEventListener("resize", resize);
   void document.fonts.ready.then(() => {
-    paint();
+    bootstrap();
   });
   requestAnimationFrame(loop);
 }
