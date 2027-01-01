@@ -1,6 +1,6 @@
 # Design decisions (forge call log)
 
-Short entries for builder-scope decisions not yet folded into ROADMAP.
+Short entries for builder-scope decisions not yet folded into ROADMAP. Ledger posting detail lives in [ACCOUNTING_RULES.md](./ACCOUNTING_RULES.md).
 
 ## v0.5b closed; zoom-out moves to v0.6 (2026-12-31)
 
