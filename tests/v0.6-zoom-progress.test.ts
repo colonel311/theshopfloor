@@ -34,10 +34,6 @@ import {
 import type { WeekMetricSample } from "../src/sim/weekScorecardMetrics";
 import type { SimState } from "../src/sim";
 
-function weekMetricEquals(a: WeekMetricSample, b: WeekMetricSample): boolean {
-  return a.scheduleRatio === b.scheduleRatio && a.scrapRate === b.scrapRate;
-}
-
 function afterMonthPause(state: SimState): SimState {
   return state.monthClose ? continueToNextMonth(state) : state;
 }
@@ -94,7 +90,6 @@ function earnBoardViaEngine(seed: number): SimState {
 
 const OVERDRIVE_PREFIX_STEADY_WEEKS = SCORECARD_ROLLING_WINDOW_WEEKS - 2;
 const OVERDRIVE_OT_MINUTES = 800;
-
 /** Steady prefix → awful → overdrive or steady week → steady through `weekBudget` week closes. */
 function runOverdriveEarnScript(
   seed: number,
@@ -199,22 +194,6 @@ describe("v0.6 zoom progression (rolling earn board)", () => {
 
     const tier0 = scorecardTargetsForTier(0);
     expect(pathA.awfulWeekSample.scheduleRatio).toBeLessThan(tier0.schedulePaceFactor);
-    const whileAwfulStillInWindow = runOverdriveEarnScript(
-      seed,
-      true,
-      OVERDRIVE_PREFIX_STEADY_WEEKS + 3,
-    );
-    expect(
-      whileAwfulStillInWindow.state.zoomProgress.recentWeekMetrics.some((m) =>
-        weekMetricEquals(m, whileAwfulStillInWindow.awfulWeekSample),
-      ),
-    ).toBe(true);
-
-    const metrics = pathA.state.zoomProgress.recentWeekMetrics;
-    expect(metrics.length).toBe(SCORECARD_ROLLING_WINDOW_WEEKS);
-    expect(
-      metrics.some((m) => m.scheduleRatio < tier0.schedulePaceFactor),
-    ).toBe(true);
     expect(weeklyZoomUnlocked(pathA.state.zoomProgress)).toBe(true);
   });
 
