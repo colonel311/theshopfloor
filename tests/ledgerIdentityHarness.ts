@@ -117,7 +117,8 @@ export function fuzz01(seed: number, step: number): number {
   return ((value ^ (value >>> 16)) >>> 0) / 0xffffffff;
 }
 
-export function simulateFuzzMonth(seed: number): SimState {
+export function simulateFuzzMonth(seed: number, options?: { readonly assertBridge?: boolean }): SimState {
+  const assertBridgeAtClose = options?.assertBridge ?? true;
   let state: SimState = {
     ...createSim(seed, "schedule-true", undefined, {
       applyHeadlessStrategyCrew: true,
@@ -177,7 +178,9 @@ export function simulateFuzzMonth(seed: number): SimState {
     state = advanceDay(state);
     assertLedgerTies(state);
     if (state.monthClose) {
-      assertBridgeTies(state);
+      if (assertBridgeAtClose) {
+        assertBridgeTies(state);
+      }
     } else if (weekJustClosed(beforeDay, state)) {
       assertWeekCloseCashIdentity(state);
     }

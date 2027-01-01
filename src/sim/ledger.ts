@@ -1,4 +1,4 @@
-import { asUnits, type Units } from "./money";
+import { asUnits, subUnits, unitsToCents, type Units } from "./money";
 import type { AccountId, JournalEntry, JournalLine, LedgerState } from "./types";
 
 export const ACCOUNT_IDS: readonly AccountId[] = [
@@ -59,12 +59,15 @@ export function post(
     return ledger;
   }
   assertBalanced(cleaned, memo);
+  if (!memo.startsWith("Close ") && !memo.startsWith("Apply conversion")) {
+    assertCentBalanced(cleaned, memo);
+  }
   const entry: JournalEntry = {
     id: `j${ledger.nextJournal}`,
     day,
     memo,
     causeId,
-    lines: cleaned,
+    lines: [...cleaned],
   };
   return {
     journals: [...ledger.journals, entry],
@@ -129,6 +132,79 @@ export function journalImbalance(entry: JournalEntry): Units {
     creditUnits += line.creditUnits;
   }
   return asUnits(debitUnits - creditUnits);
+}
+
+/**
+ * Two debits (standard + variance) and one liability credit; cent drift routes to material usage.
+ */
+export function centBalancedStdVarianceToLiability(
+  stdAccount: AccountId,
+  stdUnits: Units,
+  varianceAccount: AccountId,
+  liabilityAccount: AccountId,
+  liabilityUnits: Units,
+): JournalLine[] {
+  const baseVar = subUnits(liabilityUnits, stdUnits);
+  const trial = (shiftUnits: Units, usageOnDebit: boolean): JournalLine[] => {
+    const varUnits = subUnits(baseVar, shiftUnits);
+    const lines: JournalLine[] = [
+      debit(stdAccount, stdUnits),
+      debit(varianceAccount, varUnits),
+      credit(liabilityAccount, liabilityUnits),
+    ];
+    if (shiftUnits === asUnits(0)) {
+      return lines;
+    }
+    if (usageOnDebit) {
+      lines.push(debit("materialUsageVariance", shiftUnits));
+    } else {
+      lines.push(credit("materialUsageVariance", shiftUnits));
+    }
+    return lines;
+  };
+  let bestLines: JournalLine[] | null = null;
+  let bestAbsK = Number.POSITIVE_INFINITY;
+  for (let k = -8; k <= 8; k += 1) {
+    const shift = asUnits(k * 100);
+    for (const usageOnDebit of [true, false] as const) {
+      const lines = trial(shift, usageOnDebit);
+      if (journalCentDrift({ id: "", day: 0, memo: "", causeId: "", lines }) !== 0) {
+        continue;
+      }
+      const absK = Math.abs(k);
+      if (absK < bestAbsK) {
+        bestAbsK = absK;
+        bestLines = lines;
+      }
+    }
+  }
+  if (bestLines) {
+    return bestLines;
+  }
+  const drift = journalCentDrift({
+    id: "",
+    day: 0,
+    memo: "",
+    causeId: "",
+    lines: trial(asUnits(0), true),
+  });
+  throw new Error(`Unable to cent-balance ${stdAccount}/${varianceAccount} to ${liabilityAccount}: drift ${drift}`);
+}
+
+export function journalCentDrift(entry: JournalEntry): number {
+  let debitCents = 0;
+  let creditCents = 0;
+  for (const line of entry.lines) {
+    debitCents += unitsToCents(line.debitUnits);
+    creditCents += unitsToCents(line.creditUnits);
+  }
+  return debitCents - creditCents;
+}
+
+function assertCentBalanced(lines: readonly JournalLine[], memo: string): void {
+  if (journalCentDrift({ id: "", day: 0, memo, causeId: "", lines: [...lines] }) !== 0) {
+    throw new Error(`Journal ${memo} is not cent-balanced`);
+  }
 }
 
 function assertBalanced(lines: readonly JournalLine[], memo: string): void {

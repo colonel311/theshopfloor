@@ -232,6 +232,7 @@ export interface VarianceLine {
 }
 
 export interface ProfitAndLoss {
+  readonly materialUsageDisplayAdjustCents?: Cents;
   readonly revenueCents: Cents;
   readonly cogsStandardCents: Cents;
   readonly variances: readonly VarianceLine[];

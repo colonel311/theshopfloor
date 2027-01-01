@@ -9,7 +9,7 @@ import {
 
 const PINNED_SEEDS = [7, 21, 42, 99] as const;
 const RANDOMNESS_MODES: readonly SimRandomness[] = ["rolled", "expected"];
-const FUZZ_SEEDS = Array.from({ length: 20 }, (_, index) => 10_000 + index);
+const FUZZ_SEEDS = Array.from({ length: 100 }, (_, index) => 10_000 + index);
 
 function matrixLabel(seed: number, response: string, randomness: SimRandomness): string {
   return `seed ${seed} ${response} ${randomness}`;
@@ -96,6 +96,12 @@ describe("profit-to-cash bridge regression", () => {
       }
       expect(close.bridge.cashFromOperationsCents).toBe(close.cashFlow.changeCents);
       expect(close.bridge.cashFromOperationsCents - close.cashFlow.changeCents).toBe(0);
+      for (const journal of month.ledger.journals) {
+        const lower = journal.memo.toLowerCase();
+        expect(lower.includes("bridge penny") || lower.includes("material usage bridge")).toBe(
+          false,
+        );
+      }
     });
   }
 });

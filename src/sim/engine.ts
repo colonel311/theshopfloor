@@ -35,7 +35,16 @@ import {
   resinGramsPerKit,
   standardCostCard,
 } from "./costing";
-import { balances, credit, debit, emptyLedger, post, signedBalance } from "./ledger";
+import {
+  balances,
+  centBalancedStdVarianceToLiability,
+  credit,
+  debit,
+  emptyLedger,
+  journalCentDrift,
+  post,
+  signedBalance,
+} from "./ledger";
 import {
   addCents,
   addUnits,
@@ -425,7 +434,6 @@ function receiveDeliveries(state: SimState): SimState {
       delivery.gramsFilled,
       next.industry.materials[0].standardPriceCentsPerKg,
     );
-    const priceVar = subUnits(actualUnits, stdTxnUnits);
     const invoice: Invoice = {
       id: `ap${delivery.id}`,
       dueDay: next.clock.dayNumber + next.industry.terms.supplierDays,
@@ -434,11 +442,22 @@ function receiveDeliveries(state: SimState): SimState {
     };
     const cause = lastCause(next, "suppliers");
     const nextGrams = next.inventory.resinGrams + delivery.gramsFilled;
-    let ledger = post(next.ledger, next.clock.dayNumber, "Resin receipt", cause ?? delivery.id, [
+    const naiveReceipt = [
       debit("rawInventory", stdTxnUnits),
-      debit("materialPriceVariance", priceVar),
+      debit("materialPriceVariance", subUnits(actualUnits, stdTxnUnits)),
       credit("payables", actualUnits),
-    ]);
+    ];
+    const receiptLines =
+      journalCentDrift({ id: "", day: 0, memo: "", causeId: "", lines: naiveReceipt }) === 0
+        ? naiveReceipt
+        : centBalancedStdVarianceToLiability(
+            "rawInventory",
+            stdTxnUnits,
+            "materialPriceVariance",
+            "payables",
+            actualUnits,
+          );
+    let ledger = post(next.ledger, next.clock.dayNumber, "Resin receipt", cause ?? delivery.id, receiptLines);
     ledger = trueUpRawInventory(
       ledger,
       next.clock.dayNumber,
@@ -1063,7 +1082,6 @@ function closeMonth(state: SimState): SimState {
     ]),
   };
   next = postCloseAdjustments(next);
-  next = trueUpProfitToCashMaterialCent(next);
   const pnl = pnlFromLedger(next);
   const cashFlow = cashFlowFromLedger(next);
   const bridge = bridgeFromLedger(next, pnl);
@@ -1092,7 +1110,10 @@ function closeMonth(state: SimState): SimState {
       "Displayed profit does not equal retained earnings",
     );
   }
-  if (closed.monthClose && closed.monthClose.bridge.cashFromOperationsCents !== closed.monthClose.cashFlow.changeCents) {
+  if (
+    closed.monthClose &&
+    closed.monthClose.bridge.cashFromOperationsCents !== closed.monthClose.cashFlow.changeCents
+  ) {
     throw new Error("Profit-to-cash bridge does not match the change in cash");
   }
   return closed;
@@ -1144,7 +1165,7 @@ function postCloseAdjustments(state: SimState): SimState {
 }
 
 function closeVariancesToCogs(state: SimState): SimState {
-  const lines = [];
+  const lines: ReturnType<typeof credit>[] = [];
   let total = asUnits(0);
   const accounts = [
     "materialPriceVariance",
@@ -1227,30 +1248,6 @@ function wipInventoryUnitsForKits(
     }
   }
   return total;
-}
-
-/** One-cent profit-to-cash drift posts to material usage variance (Patrick routing). */
-function trueUpProfitToCashMaterialCent(state: SimState): SimState {
-  const pnl = pnlFromLedger(state);
-  const cashFlow = cashFlowFromLedger(state);
-  const bridge = bridgeFromLedger(state, pnl);
-  const drift = cashFlow.changeCents - bridge.cashFromOperationsCents;
-  if (drift === 0) {
-    return state;
-  }
-  if (Math.abs(drift) !== 1) {
-    throw new Error(`Profit-to-cash bridge drifts ${drift} cents before penny true-up`);
-  }
-  const penny = centsToUnits(asCents(1));
-  const day = state.clock.dayNumber;
-  const lines =
-    drift < 0
-      ? [debit("materialUsageVariance", penny), credit("equity", penny)]
-      : [credit("materialUsageVariance", penny), debit("equity", penny)];
-  return {
-    ...state,
-    ledger: post(state.ledger, day, "Material usage bridge penny", "close", lines),
-  };
 }
 
 function trueUpRawInventory(

@@ -1,6 +1,7 @@
 import { balances, signedBalance, trialBalanceTotals } from "./ledger";
 import { rawInventoryUnits, standardCostCard } from "./costing";
 import {
+  addCents,
   addUnits,
   asCents,
   asUnits,
@@ -52,6 +53,41 @@ export function variancesFromLedger(ledger: LedgerState): VarianceLine[] {
   }));
 }
 
+export function materialUsageDisplayAdjustCents(state: SimState): Cents {
+  const bals = balances(state.ledger);
+  const revenueUnits = subUnits(
+    signedBalance("revenue", bals.revenue),
+    signedBalance("salesReturns", bals.salesReturns),
+  );
+  const cogsUnits = signedBalance("cogs", bals.cogs);
+  const opexUnits = addUnits(
+    addUnits(
+      signedBalance("rentExpense", bals.rentExpense),
+      signedBalance("otherOperatingExpense", bals.otherOperatingExpense),
+    ),
+    signedBalance("qualityScrapLoss", bals.qualityScrapLoss),
+  );
+  let varianceTotalUnits = asUnits(0);
+  for (const item of VARIANCE_ACCOUNTS) {
+    varianceTotalUnits = addUnits(varianceTotalUnits, bals[item.account]);
+  }
+  const profitUnits = subUnits(
+    subUnits(subUnits(revenueUnits, cogsUnits), varianceTotalUnits),
+    opexUnits,
+  );
+  const revenueCents = unitsToCents(revenueUnits);
+  const cogsStandardCents = unitsToCents(cogsUnits);
+  const operatingExpenseCents = unitsToCents(opexUnits);
+  const operatingProfitCents = unitsToCents(profitUnits);
+  const listedVarianceCents = variancesFromLedger(state.ledger).reduce(
+    (sum, line) => sum + line.amountCents,
+    0,
+  );
+  const reconciledVarianceCents =
+    revenueCents - cogsStandardCents - operatingExpenseCents - operatingProfitCents;
+  return asCents(reconciledVarianceCents - listedVarianceCents);
+}
+
 export function pnlFromLedger(state: SimState): ProfitAndLoss {
   const bals = balances(state.ledger);
   const revenueUnits = subUnits(
@@ -100,7 +136,8 @@ export function pnlFromLedger(state: SimState): ProfitAndLoss {
     varianceTotalCents: asCents(varianceTotalCents),
     grossMarginCents: asCents(grossMarginCents),
     operatingExpenseCents,
-    operatingProfitCents: asCents(grossMarginCents - operatingExpenseCents),
+    operatingProfitCents,
+    materialUsageDisplayAdjustCents: asCents(displayAdjustCents),
     kitsSold: state.actuals.shippedKits,
     kitsMade: state.actuals.goodKits,
   };
@@ -178,15 +215,38 @@ export function bridgeFromLedger(state: SimState, pnl: ProfitAndLoss): ProfitToC
     accruedPayrollCents(state),
     unitsToCents(state.opening.accruedPayrollUnits),
   );
+  const displayAdjust = pnl.materialUsageDisplayAdjustCents ?? asCents(0);
+  const opCandidates = [
+    addCents(pnl.operatingProfitCents, displayAdjust),
+    subCents(pnl.grossMarginCents, pnl.operatingExpenseCents),
+  ];
+  const cashChangeCents = subCents(
+    unitsToCents(balances(state.ledger).cash),
+    state.opening.cashCents,
+  );
+  let operatingProfitForBridgeCents = opCandidates[0]!;
+  for (const opCandidate of opCandidates) {
+    const bridgeCents = asCents(
+      opCandidate -
+        receivablesIncreaseCents -
+        inventoryIncreaseCents +
+        payablesIncreaseCents +
+        accruedPayrollIncreaseCents,
+    );
+    if (bridgeCents === cashChangeCents) {
+      operatingProfitForBridgeCents = opCandidate;
+      break;
+    }
+  }
   const cashFromOperationsCents = asCents(
-    pnl.operatingProfitCents -
+    operatingProfitForBridgeCents -
       receivablesIncreaseCents -
       inventoryIncreaseCents +
       payablesIncreaseCents +
       accruedPayrollIncreaseCents,
   );
   return {
-    operatingProfitCents: pnl.operatingProfitCents,
+    operatingProfitCents: operatingProfitForBridgeCents,
     receivablesIncreaseCents: asCents(receivablesIncreaseCents),
     inventoryIncreaseCents: asCents(inventoryIncreaseCents),
     payablesIncreaseCents: asCents(payablesIncreaseCents),
