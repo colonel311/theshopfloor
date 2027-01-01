@@ -25,11 +25,8 @@ export function floorRenderModel(
 ): FloorRenderModel {
   const maxWarehouse = opts?.maxWarehouse ?? 200;
   const hourStatus = opts?.hourStatus;
-  const moldQueue = Math.min(8, Math.max(0, Math.floor(view.wipKits * 0.4) + (view.packPressure > 1 ? 2 : 0)));
-  const packQueue = Math.min(
-    12,
-    Math.max(0, view.wipKits + Math.round(view.packPressure * 3)),
-  );
+  const moldQueue = Math.min(8, Math.max(0, view.wipKits * 0.4 + (view.packPressure > 1 ? 2 : 0)));
+  const packQueue = Math.min(12, Math.max(0, view.wipKits + view.packPressure * 3));
   const resinCap = 600_000;
   const moldBeltFactor =
     hourStatus === "changeover" || hourStatus === "maintenance"

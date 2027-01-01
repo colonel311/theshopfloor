@@ -10,17 +10,13 @@ import {
   setPendingCrewAtMold,
   setPendingOvertimeWeeks,
 } from "../src/sim";
-import {
-  clockTimeLine,
-  hourCellTone,
-  mountDayClock,
-} from "../src/ui/dayClock";
+import { formatClock12, hourCellTone, mountDayClock } from "../src/ui/dayClock";
 
 describe("day clock UI", () => {
   it("formats clock times for the regular shift", () => {
-    expect(clockTimeLine("Tue", 0)).toBe("Tue 8:00");
-    expect(clockTimeLine("Tue", 2)).toBe("Tue 10:00");
-    expect(clockTimeLine("Tue", 7)).toBe("Tue 15:00"); // fourth hour of the afternoon block, labeled 4 PM on the strip
+    expect(formatClock12("Tue", 0)).toBe("Tue 8:00 AM");
+    expect(formatClock12("Tue", 2)).toBe("Tue 10:00 AM");
+    expect(formatClock12("Tue", 7)).toBe("Tue 3:00 PM");
   });
 
   it("maps tick status to strip tones", () => {

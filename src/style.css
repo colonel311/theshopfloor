@@ -33,7 +33,9 @@
   --motion-panel: 220ms;
   --motion-zoom: 260ms;
   --motion-bar: 280ms;
-  --motion-forecast: 250ms;
+  --motion-stepper: 300ms;
+  --motion-forecast: 400ms;
+  --motion-split-bar: 250ms;
   --motion-count: 600ms;
   --motion-overtone-dim: 400ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -195,10 +197,9 @@ body {
   padding: 0 24px 10px;
 }
 
-.day-clock-dormant {
+.day-clock-off {
   visibility: hidden;
   pointer-events: none;
-  min-height: 56px;
 }
 
 .day-clock-row {
@@ -260,8 +261,17 @@ body {
   background: transparent;
 }
 
-.day-clock-cell.is-done .day-clock-cell-fill {
-  opacity: 0.35;
+.day-clock-cell.is-done .day-clock-cell-fill.tone-running {
+  opacity: 0.55;
+}
+
+.day-clock-cell.is-done .day-clock-cell-fill.tone-met {
+  opacity: 0.55;
+}
+
+.day-clock-cell.is-done .day-clock-cell-fill.tone-amber,
+.day-clock-cell.is-done .day-clock-cell-fill.tone-red {
+  opacity: 1;
 }
 
 .day-clock-cell.is-slow-amber,
@@ -331,28 +341,65 @@ body {
   text-align: right;
 }
 
-.playback-overtime-dim {
-  position: absolute;
-  inset: 0;
-  background: #000;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--motion-overtone-dim, 400ms) var(--ease-out);
-  z-index: 4;
-}
-
-.stage.playback-overtime-active .playback-overtime-dim {
-  opacity: 0.17;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .playback-overtime-dim {
-    transition: none;
-  }
-
   .day-clock-reason {
     transition: none;
   }
+}
+
+.plan-committed-compact {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+  padding: 4px 0 0;
+}
+
+.plan-committed-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.plan-committed-label {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--phosphor-muted);
+}
+
+.plan-committed-value {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--phosphor);
+}
+
+.plan-sheet.is-playback-locked .plan-sheet-meta {
+  margin-bottom: 2px;
+}
+
+.plan-stock-strip.is-playback-collapsed {
+  visibility: hidden;
+  min-height: 0;
+  height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+}
+
+.event-summaries:empty {
+  display: none;
+  margin: 0;
+  min-height: 0;
+}
+
+.plan-actions {
+  margin-top: 0;
+}
+
+.schedule-pace {
+  margin-top: 0;
 }
 
 .tabular {
@@ -388,6 +435,9 @@ body {
 
 .schedule {
   flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   padding: 4px 24px 8px;
 }
 
@@ -704,7 +754,7 @@ button.menu-item {
   max-height: 96px;
   opacity: 1;
   padding: 8px 0 0;
-  margin-bottom: 8px;
+  margin-bottom: 0;
 }
 
 .plan-outcome-body {
@@ -1037,8 +1087,11 @@ button.menu-item {
 
 .crew-split-fill {
   height: 100%;
+  width: 100%;
   background: var(--accent);
-  transition: width var(--motion-ui) var(--ease-out);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform var(--motion-split-bar) linear;
 }
 
 .event-summaries {
@@ -1129,15 +1182,10 @@ button.menu-item {
   font-family: "IBM Plex Mono", monospace;
 }
 
-.plan-actions {
-  margin-top: 8px;
-}
-
 .plan-row.plan-actions.plan-actions-dormant {
   opacity: 0;
   pointer-events: none;
   min-height: 52px;
-  margin-top: 8px;
   transition: opacity var(--motion-panel) var(--ease-out);
 }
 

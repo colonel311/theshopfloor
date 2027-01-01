@@ -83,13 +83,8 @@ export function mountGame(root: HTMLElement): void {
   }
   frame.append(weekPlanEvents.modalLayer);
 
-  const overtimeDim = document.createElement("div");
-  overtimeDim.className = "playback-overtime-dim";
-  overtimeDim.setAttribute("aria-hidden", "true");
-
   shell.stage.insertBefore(header.root, shell.canvas);
   shell.stage.insertBefore(dayClock.root, shell.canvas);
-  shell.stage.append(overtimeDim);
   shell.stage.insertBefore(weekBoard.root, shell.canvas);
   schedule.planSheetHost.append(weekPlanSheet.root);
   shell.stage.insertBefore(schedule.root, shell.canvas);
@@ -158,7 +153,8 @@ export function mountGame(root: HTMLElement): void {
     ctx.clearRect(0, 0, shell.canvas.width, shell.canvas.height);
     ctx.restore();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawFloor(ctx, floorLayout, w, h, now, blendedModel(now));
+    const dim = overtimeDimOn && !prefersReducedMotion() ? 0.25 : overtimeDimOn ? 0.25 : 0;
+    drawFloor(ctx, floorLayout, w, h, now, blendedModel(now), dim);
   }
 
   function apply(next: SimState): void {
@@ -188,7 +184,6 @@ export function mountGame(root: HTMLElement): void {
     accumulator = 0;
     fastFilling = false;
     overtimeDimOn = false;
-    shell.stage.classList.remove("playback-overtime-active");
 
     if (state.weekResults.length > resultsBefore) {
       lastReview = state.weekResults[state.weekResults.length - 1] ?? null;
@@ -226,7 +221,6 @@ export function mountGame(root: HTMLElement): void {
     accumulator = 0;
     fastFilling = false;
     overtimeDimOn = false;
-    shell.stage.classList.remove("playback-overtime-active");
   }
 
   function skipToDayEnd(): void {
@@ -471,22 +465,21 @@ export function mountGame(root: HTMLElement): void {
     const view = projectFloor(displayState, playbackSlice);
     const weekView = projectWeekBoard(displayState, sceneModel.scene);
     header.update(view, phase, phase === "playback" ? view.weekMade : undefined);
-    dayClock.sync(
+    const clockPlayback =
       playbackSlice && tick
         ? {
             timeline: dayTimeline!,
             tickIndex,
             tickProgress,
-            dayLabel: displayState.clock.dayIndex >= 0 ? view.dayLabel : view.dayLabel,
+            dayLabel: view.dayLabel,
           }
-        : null,
-    );
+        : phase === "week-plan" || phase === "playback"
+          ? { placeholder: true as const, dayLabel: view.dayLabel || "Mon" }
+          : null;
+    dayClock.sync(clockPlayback);
 
     const otActive = Boolean(tick?.overtime);
-    if (otActive !== overtimeDimOn) {
-      overtimeDimOn = otActive;
-      shell.stage.classList.toggle("playback-overtime-active", otActive);
-    }
+    overtimeDimOn = otActive;
     schedule.update(view, phase);
     starvation.sync(view);
     if (phase === "week-plan" || phase === "playback") {

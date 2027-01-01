@@ -93,29 +93,37 @@ export function mountWeekPlanOutcome(): WeekPlanOutcomeMount {
       unassigned.hidden = true;
 
       const shipped = forecast.projectedShipped;
+      const displayedShipped = readLeadingInt(shipsNum.textContent ?? "");
       if (lastShipped === null) {
-        const parsed = readLeadingInt(shipsNum.textContent ?? "");
-        lastShipped = parsed ?? shipped;
-        if (parsed === null) {
+        lastShipped = displayedShipped ?? shipped;
+        if (displayedShipped === null) {
           shipsNum.textContent = String(shipped);
           lastShipped = shipped;
         }
       }
-      if (shipped !== lastShipped) {
-        const from = lastShipped ?? shipped;
+      if (shipped !== (displayedShipped ?? lastShipped)) {
+        const from = displayedShipped ?? lastShipped ?? shipped;
         if (shipTween) {
           shipTween.retarget(shipped, MOTION_MS.forecast);
         } else if (from !== shipped) {
-          shipTween = tweenNumber(from, shipped, MOTION_MS.forecast, (n) => {
-            shipsNum.textContent = String(Math.round(n));
-          }, () => {
-            shipsNum.textContent = String(shipped);
-            shipTween = null;
-          });
+          shipTween = tweenNumber(
+            from,
+            shipped,
+            MOTION_MS.forecast,
+            (n) => {
+              shipsNum.textContent = String(Math.round(n));
+            },
+            () => {
+              shipsNum.textContent = String(shipped);
+              shipTween = null;
+              lastShipped = shipped;
+            },
+            (t) => t,
+          );
         } else {
           shipsNum.textContent = String(shipped);
+          lastShipped = shipped;
         }
-        lastShipped = shipped;
       }
 
       const isShort = forecast.projectedShortfall > 0;
@@ -123,7 +131,6 @@ export function mountWeekPlanOutcome(): WeekPlanOutcomeMount {
         lastShort !== isShort ||
         (isShort && lastShortfall !== forecast.projectedShortfall)
       ) {
-        status.classList.add("is-changing");
         status.classList.toggle("is-on-time", !isShort);
         status.classList.toggle("is-short", isShort);
         status.textContent = isShort
@@ -131,16 +138,13 @@ export function mountWeekPlanOutcome(): WeekPlanOutcomeMount {
           : "On time";
         lastShort = isShort;
         lastShortfall = forecast.projectedShortfall;
-        requestAnimationFrame(() => status.classList.remove("is-changing"));
       }
 
       const bottleneckText = bottleneckPlainText(forecast.bottleneck) ?? "";
       if (bottleneckText !== lastBottleneckText) {
-        bottleneckEl.classList.add("is-changing");
         bottleneckEl.textContent = bottleneckText;
         bottleneckEl.hidden = bottleneckText.length === 0;
         lastBottleneckText = bottleneckText;
-        requestAnimationFrame(() => bottleneckEl.classList.remove("is-changing"));
       }
 
       const firstNote = forecast.notes[0];

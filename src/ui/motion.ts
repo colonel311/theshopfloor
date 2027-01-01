@@ -4,10 +4,12 @@ export const MOTION_MS = {
   exit: 150,
   micro: 150,
   ui: 180,
+  stepper: 300,
   panel: 220,
   zoom: 260,
   bar: 280,
-  forecast: 250,
+  splitBar: 250,
+  forecast: 400,
   count: 600,
   overtoneDim: 400,
   fastFill: 150,
@@ -50,6 +52,7 @@ export function tweenNumber(
   durationMs: number,
   onFrame: (value: number) => void,
   onDone?: () => void,
+  ease: (t: number) => number = easeOutCubic,
 ): TweenHandle {
   const noOp: TweenHandle = {
     cancel() {},
@@ -87,7 +90,7 @@ export function tweenNumber(
     }
     const elapsed = now - startTime;
     const t = Math.min(1, elapsed / dur);
-    const eased = easeOutCubic(t);
+    const eased = ease(t);
     const value = start + (end - start) * eased;
     onFrame(t < 1 ? value : end);
     if (t < 1) {
@@ -111,7 +114,7 @@ export function tweenNumber(
       const now = performance.now();
       const elapsed = startTime === 0 ? 0 : now - startTime;
       const t = Math.min(1, elapsed / dur);
-      const eased = easeOutCubic(t);
+      const eased = ease(t);
       start = start + (end - start) * eased;
       end = nextTo;
       startTime = now;

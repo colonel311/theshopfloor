@@ -26,7 +26,7 @@ describe("motion mid-tween", () => {
     vi.useRealTimers();
   });
 
-  it("Make + shows a value strictly between old and new about 90ms into the tween", () => {
+  it("Make + shows a value strictly between old and new about 150ms into the tween", () => {
     mockReducedMotionOff();
     vi.useFakeTimers();
     document.body.innerHTML = "";
@@ -34,7 +34,7 @@ describe("motion mid-tween", () => {
     document.body.append(stepper.root);
     stepper.setValue("400 kits");
     stepper.tweenNumber(425, (n) => `${n} kits`, "up");
-    vi.advanceTimersByTime(90);
+    vi.advanceTimersByTime(150);
     const mid = readLeadingInt(stepper.value.textContent ?? "");
     expect(mid).not.toBeNull();
     expect(mid!).toBeGreaterThan(400);

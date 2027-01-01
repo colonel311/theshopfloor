@@ -61,15 +61,6 @@ export function mountPlanStepper(
   let displayedText = "";
   let numberTween: TweenHandle | null = null;
 
-  function slide(direction: "up" | "down" | undefined): void {
-    value.classList.remove("roll-up", "roll-down");
-    if (!direction) {
-      return;
-    }
-    void value.offsetWidth;
-    value.classList.add(direction === "up" ? "roll-up" : "roll-down");
-  }
-
   function tweenFrom(next: number): number {
     const parsed = readLeadingInt(value.textContent ?? "");
     if (parsed !== null) {
@@ -91,8 +82,7 @@ export function mountPlanStepper(
       value.textContent = text;
       value.classList.remove("roll-up", "roll-down", "text-swap");
     },
-    tweenNumber(next, format, direction) {
-      slide(direction);
+    tweenNumber(next, format, _direction) {
       const from = tweenFrom(next);
       numberTween?.cancel();
       if (from === next) {
@@ -101,14 +91,21 @@ export function mountPlanStepper(
         value.textContent = format(next);
         return;
       }
-      numberTween = tweenNumber(from, next, MOTION_MS.ui, (n) => {
-        value.textContent = format(Math.round(n));
-      }, () => {
-        settledNumber = next;
-        displayedText = format(next);
-        value.textContent = format(next);
-        numberTween = null;
-      });
+      numberTween = tweenNumber(
+        from,
+        next,
+        MOTION_MS.stepper,
+        (n) => {
+          value.textContent = format(Math.round(n));
+        },
+        () => {
+          settledNumber = next;
+          displayedText = format(next);
+          value.textContent = format(next);
+          numberTween = null;
+        },
+        (t) => t,
+      );
     },
     tweenText(next) {
       if (next === displayedText) {

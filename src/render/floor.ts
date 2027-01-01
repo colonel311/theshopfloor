@@ -43,6 +43,7 @@ export function drawFloor(
   height: number,
   timeMs: number,
   model: FloorRenderModel = DEFAULT_MODEL,
+  overtimeDim = 0,
 ): void {
   ctx.clearRect(0, 0, width, height);
   ctx.fillStyle = BG;
@@ -59,6 +60,12 @@ export function drawFloor(
   drawFlowKits(ctx, places, model, timeMs);
   drawQueues(ctx, places, model);
   drawCrew(ctx, places, model);
+  if (overtimeDim > 0) {
+    ctx.save();
+    ctx.fillStyle = `rgba(0, 0, 0, ${overtimeDim})`;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
   drawTags(ctx, places, model, width, height);
 }
 
@@ -363,7 +370,8 @@ function drawTags(
   height: number,
 ): void {
   const s = places.scale;
-  const scrapLabel = model.scrapCount > 0 ? `Scrap ${model.scrapCount}` : "Scrap";
+  const scrapN = Math.round(model.scrapCount);
+  const scrapLabel = scrapN > 0 ? `Scrap ${scrapN}` : "Scrap";
   const tags: TagSpec[] = [
     {
       text: "Resin",

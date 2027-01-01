@@ -13,9 +13,16 @@ export interface DayClockPlayback {
   readonly dayLabel: string;
 }
 
+export interface DayClockPlaceholder {
+  readonly placeholder: true;
+  readonly dayLabel: string;
+}
+
+export type DayClockState = DayClockPlayback | DayClockPlaceholder;
+
 export interface DayClock {
   readonly root: HTMLElement;
-  sync(playback: DayClockPlayback | null): void;
+  sync(state: DayClockState | null): void;
 }
 
 const AMBER_STATUSES = new Set<HourTickStatus>([
@@ -26,13 +33,11 @@ const AMBER_STATUSES = new Set<HourTickStatus>([
 ]);
 const RED_STATUSES = new Set<HourTickStatus>(["resin-out"]);
 
-export function clockLabelForHour(hourIndex: number): string {
-  const h = 8 + hourIndex;
-  return `${h}:00`;
-}
-
-export function clockTimeLine(dayLabel: string, hourIndex: number): string {
-  return `${dayLabel} ${clockLabelForHour(hourIndex)}`;
+export function formatClock12(dayLabel: string, hourIndex: number): string {
+  const h24 = 8 + hourIndex;
+  const isPm = h24 >= 12;
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${dayLabel} ${h12}:00 ${isPm ? "PM" : "AM"}`;
 }
 
 export function hourCellTone(status: HourTickStatus): "running" | "amber" | "red" | "met" {
@@ -63,7 +68,7 @@ function reasonPresentation(
 
 export function mountDayClock(): DayClock {
   const root = document.createElement("div");
-  root.className = "day-clock day-clock-dormant";
+  root.className = "day-clock";
   root.id = "day-clock";
 
   const row = document.createElement("div");
@@ -82,26 +87,99 @@ export function mountDayClock(): DayClock {
 
   const labels = document.createElement("div");
   labels.className = "day-clock-labels";
+  labels.append(
+    hourLabel("8 AM"),
+    hourLabel("12 PM"),
+    hourLabel("4 PM"),
+  );
 
   root.append(row, strip, labels);
 
   let lastReason = "";
+  let placeholderBuilt = false;
+
+  function hourLabel(text: string): HTMLElement {
+    const el = document.createElement("span");
+    el.className = "day-clock-hour-label";
+    el.textContent = text;
+    return el;
+  }
+
+  function buildPlaceholderStrip(): void {
+    strip.replaceChildren();
+    for (let i = 0; i < REGULAR_HOUR_COUNT; i += 1) {
+      const cell = document.createElement("div");
+      cell.className = "day-clock-cell is-future";
+      const fill = document.createElement("div");
+      fill.className = "day-clock-cell-fill tone-running";
+      fill.style.transform = "scaleX(0)";
+      cell.append(fill);
+      strip.append(cell);
+    }
+    placeholderBuilt = true;
+  }
+
+  function updateCell(
+    cell: HTMLElement,
+    globalIndex: number,
+    tick: HourTick,
+    currentIndex: number,
+    tickProgress: number,
+    overtime: boolean,
+  ): void {
+    cell.className = "day-clock-cell";
+    if (overtime) {
+      cell.classList.add("is-overtime-hour");
+    }
+    const fill = cell.querySelector(".day-clock-cell-fill") as HTMLElement;
+    fill.className = "day-clock-cell-fill";
+    const tone = hourCellTone(tick.status);
+    fill.classList.add(`tone-${tone}`);
+
+    if (globalIndex < currentIndex) {
+      cell.classList.add("is-done");
+      fill.style.transform = "scaleX(1)";
+    } else if (globalIndex === currentIndex) {
+      cell.classList.add("is-current");
+      const p = prefersReducedMotion() ? 1 : Math.max(0, Math.min(1, tickProgress));
+      fill.style.transform = `scaleX(${p})`;
+      if (tick.status !== "running" && tick.status !== "idle-target-met") {
+        cell.classList.add(tone === "red" ? "is-slow-red" : "is-slow-amber");
+      }
+    } else {
+      cell.classList.add("is-future");
+      fill.style.transform = "scaleX(0)";
+    }
+  }
 
   return {
     root,
-    sync(playback) {
-      if (!playback) {
-        root.classList.add("day-clock-dormant");
+    sync(state) {
+      if (!state) {
+        root.classList.add("day-clock-off");
         return;
       }
-      root.classList.remove("day-clock-dormant");
-      const { timeline, tickIndex, tickProgress, dayLabel } = playback;
+      root.classList.remove("day-clock-off");
+
+      if ("placeholder" in state) {
+        if (!placeholderBuilt) {
+          buildPlaceholderStrip();
+        }
+        timeEl.textContent = formatClock12(state.dayLabel, 0);
+        timeEl.classList.remove("is-overtime");
+        reasonEl.textContent = "";
+        reasonEl.className = "day-clock-reason";
+        lastReason = "";
+        return;
+      }
+
+      const { timeline, tickIndex, tickProgress, dayLabel } = state;
       const tick = timeline.hours[tickIndex];
       if (!tick) {
         return;
       }
 
-      timeEl.textContent = clockTimeLine(dayLabel, tick.hour);
+      timeEl.textContent = formatClock12(dayLabel, tick.hour);
       timeEl.classList.toggle("is-overtime", tick.overtime);
 
       const reason = reasonPresentation(tick);
@@ -140,72 +218,49 @@ export function mountDayClock(): DayClock {
 
       const regular = timeline.hours.filter((h) => !h.overtime);
       const overtime = timeline.hours.filter((h) => h.overtime);
-      strip.replaceChildren();
+      const needRebuild =
+        strip.children.length !== regular.length + (overtime.length > 0 ? 1 + overtime.length : 0);
+
+      if (needRebuild) {
+        strip.replaceChildren();
+        for (let i = 0; i < regular.length; i += 1) {
+          const cell = document.createElement("div");
+          const fill = document.createElement("div");
+          fill.className = "day-clock-cell-fill";
+          cell.append(fill);
+          strip.append(cell);
+        }
+        if (overtime.length > 0) {
+          const divider = document.createElement("div");
+          divider.className = "day-clock-divider";
+          divider.setAttribute("aria-hidden", "true");
+          strip.append(divider);
+          for (let i = 0; i < overtime.length; i += 1) {
+            const cell = document.createElement("div");
+            const fill = document.createElement("div");
+            fill.className = "day-clock-cell-fill";
+            cell.append(fill);
+            strip.append(cell);
+          }
+        }
+        placeholderBuilt = false;
+      }
+
+      let cellIndex = 0;
       for (let i = 0; i < regular.length; i += 1) {
-        strip.append(makeHourCell(regular[i]!, i, tickIndex, tickProgress, false));
+        const cell = strip.children[cellIndex] as HTMLElement;
+        updateCell(cell, i, regular[i]!, tickIndex, tickProgress, false);
+        cellIndex += 1;
       }
       if (overtime.length > 0) {
-        const divider = document.createElement("div");
-        divider.className = "day-clock-divider";
-        divider.setAttribute("aria-hidden", "true");
-        strip.append(divider);
+        cellIndex += 1;
         for (let i = 0; i < overtime.length; i += 1) {
           const globalIndex = REGULAR_HOUR_COUNT + i;
-          strip.append(
-            makeHourCell(overtime[i]!, globalIndex, tickIndex, tickProgress, true),
-          );
+          const cell = strip.children[cellIndex] as HTMLElement;
+          updateCell(cell, globalIndex, overtime[i]!, tickIndex, tickProgress, true);
+          cellIndex += 1;
         }
       }
-
-      labels.replaceChildren();
-      labels.append(makeHourLabel("8 AM", 0, regular.length));
-      labels.append(makeHourLabel("12 PM", 3, regular.length));
-      labels.append(makeHourLabel("4 PM", 7, regular.length));
     },
   };
-}
-
-function makeHourLabel(text: string, hourIndex: number, count: number): HTMLElement {
-  const el = document.createElement("span");
-  el.className = "day-clock-hour-label";
-  el.textContent = text;
-  el.style.setProperty("--hour-index", String(hourIndex));
-  el.style.setProperty("--hour-count", String(Math.max(1, count)));
-  return el;
-}
-
-function makeHourCell(
-  tick: HourTick,
-  globalIndex: number,
-  currentIndex: number,
-  tickProgress: number,
-  overtime: boolean,
-): HTMLElement {
-  const cell = document.createElement("div");
-  cell.className = "day-clock-cell";
-  if (overtime) {
-    cell.classList.add("is-overtime-hour");
-  }
-  const fill = document.createElement("div");
-  fill.className = "day-clock-cell-fill";
-  const tone = hourCellTone(tick.status);
-  fill.classList.add(`tone-${tone}`);
-
-  if (globalIndex < currentIndex) {
-    cell.classList.add("is-done");
-    fill.style.transform = "scaleX(1)";
-  } else if (globalIndex === currentIndex) {
-    cell.classList.add("is-current");
-    const p = prefersReducedMotion() ? 1 : Math.max(0, Math.min(1, tickProgress));
-    fill.style.transform = `scaleX(${p})`;
-    if (tick.status !== "running" && tick.status !== "idle-target-met") {
-      cell.classList.add(tone === "red" ? "is-slow-red" : "is-slow-amber");
-    }
-  } else {
-    cell.classList.add("is-future");
-    fill.style.transform = "scaleX(0)";
-  }
-
-  cell.append(fill);
-  return cell;
 }

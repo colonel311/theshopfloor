@@ -1,7 +1,7 @@
 import type { FloorRenderModel } from "./model";
 import { pathLength, pointOnPath, type FloorPlaces } from "./places";
 
-/** Draw kits gliding along the belt from continuous (interpolated) queue counts. */
+/** Draw kits gliding along the belt every frame (continuous scroll, not tick snaps). */
 export function drawFlowKits(
   ctx: CanvasRenderingContext2D,
   places: FloorPlaces,
@@ -17,9 +17,18 @@ export function drawFlowKits(
   const moldDist = len * 0.38;
   const packDist = len * 0.62;
   const shipDist = len * 0.92;
-  const wobble = (timeMs % 1200) / 1200;
-  drawKitStream(ctx, places, path, resinDist, moldDist, model.moldQueue, wobble);
-  drawKitStream(ctx, places, path, moldDist, packDist, model.packQueue, wobble * 0.7);
+  const speed = Math.max(0.02, model.beltSpeed * model.moldBeltFactor) * places.scale * 0.048;
+  drawKitStream(ctx, places, path, resinDist, moldDist, model.moldQueue, timeMs, speed);
+  drawKitStream(
+    ctx,
+    places,
+    path,
+    moldDist,
+    packDist,
+    model.packQueue,
+    timeMs,
+    speed * 0.92,
+  );
   drawKitStream(
     ctx,
     places,
@@ -27,7 +36,8 @@ export function drawFlowKits(
     packDist,
     shipDist,
     Math.min(6, model.shipStack),
-    wobble * 0.5,
+    timeMs,
+    speed * 0.85,
   );
 }
 
@@ -38,24 +48,29 @@ function drawKitStream(
   fromDist: number,
   toDist: number,
   count: number,
-  phase: number,
+  timeMs: number,
+  speedPxPerMs: number,
 ): void {
-  const whole = Math.floor(count);
-  const frac = count - whole;
-  const n = whole + (frac > 0.03 ? 1 : 0);
-  if (n <= 0) {
+  if (count <= 0.01) {
     return;
   }
-  const span = Math.max(places.scale * 0.35, toDist - fromDist - places.scale * 0.2);
-  const spacing = span / Math.max(1, n);
+  const segmentLen = Math.max(places.scale * 0.35, toDist - fromDist - places.scale * 0.2);
+  const spacing = Math.max(places.scale * 0.55, segmentLen / Math.max(1, Math.ceil(count + 1)));
+  const scroll = (timeMs * speedPxPerMs) % spacing;
+  const n = Math.ceil(count);
   for (let i = 0; i < n; i += 1) {
-    let t = (i + 1) / (n + 1);
-    if (i === n - 1 && frac > 0 && frac < 1) {
-      t *= frac;
+    let along = fromDist + scroll + i * spacing;
+    while (along > toDist - places.scale * 0.15) {
+      along -= segmentLen;
     }
-    const travel = phase * spacing * 0.15;
-    const d = fromDist + t * (toDist - fromDist - places.scale * 0.15) + travel;
-    const { point, angle } = pointOnPath(path, Math.min(pathLength(path) - 1, d));
+    if (i >= Math.floor(count)) {
+      const frac = count - Math.floor(count);
+      if (frac < 0.08) {
+        continue;
+      }
+    }
+    const d = Math.max(fromDist, Math.min(pathLength(path) - 1, along));
+    const { point, angle } = pointOnPath(path, d);
     ctx.save();
     ctx.translate(point.x, point.y);
     ctx.rotate(angle);

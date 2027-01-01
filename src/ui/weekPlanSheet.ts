@@ -256,9 +256,36 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
 
   decisions.append(makeRow.row, resinRow.row, otRow.row, crewRow.row);
 
+  const committedCompact = document.createElement("div");
+  committedCompact.className = "plan-committed-compact";
+  committedCompact.hidden = true;
+
+  function compactCell(labelText: string): { cell: HTMLElement; value: HTMLElement } {
+    const cell = document.createElement("div");
+    cell.className = "plan-committed-cell";
+    const label = document.createElement("span");
+    label.className = "plan-committed-label";
+    label.textContent = labelText;
+    const value = document.createElement("span");
+    value.className = "plan-committed-value tabular";
+    cell.append(label, value);
+    return { cell, value };
+  }
+
+  const compactMake = compactCell("Make");
+  const compactResin = compactCell("Order resin");
+  const compactOt = compactCell("Overtime");
+  const compactCrew = compactCell("Crew");
+  committedCompact.append(
+    compactMake.cell,
+    compactResin.cell,
+    compactOt.cell,
+    compactCrew.cell,
+  );
+
   const outcome = mountWeekPlanOutcome();
 
-  root.append(stockStrip, sheetMeta, decisions, outcome.root);
+  root.append(stockStrip, sheetMeta, decisions, committedCompact, outcome.root);
 
   let planState: SimState | null = null;
   let listener: ((next: SimState) => void) | null = null;
@@ -392,6 +419,7 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
   let lastResinShort = false;
   let lastOtText: string | null = null;
   let splitBarShown = false;
+  let lastSplitScale = -1;
 
   function tweenStockKg(el: HTMLElement, nextKg: number, last: number | null): TweenHandle {
     const from = last ?? nextKg;
@@ -450,8 +478,13 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     const interactive = phase === "week-plan" && !locked;
     const showOutcome = phase === "week-plan" && !locked;
 
+    const playbackLocked = locked && phase === "playback";
+    root.classList.toggle("is-playback-locked", playbackLocked);
     sheetCommitted.hidden = !locked;
     sheetCommitted.classList.toggle("sheet-committed-fade", locked);
+    decisions.hidden = playbackLocked;
+    committedCompact.hidden = !playbackLocked;
+    stockStrip.classList.toggle("is-playback-collapsed", playbackLocked);
 
     const needGrams = resinNeedGrams(state);
     const onHandGrams = state.inventory.resinGrams;
@@ -559,20 +592,24 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
         crewRow.label.title = "";
       }
       if (mold !== null && headcount > 0) {
-        const pct = `${Math.round((moldN / headcount) * 100)}%`;
+        const scale = moldN / headcount;
         crewSplitBar.hidden = false;
         if (!splitBarShown) {
-          crewSplitFillDiv.style.width = "0%";
+          crewSplitFillDiv.style.transform = "scaleX(0)";
           splitBarShown = true;
+          lastSplitScale = 0;
           requestAnimationFrame(() => {
-            crewSplitFillDiv.style.width = pct;
+            crewSplitFillDiv.style.transform = `scaleX(${scale})`;
+            lastSplitScale = scale;
           });
-        } else {
-          crewSplitFillDiv.style.width = pct;
+        } else if (Math.abs(scale - lastSplitScale) > 0.001) {
+          crewSplitFillDiv.style.transform = `scaleX(${scale})`;
+          lastSplitScale = scale;
         }
       } else {
         crewSplitBar.hidden = true;
         splitBarShown = false;
+        lastSplitScale = -1;
       }
     }
 
@@ -585,6 +622,13 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     setRowLocked(locked, resinRow.controlSlot, resinRow.lockedValue, `${orderKg} kg`);
     setRowLocked(locked, otRow.controlSlot, otRow.lockedValue, overtimeDisplay(state));
     setRowLocked(locked, crewRow.controlSlot, crewRow.lockedValue, crewLockedLabel);
+
+    if (playbackLocked) {
+      compactMake.value.textContent = makeLockedLabel(state);
+      compactResin.value.textContent = `${orderKg} kg`;
+      compactOt.value.textContent = overtimeDisplay(state);
+      compactCrew.value.textContent = crewLockedLabel;
+    }
 
     if (interactive) {
       const displayKits = makeDisplayKits(state);
