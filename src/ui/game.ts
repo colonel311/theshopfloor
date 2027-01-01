@@ -349,6 +349,9 @@ export function mountGame(root: HTMLElement): void {
       dayTimeline = timeline;
       if (timeline && priorTick >= 0) {
         tickIndex = Math.min(priorTick, playbackTickCount(timeline) - 1);
+        tickProgress = prefersReducedMotion()
+          ? 1
+          : Math.min(1, accumulator / msPerHour);
       }
       weekPlanSheet.sync(state, phase);
       paint();
