@@ -127,3 +127,15 @@ export { rawInventoryUnits } from "./costing";
 export { unitsToCents } from "./money";
 export type { FloorView, DebugView } from "./views";
 export type { SimState, StrategyId, MonthClose, PendingCrewPlan, PendingOvertimePlan } from "./types";
+export {
+  SAVE_FORMAT_VERSION,
+  deserializeGame,
+  deserializeSimState,
+  industryForId,
+  parsePersistedGame,
+  persistGameThroughJson,
+  serializeGame,
+  serializeSimState,
+  validatePersistedGameV1,
+} from "./persistence";
+export type { PersistedGameV1, PersistedSimV1 } from "./persistence";

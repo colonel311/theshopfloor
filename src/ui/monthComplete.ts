@@ -5,6 +5,7 @@ export interface MonthEndReviewPanel {
   readonly root: HTMLElement;
   show(state: SimState): void;
   hide(): void;
+  onNewGame(handler: () => void): void;
 }
 
 /** @deprecated Use MonthEndReviewPanel */
@@ -29,8 +30,16 @@ export function mountMonthEndReviewPanel(): MonthEndReviewPanel {
 
   const readiness = document.createElement("p");
 
-  card.append(headline, weeksList, summary, readiness);
+  const newGame = document.createElement("button");
+  newGame.type = "button";
+  newGame.className = "btn-primary";
+  newGame.textContent = "New seed";
+
+  card.append(headline, weeksList, summary, readiness, newGame);
   root.append(card);
+
+  let newGameHandler: (() => void) | null = null;
+  newGame.addEventListener("click", () => newGameHandler?.());
 
   function render(view: MonthEndPhysicalView): void {
     headline.textContent = view.monthScheduleMet
@@ -45,7 +54,9 @@ export function mountMonthEndReviewPanel(): MonthEndReviewPanel {
       addFact(
         weeksList,
         `Week ${row.weekNumber}`,
-        row.scheduleMet ? `${row.shippedKits} of ${row.dueKits}` : `${row.shippedKits} of ${row.dueKits}, missed ${row.missKits}`,
+        row.scheduleMet
+          ? `${row.shippedKits} of ${row.dueKits}`
+          : `${row.shippedKits} of ${row.dueKits}, missed ${row.missKits}`,
       );
     }
 
@@ -75,6 +86,9 @@ export function mountMonthEndReviewPanel(): MonthEndReviewPanel {
     },
     hide() {
       root.hidden = true;
+    },
+    onNewGame(handler) {
+      newGameHandler = handler;
     },
   };
 }
