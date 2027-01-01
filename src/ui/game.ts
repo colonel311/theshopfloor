@@ -376,6 +376,8 @@ export function mountGame(root: HTMLElement): void {
     tickProgress = 0;
     accumulator = 0;
     overtimeDimOn = false;
+    displayModel = null;
+    targetModel = null;
   }
 
   /** Applies floor tweak to the day-start state and recomputes the day through the engine. */
