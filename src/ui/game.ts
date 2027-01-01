@@ -165,6 +165,29 @@ export function mountGame(root: HTMLElement): void {
   let targetModel: FloorRenderModel | null = null;
   let modelBlendStart = 0;
 
+  function floorRenderModelsEqual(a: FloorRenderModel, b: FloorRenderModel): boolean {
+    return (
+      a.beltSpeed === b.beltSpeed &&
+      a.moldQueue === b.moldQueue &&
+      a.packQueue === b.packQueue &&
+      a.shipStack === b.shipStack &&
+      a.scrapCount === b.scrapCount &&
+      a.reworkCount === b.reworkCount &&
+      a.returnsCount === b.returnsCount &&
+      a.resinHopperFill === b.resinHopperFill &&
+      a.warehouseFill === b.warehouseFill &&
+      a.wear === b.wear &&
+      a.crewAtMold === b.crewAtMold &&
+      a.crewAtPack === b.crewAtPack &&
+      a.downtimeFlash === b.downtimeFlash &&
+      a.moldBeltFactor === b.moldBeltFactor &&
+      a.resinForcedEmpty === b.resinForcedEmpty &&
+      a.packPileKits === b.packPileKits &&
+      a.bottleneck === b.bottleneck &&
+      a.hourStatus === b.hourStatus
+    );
+  }
+
   function easeOutCubic(t: number): number {
     return 1 - (1 - t) ** 3;
   }
@@ -188,7 +211,7 @@ export function mountGame(root: HTMLElement): void {
       targetModel = next;
       return;
     }
-    if (targetModel && JSON.stringify(next) === JSON.stringify(targetModel)) {
+    if (targetModel && floorRenderModelsEqual(targetModel, next)) {
       return;
     }
     displayModel = blendedModel(now);
@@ -732,7 +755,7 @@ export function mountGame(root: HTMLElement): void {
     if (now - modelBlendStart >= blendMs) {
       return false;
     }
-    return JSON.stringify(displayModel) !== JSON.stringify(targetModel);
+    return !floorRenderModelsEqual(displayModel, targetModel);
   }
 
   function needsContinuousCanvas(now: number): boolean {

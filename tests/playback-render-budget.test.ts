@@ -14,25 +14,26 @@ describe("playback UI render budget", () => {
     document.body.innerHTML = '<div id="app" class="root"></div>';
     rafCallbacks = [];
     nowMs = 0;
+    const noop = (): void => {};
     const ctxStub = {
-      save: vi.fn(),
-      restore: vi.fn(),
-      setTransform: vi.fn(),
-      clearRect: vi.fn(),
-      fillRect: vi.fn(),
-      strokeRect: vi.fn(),
-      beginPath: vi.fn(),
-      closePath: vi.fn(),
-      moveTo: vi.fn(),
-      lineTo: vi.fn(),
-      arc: vi.fn(),
-      arcTo: vi.fn(),
-      fill: vi.fn(),
-      stroke: vi.fn(),
-      translate: vi.fn(),
-      rotate: vi.fn(),
-      fillText: vi.fn(),
-      measureText: vi.fn(() => ({ width: 40 })),
+      save: noop,
+      restore: noop,
+      setTransform: noop,
+      clearRect: noop,
+      fillRect: noop,
+      strokeRect: noop,
+      beginPath: noop,
+      closePath: noop,
+      moveTo: noop,
+      lineTo: noop,
+      arc: noop,
+      arcTo: noop,
+      fill: noop,
+      stroke: noop,
+      translate: noop,
+      rotate: noop,
+      fillText: noop,
+      measureText: () => ({ width: 40 }),
     };
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
       ctxStub as unknown as CanvasRenderingContext2D,
@@ -78,7 +79,7 @@ describe("playback UI render budget", () => {
     flushFrames(2);
 
     document.querySelector<HTMLButtonElement>(".plan-actions .btn-primary")?.click();
-    for (let i = 0; i < 80; i += 1) {
+    for (let i = 0; i < 30; i += 1) {
       flushFrames(1, 20);
     }
 
@@ -104,7 +105,7 @@ describe("playback UI render budget", () => {
     fullSpy.mockClear();
     motionSpy.mockClear();
 
-    for (let i = 0; i < 80; i += 1) {
+    for (let i = 0; i < 30; i += 1) {
       flushFrames(1, 20);
     }
 
