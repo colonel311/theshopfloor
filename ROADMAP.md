@@ -397,7 +397,7 @@ Forge queue in dependency order (one PR per row). Detail gates for **v0.6a**–*
 | v0.6b — Balance pass | Pace/changeover/scrap/schedule economics and starvation thresholds. | No | |
 | v0.6c — Visual polish | Floor readability and mobile portrait. | Yes | Includes automatic rule checks (week plan lock, OT blocks, supply lead time). |
 | v0.6d — Accessibility + optional sound | Colorblind-safe reds/greens; muteable cues. | No | |
-| **Alive pass** | **Floor option 1 — bigger live floor** (Patrick, 2026-12-31). Bottleneck zoom (camera + minimap) queued after. Foreman cast and week report card dropped (too generated). | Yes — motion, sound, copy | Forge: read-only sim projections only (see slice). **After** v0.6d; **before** public demo package. |
+| **Alive pass — bigger live floor** | **Floor option 1 — bigger live floor** (Patrick, 2026-12-31). | Yes — motion, sound, copy | **Shipped** on `main` (PR **#35**, merged **2027-01-01**). Foreman cast and week report card dropped (too generated). **Next visual:** bottleneck zoom + minimap (Kiln). |
 | v0.6f — Public demo package | README, screenshot/GIF, live link; v0.6 milestone gate. | No | |
 
 Lettered slices (one PR each):
@@ -418,9 +418,9 @@ Stop for review.
 
 Stop for review.
 
-#### Alive pass
+#### Alive pass — bigger live floor
 
-**Status:** **Floor option 1 — bigger live floor** (Patrick, 2026-12-31). Kiln draws a denser animated floor from hourly playback; **bottleneck zoom** (camera focus + minimap) is the next queued slice after sim hooks land. **Dropped:** foreman dialog (candidate B) and week report card (candidate C) — too generated for the tone we want.
+**Status:** **Shipped** — merged to `main` **2027-01-01** (PR **#35**). Kiln denser animated floor from hourly playback (floor option 1, Patrick 2026-12-31). **Next visual slice:** **bottleneck zoom + minimap** (Kiln) — camera focus on the limiting station. **Dropped:** foreman dialog (candidate B) and week report card (candidate C) — too generated for the tone we want.
 
 **Milestone rules:** Golden month **21** unchanged. All Alive sim output is a **read-only projection** of existing state (no new ledger postings, no golden or harness changes).
 
