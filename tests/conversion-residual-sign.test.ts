@@ -3,7 +3,6 @@ import { miniaturesIndustry } from "../src/data/miniatures";
 import { simulateMonth } from "../src/sim";
 import { conversionResidualUnitsOnLedger } from "../src/sim/conversionPosting";
 import { asUnits } from "../src/sim/money";
-import type { AccountId, LedgerState } from "../src/sim/types";
 
 function industry1667SevenMinutes() {
   let industry = structuredClone(miniaturesIndustry);
@@ -22,41 +21,24 @@ function industry1667SevenMinutes() {
   return industry;
 }
 
-function signedResidualOnConversion(ledger: LedgerState, account: AccountId): number {
-  let units = 0;
-  for (const journal of ledger.journals) {
-    if (!journal.memo.startsWith("Apply conversion")) {
-      continue;
-    }
-    for (const line of journal.lines) {
-      if (line.account === account) {
-        units += line.debitUnits - line.creditUnits;
-      }
-    }
-  }
-  return units;
-}
-
-describe("conversion residual sign", () => {
-  it("matches debit-minus-credit on variance lines (credit residuals are negative)", () => {
+describe("Apply conversion absorption", () => {
+  it("posts no incurred rounding lines on conversion journals (1667 / 7 min)", () => {
     const month = simulateMonth(21, "schedule-true", industry1667SevenMinutes());
-  const account = "laborEfficiencyVariance" as const;
-  const signed = signedResidualOnConversion(month.ledger, account);
-  expect(signed).toBeLessThan(0);
-  expect(conversionResidualUnitsOnLedger(month.ledger, account)).toBe(asUnits(signed));
-
-    let creditsOnly = 0;
-    for (const journal of month.ledger.journals) {
-      if (!journal.memo.startsWith("Apply conversion")) {
-        continue;
-      }
+    const conversions = month.ledger.journals.filter((journal) =>
+      journal.memo.startsWith("Apply conversion"),
+    );
+    expect(conversions.length).toBeGreaterThan(0);
+    for (const journal of conversions) {
       for (const line of journal.lines) {
-        if (line.account === account && line.creditUnits > 0) {
-          creditsOnly += line.creditUnits;
+        if (
+          line.account === "laborEfficiencyVariance" ||
+          line.account === "variableOhSpendingVariance" ||
+          line.account === "fixedOhControl"
+        ) {
+          expect.fail(`unexpected incurred line on ${journal.memo}`);
         }
       }
     }
-    expect(creditsOnly).toBeGreaterThan(0);
-    expect(conversionResidualUnitsOnLedger(month.ledger, account)).not.toBe(creditsOnly);
+    expect(conversionResidualUnitsOnLedger(month.ledger, "laborEfficiencyVariance")).toBe(asUnits(0));
   });
 });

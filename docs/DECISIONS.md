@@ -10,13 +10,17 @@ Dec 31, 2026: Patrick closed #12; zoom-out rebuilt fresh as a v0.6 slice.
 
 Dec 31, 2026: Alive pass added; A/B/C are candidates until Patrick picks.
 
-## LOCKED: Rounding residuals post only to variance accounts; never equity. (2026-12-31)
+## LOCKED: Rounding residuals post only to the incurred account of the cost driver; absorption stays standard × qty. (2026-12-31, Patrick)
 
-A rounding residual is the leftover from making a journal balance to the cent. It may post only to a named variance account: material price, material usage, labor rate, labor efficiency, variable overhead spending, variable overhead efficiency, fixed overhead spending, or fixed overhead volume. It must never post to equity, retained earnings, cash, inventory, payables, receivables, payroll, applied overhead, or absorbed overhead.
+Rounding residuals post only to the incurred (actual) account of the cost driver that caused them, and reach P&L in the period. Absorption stays exactly at standard × quantity. Never equity, retained earnings, inventory, or applied/absorbed overhead.
 
-Apply conversion keeps one line each for labor applied, variable overhead applied, and fixed overhead absorbed. If those rounded cents do not balance, the residual units move onto a variance line in that same journal. Labor rounding goes to labor efficiency, because conversion posts standard labor and the labor-rate variance is recognized later from actual pay. Variable overhead rounding goes to variable overhead spending. Fixed overhead rounding goes to fixed overhead volume. If more than one component rounded, the residual goes to the component whose remainder matches the journal drift and sits farthest from a whole cent.
+**Apply conversion:** WIP debit and applied/absorbed credits at exactly standard × quantity per driver (labor applied, variable overhead applied, fixed overhead absorbed). No residual line on Apply conversion. WIP cents true up to the sum of per-driver standard cents; applied unit totals stay card × cumulative good kits.
 
-Month-end statements read journal cents on each variance account after applied overhead is cleared and rate/spending splits run. Before the labor-rate split, conversion rounding on `Apply conversion` journals is removed from the efficiency balance using the signed unit net on the variance line (debit minus credit) so credit residuals are negative. Rework completions do not post applied overhead; they book payroll to labor efficiency and move returned-goods standard cost to finished goods only.
+**Cross-foot on applied at month-end:** When journal cents on applied drivers differ from `unitsToCents(card × qty)` because of per-line cent sums, month-end close posts the difference to the incurred account for that driver (labor efficiency, variable overhead spending) before applied is cleared. Applied units are unchanged.
+
+**Payroll and VOH cash:** Cent drift on Pay payroll and Variable overhead incurred posts to labor efficiency and variable overhead spending variance respectively.
+
+Allowed incurred targets are listed in `ROUNDING_RESIDUAL_ACCOUNTS` in `src/sim/ledger.ts`. Replaces the Dec 27 variance-on-conversion rule.
 
 ## Overtime undo before Run week (2026-12-29)
 

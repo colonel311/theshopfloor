@@ -32,7 +32,9 @@ function journalAllowsAppliedOverhead(memo: string): boolean {
   return (
     memo.startsWith("Apply conversion") ||
     memo.startsWith("Clear ") ||
-    memo === "Close fixed overhead"
+    memo === "Close fixed overhead" ||
+    memo === "Labor applied cent foot" ||
+    memo === "Variable overhead applied cent foot"
   );
 }
 

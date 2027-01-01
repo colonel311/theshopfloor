@@ -148,16 +148,13 @@ export function journalImbalance(entry: JournalEntry): Units {
   return asUnits(debitUnits - creditUnits);
 }
 
-/** Only these accounts may receive a rounding residual. Equity is never on this list. */
+/** Incurred (actual) accounts that may receive a cent rounding plug. Equity is never on this list. */
 export const ROUNDING_RESIDUAL_ACCOUNTS: readonly AccountId[] = [
   "materialPriceVariance",
   "materialUsageVariance",
-  "laborRateVariance",
   "laborEfficiencyVariance",
   "variableOhSpendingVariance",
-  "variableOhEfficiencyVariance",
-  "fixedOhSpendingVariance",
-  "fixedOhVolumeVariance",
+  "fixedOhControl",
 ];
 
 export function assertRoundingResidualAccount(account: AccountId): void {

@@ -36,6 +36,7 @@ import {
   standardCostCard,
 } from "./costing";
 import {
+  assertRoundingResidualAccount,
   balances,
   credit,
   debit,
@@ -84,10 +85,11 @@ import {
   inventoryRollforwardFromLedger,
   pnlFromLedger,
 } from "./statements";
-import { buildConversionJournalLines, conversionResidualUnitsOnLedger } from "./conversionPosting";
+import { buildConversionJournalLines } from "./conversionPosting";
 import { buildDayTimeline, type ProduceDayTimelineInputs } from "./dayTimeline";
 import type {
   Invoice,
+  LedgerState,
   PeriodActuals,
   ProductionLimiter,
   SimDayDiagnostic,
@@ -1006,7 +1008,7 @@ function payPayroll(state: SimState): SimState {
     ledger: post(state.ledger, state.clock.dayNumber, "Pay payroll", "payroll", [
       debit("accruedPayroll", accruedUnits),
       credit("cash", cashUnits),
-      debit("laborRateVariance", subUnits(cashUnits, accruedUnits)),
+      debit("laborEfficiencyVariance", subUnits(cashUnits, accruedUnits)),
     ]),
   };
 }
@@ -1172,35 +1174,90 @@ function shippedCogsUnits(ledger: SimState["ledger"]): number {
   return units;
 }
 
+/** Post labor applied cross-foot cents to labor efficiency; offset on rate variance until rate split. */
+function postLaborAppliedCentFootToEfficiency(
+  ledger: LedgerState,
+  day: number,
+  appliedUnits: Units,
+  openAppliedCents: number,
+): LedgerState {
+  const centFoot = unitsToCents(appliedUnits) + openAppliedCents;
+  if (centFoot === 0) {
+    return ledger;
+  }
+  assertRoundingResidualAccount("laborEfficiencyVariance");
+  const chunk = asUnits(Math.abs(centFoot) * 100);
+  if (centFoot < 0) {
+    return post(ledger, day, "Labor applied cent foot", "close", [
+      debit("laborEfficiencyVariance", chunk),
+      credit("laborRateVariance", chunk),
+    ]);
+  }
+  return post(ledger, day, "Labor applied cent foot", "close", [
+    debit("laborRateVariance", chunk),
+    credit("laborEfficiencyVariance", chunk),
+  ]);
+}
+
+function postVohAppliedCentFootToSpending(
+  ledger: LedgerState,
+  day: number,
+  appliedUnits: Units,
+  openAppliedCents: number,
+): LedgerState {
+  const centFoot = unitsToCents(appliedUnits) + openAppliedCents;
+  if (centFoot === 0) {
+    return ledger;
+  }
+  assertRoundingResidualAccount("variableOhSpendingVariance");
+  const chunk = asUnits(Math.abs(centFoot) * 100);
+  if (centFoot < 0) {
+    return post(ledger, day, "Variable overhead applied cent foot", "close", [
+      debit("variableOhSpendingVariance", chunk),
+      credit("variableOhEfficiencyVariance", chunk),
+    ]);
+  }
+  return post(ledger, day, "Variable overhead applied cent foot", "close", [
+    debit("variableOhEfficiencyVariance", chunk),
+    credit("variableOhSpendingVariance", chunk),
+  ]);
+}
+
 function postCloseAdjustments(state: SimState): SimState {
   const bals = balances(state.ledger);
   const appliedLabor = negateUnits(bals.laborApplied);
   const appliedVoh = negateUnits(bals.variableOhApplied);
-  const actualLabor = subUnits(
-    bals.laborEfficiencyVariance,
-    conversionResidualUnitsOnLedger(state.ledger, "laborEfficiencyVariance"),
-  );
-  const actualVoh = subUnits(
-    bals.variableOhSpendingVariance,
-    conversionResidualUnitsOnLedger(state.ledger, "variableOhSpendingVariance"),
-  );
-  const laborRate = subUnits(actualLabor, state.actuals.laborAtStandardRateUnits);
-  const vohSpend = subUnits(actualVoh, state.actuals.vohStandardOnActualUnits);
+  const laborRate = subUnits(bals.laborEfficiencyVariance, state.actuals.laborAtStandardRateUnits);
+  const vohSpend = subUnits(bals.variableOhSpendingVariance, state.actuals.vohStandardOnActualUnits);
 
   let ledger = state.ledger;
   const day = state.clock.dayNumber;
-  const openCents = journalCentBalances(ledger);
+  let openCents = journalCentBalances(ledger);
+  ledger = postLaborAppliedCentFootToEfficiency(
+    ledger,
+    day,
+    appliedLabor,
+    openCents.laborApplied ?? 0,
+  );
+  openCents = journalCentBalances(ledger);
   ledger = post(ledger, day, "Clear labor applied", "close", [
     ...centPreservingLegs("laborApplied", appliedLabor, -(openCents.laborApplied ?? 0)),
     ...centPreservingLegs("laborEfficiencyVariance", -appliedLabor, openCents.laborApplied ?? 0),
   ]);
   const afterLabor = journalCentBalances(ledger);
+  ledger = postVohAppliedCentFootToSpending(
+    ledger,
+    day,
+    appliedVoh,
+    afterLabor.variableOhApplied ?? 0,
+  );
+  const afterVohFlush = journalCentBalances(ledger);
   ledger = post(ledger, day, "Clear variable overhead applied", "close", [
-    ...centPreservingLegs("variableOhApplied", appliedVoh, -(afterLabor.variableOhApplied ?? 0)),
+    ...centPreservingLegs("variableOhApplied", appliedVoh, -(afterVohFlush.variableOhApplied ?? 0)),
     ...centPreservingLegs(
       "variableOhSpendingVariance",
       -appliedVoh,
-      afterLabor.variableOhApplied ?? 0,
+      afterVohFlush.variableOhApplied ?? 0,
     ),
   ]);
   ledger = post(ledger, day, "Recognize labor rate variance", "close", [
