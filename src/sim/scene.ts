@@ -113,26 +113,29 @@ function zoomProgressInputsAllowed(
   scene: ZoomScene,
   input: PlayerInputId,
 ): boolean {
-  if (state.finished || state.clock.dayIndex > 0) {
+  if (state.finished) {
     return false;
   }
   const atWeekStart = !isWeekPlanLocked(state);
   if (input === "zoom.investHabit" || input === "zoom.hireShiftLead") {
-    return atWeekStart && (scene === "week" || !weeklyZoomUnlocked(state.zoomProgress));
+    if (!atWeekStart) {
+      return false;
+    }
+    return scene === "week" || !weeklyZoomUnlocked(state.zoomProgress);
   }
   if (input === "zoom.zoomIn") {
     return (
-      atWeekStart === false &&
-      scene === "week" &&
+      isMidWeek(state) &&
       weeklyZoomUnlocked(state.zoomProgress) &&
-      state.zoomProgress.playbackScene === "week"
+      state.zoomProgress.playbackScene === "week" &&
+      scene === "week"
     );
   }
   if (input === "zoom.zoomOut") {
     return (
-      scene === "day" &&
       weeklyZoomUnlocked(state.zoomProgress) &&
-      state.zoomProgress.playbackScene === "day"
+      state.zoomProgress.playbackScene === "day" &&
+      scene === "day"
     );
   }
   return false;

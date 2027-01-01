@@ -25,7 +25,6 @@ interface ZoomProgressState {
   shiftLeadHired: boolean;
   habits: Partial<Record<SystemHabitId, true>>;
   playbackScene: PlaybackZoomScene;
-  zoomInsThisWeek: number;
 }
 ```
 

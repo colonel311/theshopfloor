@@ -1,4 +1,4 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   advanceDay,
   assertBridgeTies,
@@ -6,7 +6,11 @@ import {
   createSim,
   hireShiftLead,
   investSystemHabit,
+  isPlayerInputAllowed,
+  journalImbalance,
+  weeklyZoomUnlocked,
   zoomInToFloor,
+  zoomSceneForPhase,
 } from "../src/sim";
 import type { SimCreateOptions } from "../src/sim";
 import type { PackagingResponseId } from "../src/data/events";
@@ -22,6 +26,11 @@ function assertLedgerTiesOnDay(state: SimState, label: string): void {
   } catch (err) {
     const tie = err instanceof Error ? err.message : String(err);
     throw new Error(`Day ${state.clock.dayNumber} (${label}): ${tie}`);
+  }
+  for (const journal of state.ledger.journals) {
+    if (journalImbalance(journal) !== 0) {
+      throw new Error(`Day ${state.clock.dayNumber} (${label}): journal ${journal.id} not cent-balanced`);
+    }
   }
 }
 
@@ -97,26 +106,24 @@ describe("ledger invariants after every simulated day", () => {
       "v0.6 progression",
       { autoEventDefaults: true },
       (state) => {
-        if (state.clock.dayIndex !== 0) {
-          if (state.clock.dayIndex === 2 && state.clock.weekIndex === 0) {
-            try {
-              return zoomInToFloor(state);
-            } catch {
-              return state;
+        if (state.clock.dayIndex === 0) {
+          let next = state;
+          if (!next.zoomProgress.shiftLeadHired) {
+            next = hireShiftLead(next);
+          }
+          for (const id of habits) {
+            if (!next.zoomProgress.habits[id]) {
+              next = investSystemHabit(next, id);
             }
           }
-          return state;
+          return next;
         }
-        let next = state;
-        if (!next.zoomProgress.shiftLeadHired) {
-          next = hireShiftLead(next);
+        if (state.clock.dayIndex === 2 && state.clock.weekIndex === 0 && weeklyZoomUnlocked(state.zoomProgress)) {
+          const scene = zoomSceneForPhase("playback", state.zoomProgress);
+          expect(isPlayerInputAllowed(state, scene, "zoom.zoomIn")).toBe(true);
+          return zoomInToFloor(state);
         }
-        for (const id of habits) {
-          if (!next.zoomProgress.habits[id]) {
-            next = investSystemHabit(next, id);
-          }
-        }
-        return next;
+        return state;
       },
     );
   });

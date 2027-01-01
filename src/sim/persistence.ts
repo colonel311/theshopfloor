@@ -1,6 +1,7 @@
 import { miniaturesIndustry, type IndustryDef } from "../data/miniatures";
 import { asCents, asUnits } from "./money";
 import type { GamePhase } from "./scene";
+import { sanitizeHabitFlags } from "../data/systemHabits";
 import type { SimState, ZoomProgressState } from "./types";
 import { defaultZoomProgress } from "./zoomProgress";
 
@@ -44,19 +45,15 @@ export function serializeSimState(state: SimState): PersistedSimV1 {
 function coerceZoomProgress(value: unknown): ZoomProgressState {
   if (value && typeof value === "object") {
     const row = value as Record<string, unknown>;
-    const habits =
+    const rawHabits =
       row.habits && typeof row.habits === "object"
         ? (row.habits as ZoomProgressState["habits"])
         : {};
     const playbackScene = row.playbackScene === "week" ? "week" : "day";
     return {
       shiftLeadHired: row.shiftLeadHired === true,
-      habits,
+      habits: sanitizeHabitFlags(rawHabits),
       playbackScene,
-      zoomInsThisWeek:
-        typeof row.zoomInsThisWeek === "number" && Number.isFinite(row.zoomInsThisWeek)
-          ? row.zoomInsThisWeek
-          : 0,
     };
   }
   return defaultZoomProgress();

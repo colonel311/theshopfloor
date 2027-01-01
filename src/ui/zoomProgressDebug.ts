@@ -3,16 +3,17 @@ import { SYSTEM_HABITS } from "../data/systemHabits";
 import {
   hireShiftLead,
   investSystemHabit,
+  isPlayerInputAllowed,
   projectZoomProgress,
   zoomInToFloor,
   zoomOutToBoard,
   type SimState,
 } from "../sim";
-import type { GamePhase, ZoomScene } from "../sim/scene";
+import type { GamePhase, PlayerInputId, ZoomScene } from "../sim/scene";
 
 export interface ZoomProgressDebugMount {
   readonly root: HTMLElement;
-  readonly onChange: (handler: (state: SimState) => void) => void;
+  readonly onChange: (handler: (mutate: (state: SimState) => SimState) => void) => void;
   sync(state: SimState, scene: ZoomScene, phase: GamePhase): void;
 }
 
@@ -25,15 +26,19 @@ export function mountZoomProgressDebug(): ZoomProgressDebugMount {
   const actions = document.createElement("div");
   root.append(line, actions);
 
-  let applyState: ((state: SimState) => void) | null = null;
+  let applyMutate: ((mutate: (state: SimState) => SimState) => void) | null = null;
   let currentState: SimState | null = null;
+  let currentScene: ZoomScene = "day";
 
-  function tryApply(mutate: (state: SimState) => SimState): void {
-    if (!currentState || !applyState) {
+  function tryApply(mutate: (state: SimState) => SimState, input: PlayerInputId): void {
+    if (!currentState || !applyMutate) {
+      return;
+    }
+    if (!isPlayerInputAllowed(currentState, currentScene, input)) {
       return;
     }
     try {
-      applyState(mutate(currentState));
+      applyMutate(mutate);
     } catch {
       /* debug only */
     }
@@ -45,7 +50,7 @@ export function mountZoomProgressDebug(): ZoomProgressDebugMount {
     btn.dataset.habitId = habit.id;
     btn.textContent = habit.label;
     btn.addEventListener("click", () => {
-      tryApply((s) => investSystemHabit(s, habit.id as SystemHabitId));
+      tryApply((s) => investSystemHabit(s, habit.id as SystemHabitId), "zoom.investHabit");
     });
     actions.append(btn);
   }
@@ -55,7 +60,7 @@ export function mountZoomProgressDebug(): ZoomProgressDebugMount {
   hireBtn.dataset.action = "hire-shift-lead";
   hireBtn.textContent = "Hire shift lead";
   hireBtn.addEventListener("click", () => {
-    tryApply(hireShiftLead);
+    tryApply(hireShiftLead, "zoom.hireShiftLead");
   });
 
   const zoomInBtn = document.createElement("button");
@@ -63,7 +68,7 @@ export function mountZoomProgressDebug(): ZoomProgressDebugMount {
   zoomInBtn.dataset.action = "zoom-in";
   zoomInBtn.textContent = "Zoom in";
   zoomInBtn.addEventListener("click", () => {
-    tryApply(zoomInToFloor);
+    tryApply(zoomInToFloor, "zoom.zoomIn");
   });
 
   const zoomOutBtn = document.createElement("button");
@@ -71,7 +76,7 @@ export function mountZoomProgressDebug(): ZoomProgressDebugMount {
   zoomOutBtn.dataset.action = "zoom-out";
   zoomOutBtn.textContent = "Zoom out";
   zoomOutBtn.addEventListener("click", () => {
-    tryApply(zoomOutToBoard);
+    tryApply(zoomOutToBoard, "zoom.zoomOut");
   });
 
   actions.append(hireBtn, zoomInBtn, zoomOutBtn);
@@ -79,28 +84,25 @@ export function mountZoomProgressDebug(): ZoomProgressDebugMount {
   return {
     root,
     onChange(fn) {
-      applyState = fn;
+      applyMutate = fn;
     },
     sync(state, scene, phase) {
       currentState = state;
+      currentScene = scene;
       const view = projectZoomProgress(state);
       const show =
         phase === "week-plan" || phase === "playback" || phase === "week-review";
       root.hidden = !show;
       line.textContent = `Zoom ${view.weeklyZoomUnlocked ? "board on" : "floor only"} · habits ${view.habitCount}/${view.habitsRequired} · lead ${view.shiftLeadHired ? "yes" : "no"} · scene ${scene}`;
-      const weekStart = state.clock.dayIndex === 0 && !state.finished;
       for (const btn of actions.querySelectorAll<HTMLButtonElement>("button[data-habit-id]")) {
         const id = btn.dataset.habitId as SystemHabitId;
-        btn.disabled = !weekStart || Boolean(state.zoomProgress.habits[id]);
+        btn.disabled =
+          !isPlayerInputAllowed(state, scene, "zoom.investHabit") ||
+          Boolean(state.zoomProgress.habits[id]);
       }
-      hireBtn.disabled = !weekStart || state.zoomProgress.shiftLeadHired;
-      zoomInBtn.disabled =
-        phase !== "playback" ||
-        scene !== "week" ||
-        !view.weeklyZoomUnlocked ||
-        state.zoomProgress.playbackScene !== "week";
-      zoomOutBtn.disabled =
-        !view.weeklyZoomUnlocked || state.zoomProgress.playbackScene !== "day";
+      hireBtn.disabled = !isPlayerInputAllowed(state, scene, "zoom.hireShiftLead");
+      zoomInBtn.disabled = !isPlayerInputAllowed(state, scene, "zoom.zoomIn");
+      zoomOutBtn.disabled = !isPlayerInputAllowed(state, scene, "zoom.zoomOut");
     },
   };
 }

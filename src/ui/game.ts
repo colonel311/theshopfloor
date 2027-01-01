@@ -282,7 +282,13 @@ export function mountGame(root: HTMLElement): void {
 
   weekPlanSheet.onChange(apply);
   weekPlanEvents.onChange(apply);
-  zoomProgressDebug.onChange(apply);
+  zoomProgressDebug.onChange((mutate) => {
+    if (phase === "playback" && stateBeforeDay) {
+      applyFloorTweak(mutate);
+      return;
+    }
+    apply(mutate(state));
+  });
 
   function finishDayPlayback(): void {
     const after = stateAfterDay;

@@ -57,6 +57,25 @@ export const SHIFT_LEAD_HIRE = {
 /** Minimum habits before the floor can run under a shift lead at week zoom. */
 export const HABITS_REQUIRED_FOR_WEEKLY_ZOOM = 2;
 
+const HABIT_ID_SET = new Set<SystemHabitId>(SYSTEM_HABITS.map((item) => item.id));
+
+export function isSystemHabitId(id: string): id is SystemHabitId {
+  return HABIT_ID_SET.has(id as SystemHabitId);
+}
+
+/** Drops unknown habit keys from saves so they cannot count toward unlock. */
+export function sanitizeHabitFlags(
+  habits: Readonly<Partial<Record<SystemHabitId, true>>>,
+): Readonly<Partial<Record<SystemHabitId, true>>> {
+  const out: Partial<Record<SystemHabitId, true>> = {};
+  for (const key of Object.keys(habits)) {
+    if (isSystemHabitId(key) && habits[key]) {
+      out[key] = true;
+    }
+  }
+  return out;
+}
+
 export function habitDef(id: SystemHabitId): SystemHabitDef {
   const found = SYSTEM_HABITS.find((item) => item.id === id);
   if (!found) {

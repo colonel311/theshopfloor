@@ -139,7 +139,6 @@ export interface ZoomProgressState {
   readonly shiftLeadHired: boolean;
   readonly habits: Readonly<Partial<Record<SystemHabitId, true>>>;
   readonly playbackScene: PlaybackZoomScene;
-  readonly zoomInsThisWeek: number;
 }
 
 export interface CrewState {

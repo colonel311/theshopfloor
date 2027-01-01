@@ -15,7 +15,6 @@ export function defaultZoomProgress(): ZoomProgressState {
     shiftLeadHired: false,
     habits: {},
     playbackScene: "week",
-    zoomInsThisWeek: 0,
   };
 }
 
@@ -132,8 +131,7 @@ export function zoomInToFloor(state: SimState): SimState {
   if (state.zoomProgress.playbackScene === "day") {
     return state;
   }
-  const layer = 1;
-  const cashCents = 6_000 * layer;
+  const cashCents = 6_000;
   const moraleHit = 6;
   const idleMinutes = 45;
   let next = postCashSpend(state, cashCents, "Zoom in to floor", "zoom-in");
@@ -143,7 +141,6 @@ export function zoomInToFloor(state: SimState): SimState {
     zoomProgress: {
       ...next.zoomProgress,
       playbackScene: "day",
-      zoomInsThisWeek: next.zoomProgress.zoomInsThisWeek + 1,
     },
     crew: { ...next.crew, morale },
     actuals: {
@@ -171,12 +168,12 @@ export function resetPlaybackZoomForWeek(state: SimState): SimState {
   if (!weeklyZoomUnlocked(state.zoomProgress)) {
     return {
       ...state,
-      zoomProgress: { ...state.zoomProgress, playbackScene: "day", zoomInsThisWeek: 0 },
+      zoomProgress: { ...state.zoomProgress, playbackScene: "day" },
     };
   }
   return {
     ...state,
-    zoomProgress: { ...state.zoomProgress, playbackScene: "week", zoomInsThisWeek: 0 },
+    zoomProgress: { ...state.zoomProgress, playbackScene: "week" },
   };
 }
 
