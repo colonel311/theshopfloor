@@ -47,6 +47,22 @@ export function emptyLedger(): LedgerState {
   return { journals: [], nextJournal: 1 };
 }
 
+/** Net credit units posted to an account on Apply conversion journals only. */
+export function appliedUnitsFromConversionJournals(ledger: LedgerState, account: AccountId): Units {
+  let units = 0;
+  for (const journal of ledger.journals) {
+    if (!journal.memo.startsWith("Apply conversion")) {
+      continue;
+    }
+    for (const line of journal.lines) {
+      if (line.account === account) {
+        units += line.creditUnits - line.debitUnits;
+      }
+    }
+  }
+  return asUnits(units);
+}
+
 export function post(
   ledger: LedgerState,
   day: number,
@@ -132,16 +148,13 @@ export function journalImbalance(entry: JournalEntry): Units {
   return asUnits(debitUnits - creditUnits);
 }
 
-/** Only these accounts may receive a rounding residual. Equity is never on this list. */
+/** Incurred (actual) accounts that may receive a cent rounding plug. Equity is never on this list. */
 export const ROUNDING_RESIDUAL_ACCOUNTS: readonly AccountId[] = [
   "materialPriceVariance",
   "materialUsageVariance",
-  "laborRateVariance",
   "laborEfficiencyVariance",
   "variableOhSpendingVariance",
-  "variableOhEfficiencyVariance",
-  "fixedOhSpendingVariance",
-  "fixedOhVolumeVariance",
+  "fixedOhControl",
 ];
 
 export function assertRoundingResidualAccount(account: AccountId): void {
