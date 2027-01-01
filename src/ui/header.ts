@@ -41,6 +41,10 @@ export function mountGameHeader(): GameHeader {
         } else {
           dayTimelineLine.hidden = true;
         }
+      } else if (phase === "month-complete") {
+        weekLine.textContent = "Month review";
+        kitsLine.hidden = true;
+        dayTimelineLine.hidden = true;
       } else if (phase === "week-plan") {
         kitsLine.hidden = true;
         dayTimelineLine.hidden = true;
