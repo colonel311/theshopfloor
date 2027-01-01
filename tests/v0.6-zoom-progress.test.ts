@@ -36,6 +36,10 @@ import {
   zoomSceneForPhase,
   scorecardTargetsForTier,
 } from "../src/sim";
+import {
+  isMostlyGreen,
+  weekScorecardFromWeekClose,
+} from "../src/sim/weekScorecard";
 import type { WeekMetricSample } from "../src/sim/weekScorecardMetrics";
 import type { SimState } from "../src/sim";
 
@@ -113,6 +117,41 @@ function earnBoardViaEngine(seed: number): SimState {
     state = runCommittedWeek(state, steadyMakeTarget(state), 0);
   }
   return state;
+}
+
+function commitGreenRecoveryWeek(state: SimState): SimState {
+  let next = applyWeekPlan(state, {
+    makeTarget: "capacity",
+    overtimeMinutes: 600,
+    pace: 1,
+    scrapBias: 0,
+    materialRefillGrams: state.weekPlan.materialRefillGrams,
+    batchKits: state.weekPlan.batchKits,
+    runOrder: state.weekPlan.runOrder,
+  });
+  next = setPendingOvertimeWeeks(next, 1, 600);
+  next = commitPendingOvertimeAtRunWeek(next);
+  next = commitPendingCrewAtRunWeek(setPendingCrewAtMold(next, 3));
+  const days = next.industry.calendar.daysPerWeek;
+  for (let d = 0; d < days; d += 1) {
+    next = advanceDay(next);
+  }
+  return afterMonthPause(next);
+}
+
+function grandfatheredBurnoutBoard(seed: number): SimState {
+  const base = serializeSimState(createSim(seed, "schedule-true"));
+  return deserializeSimState({
+    ...base,
+    zoomProgress: {
+      shiftLeadHired: true,
+      shiftLeadHiredMonthIndex: 0,
+      shiftLeadHiredDayNumber: 1,
+      habits: { "standard-work": true, "visual-board": true },
+      playbackScene: "day",
+      floorBurnout: true,
+    },
+  } as unknown as Parameters<typeof deserializeSimState>[0]);
 }
 
 const OVERDRIVE_PREFIX_STEADY_WEEKS = SCORECARD_ROLLING_WINDOW_WEEKS - 2;
@@ -290,22 +329,31 @@ describe("v0.6 zoom progression (rolling earn board)", () => {
   });
 
   it("grandfathered save with floorBurnout stays on floor", () => {
-    const base = serializeSimState(createSim(12, "schedule-true"));
-    const restored = deserializeSimState({
-      ...base,
-      zoomProgress: {
-        shiftLeadHired: true,
-        shiftLeadHiredMonthIndex: 0,
-        shiftLeadHiredDayNumber: 1,
-        habits: { "standard-work": true, "visual-board": true },
-        playbackScene: "day",
-        floorBurnout: true,
-      },
-    } as unknown as Parameters<typeof deserializeSimState>[0]);
+    const restored = grandfatheredBurnoutBoard(12);
     expect(restored.zoomProgress.boardEarned).toBe(true);
     expect(weeklyZoomUnlocked(restored.zoomProgress)).toBe(true);
     expect(boardSceneAllowed(restored.zoomProgress)).toBe(false);
     expect(zoomSceneForPhase("week-plan", restored.zoomProgress)).toBe("day");
+  });
+
+  it("returns week board when burnout clears while boardEarned stays true", () => {
+    let state = grandfatheredBurnoutBoard(21);
+    expect(state.zoomProgress.boardEarned).toBe(true);
+    expect(state.zoomProgress.floorBurnout).toBe(true);
+    expect(boardSceneAllowed(state.zoomProgress)).toBe(false);
+    let closedGreen = false;
+    for (let attempt = 0; attempt < 5 && state.zoomProgress.floorBurnout; attempt += 1) {
+      state = commitGreenRecoveryWeek(state);
+      const week = state.weekResults.at(-1);
+      expect(week).toBeDefined();
+      if (isMostlyGreen(weekScorecardFromWeekClose(week!))) {
+        closedGreen = true;
+      }
+    }
+    expect(closedGreen).toBe(true);
+    expect(state.zoomProgress.floorBurnout).toBe(false);
+    expect(state.zoomProgress.boardEarned).toBe(true);
+    expect(boardSceneAllowed(state.zoomProgress)).toBe(true);
   });
 
   it("legacy save without shift lead stays locked without boardEarned field", () => {
