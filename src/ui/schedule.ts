@@ -177,7 +177,9 @@ export function mountScheduleStrip(): ScheduleStrip {
         phase === "playback" && (zoomScene === undefined || zoomScene === "day");
       root.classList.toggle("schedule-playback", floorPlayback);
       planActions.classList.toggle("plan-actions-dormant", phase !== "week-plan");
-      eventSummaryHost.hidden = phase !== "week-plan";
+      const showEventSummaries =
+        phase === "week-plan" || (phase === "playback" && zoomScene === "week");
+      eventSummaryHost.hidden = !showEventSummaries;
       pace.classList.toggle("schedule-pace-visible", phase === "playback");
       dockPaceForPlayback(phase === "playback");
       const schedule = view.monthSchedule;

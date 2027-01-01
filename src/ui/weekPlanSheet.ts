@@ -522,16 +522,26 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
       return;
     }
 
-    const locked = isWeekPlanLocked(state) || phase === "playback";
-    const interactive = phase === "week-plan" && !isWeekPlanLocked(state);
-    const showOutcome = phase === "week-plan" && !isWeekPlanLocked(state);
+    const weekBoardPlayback = phase === "playback" && zoomScene === "week";
+    const locked = isWeekPlanLocked(state);
+    const interactive = phase === "week-plan" && !locked;
+    const showOutcome = phase === "week-plan" && !locked;
+    const planReadOnly = locked || weekBoardPlayback;
 
-    root.classList.toggle("is-playback-locked", locked);
-    sheetCommitted.hidden = !locked;
-    sheetCommitted.classList.toggle("sheet-committed-fade", locked);
-    decisions.hidden = locked;
-    committedCompact.hidden = true;
-    stockStrip.classList.toggle("is-playback-collapsed", false);
+    root.classList.toggle("is-playback-locked", weekBoardPlayback || (locked && phase === "playback"));
+    if (weekBoardPlayback) {
+      sheetCommitted.hidden = false;
+      sheetCommitted.classList.add("sheet-committed-fade");
+      decisions.hidden = true;
+      committedCompact.hidden = false;
+      stockStrip.classList.add("is-playback-collapsed");
+    } else {
+      sheetCommitted.hidden = !locked;
+      sheetCommitted.classList.toggle("sheet-committed-fade", locked);
+      decisions.hidden = locked;
+      committedCompact.hidden = true;
+      stockStrip.classList.remove("is-playback-collapsed");
+    }
 
     const needGrams = resinNeedGrams(state);
     const onHandGrams = state.inventory.resinGrams;
@@ -608,12 +618,12 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     const mold =
       playbackCrew !== undefined
         ? playbackCrew.atMold
-        : displayMoldCount(state, locked);
+        : displayMoldCount(state, planReadOnly);
     const crewComplete =
       playbackCrew !== undefined ? true : crewAssignmentComplete(state);
     const headcount = state.crew.headcount;
 
-    if (!crewComplete && !locked) {
+    if (!crewComplete && !planReadOnly) {
       crewReadout.classList.add("is-unassigned");
       crewRow.label.title = "";
       crewSplitBar.hidden = true;
@@ -637,7 +647,7 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
         packTween = tweenCrewCount(crewPackText, (n) => `${n} Pack`, packN, lastPack);
         lastPack = packN;
       }
-      if (crewComplete && mold !== null && !locked) {
+      if (crewComplete && mold !== null && !planReadOnly) {
         crewRow.label.title = crewHintTooltip(state, mold) ?? "";
       } else {
         crewRow.label.title = "";
@@ -658,10 +668,17 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
         ? `${mold} Mold, ${packCount} Pack`
         : "—";
 
-    setRowLocked(locked, makeRow.controlSlot, makeRow.lockedValue, makeLockedLabel(state));
-    setRowLocked(locked, resinRow.controlSlot, resinRow.lockedValue, `${orderKg} kg`);
-    setRowLocked(locked, otRow.controlSlot, otRow.lockedValue, overtimeDisplay(state));
-    setRowLocked(locked, crewRow.controlSlot, crewRow.lockedValue, crewLockedLabel);
+    setRowLocked(planReadOnly, makeRow.controlSlot, makeRow.lockedValue, makeLockedLabel(state));
+    setRowLocked(planReadOnly, resinRow.controlSlot, resinRow.lockedValue, `${orderKg} kg`);
+    setRowLocked(planReadOnly, otRow.controlSlot, otRow.lockedValue, overtimeDisplay(state));
+    setRowLocked(planReadOnly, crewRow.controlSlot, crewRow.lockedValue, crewLockedLabel);
+
+    if (weekBoardPlayback) {
+      compactMake.value.textContent = makeLockedLabel(state);
+      compactResin.value.textContent = `${orderKg} kg`;
+      compactOt.value.textContent = overtimeDisplay(state);
+      compactCrew.value.textContent = crewLockedLabel;
+    }
 
     if (interactive) {
       const displayKits = makeDisplayKits(state);

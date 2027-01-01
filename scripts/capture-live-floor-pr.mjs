@@ -189,28 +189,53 @@ async function main() {
   await logShot(bnWide, "live-floor-pack-bottleneck-1440x900.png", metaWide);
   await bnWide.close();
 
-  await screenshotAt(browser, "live-floor-week-board-playback-390x844.png", 390, 844, async (page) => {
+  async function weekBoardPlaybackSetup(page) {
     await loadWeekBoardFixture(page);
     await placeCrew(page, 0);
     await runWeek(page);
     await page.waitForSelector('.stage[data-zoom-scene="week"].stage-playback', {
       timeout: 15_000,
     });
+  }
+
+  async function logWeekBoardPlan(page, label) {
+    const meta = await page.evaluate(() => {
+      const compact = document.querySelector(".plan-committed-compact");
+      const values = [...document.querySelectorAll(".plan-committed-value")].map(
+        (el) => el.textContent ?? "",
+      );
+      return {
+        scene: document.querySelector(".stage")?.dataset.zoomScene,
+        compactHidden: compact?.hidden ?? true,
+        values,
+        clock: document.querySelector(".day-clock-time")?.textContent ?? "",
+      };
+    });
+    console.log(label, meta);
+    return meta;
+  }
+
+  await screenshotAt(browser, "live-floor-week-board-playback-mon-10am-390x844.png", 390, 844, async (page) => {
+    await weekBoardPlaybackSetup(page);
     await waitForClock(page, "Mon 10:00 AM");
-    const boardVisible = await page.evaluate(
-      () => !document.getElementById("week-board-placeholder")?.hidden,
-    );
-    console.log("week-board playback visible:", boardVisible);
+    await logWeekBoardPlan(page, "week-board Mon 390");
   });
 
-  await screenshotAt(browser, "live-floor-week-board-playback-1440x900.png", 1440, 900, async (page) => {
-    await loadWeekBoardFixture(page);
-    await placeCrew(page, 0);
-    await runWeek(page);
-    await page.waitForSelector('.stage[data-zoom-scene="week"].stage-playback', {
-      timeout: 15_000,
-    });
+  await screenshotAt(browser, "live-floor-week-board-playback-mon-10am-1440x900.png", 1440, 900, async (page) => {
+    await weekBoardPlaybackSetup(page);
     await waitForClock(page, "Mon 10:00 AM");
+    await logWeekBoardPlan(page, "week-board Mon wide");
+  });
+
+  await screenshotAt(browser, "live-floor-week-board-playback-tue-10am-390x844.png", 390, 844, async (page) => {
+    await weekBoardPlaybackSetup(page);
+    await waitForClock(page, "Mon 10:00 AM");
+    const fast = page.locator(".playback button", { hasText: "Fast" });
+    if (await fast.isVisible().catch(() => false)) {
+      await fast.click({ force: true });
+    }
+    await waitForClock(page, "Tue 10:00 AM", 180_000);
+    await logWeekBoardPlan(page, "week-board Tue 390");
   });
 
   const videoCtx = await browser.newContext({
