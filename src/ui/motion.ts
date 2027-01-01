@@ -94,18 +94,18 @@ export function tweenNumber(
     const value = start + (end - start) * eased;
     onFrame(t < 1 ? value : end);
     if (t < 1) {
-      timer = window.setTimeout(tick, FRAME_MS);
+      timer = globalThis.setTimeout(tick, FRAME_MS) as unknown as number;
     } else {
       onDone?.();
     }
   };
 
-  timer = window.setTimeout(tick, 0);
+  timer = globalThis.setTimeout(tick, 0) as unknown as number;
 
   return {
     cancel() {
       cancelled = true;
-      window.clearTimeout(timer);
+      globalThis.clearTimeout(timer);
     },
     retarget(nextTo, nextDuration = durationMs) {
       if (nextTo === end && !cancelled) {
@@ -120,8 +120,8 @@ export function tweenNumber(
       startTime = now;
       dur = nextDuration;
       cancelled = false;
-      window.clearTimeout(timer);
-      timer = window.setTimeout(tick, 0);
+      globalThis.clearTimeout(timer);
+      timer = globalThis.setTimeout(tick, 0) as unknown as number;
     },
   };
 }
