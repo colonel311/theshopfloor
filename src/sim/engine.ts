@@ -5,6 +5,7 @@ import {
   isMonthReviewPending,
   MONTH_PNL_HISTORY_LIMIT,
 } from "./calendar";
+import { isRunActive, resolveRunEndAfterClose } from "./runLifecycle";
 import { log, runWeeklyActors } from "./actors";
 import {
   inlinePackMoldLaborMultiplierFor,
@@ -205,6 +206,7 @@ export function createSim(
     weekResults: [],
     monthClose: null,
     monthPnlHistory: [],
+    runEnd: null,
     finished: false,
     playerOverridesMakeTarget: false,
     playerOverridesOvertime: false,
@@ -259,7 +261,7 @@ export function simulateMonth(
 }
 
 export function advanceDay(state: SimState): SimState {
-  if (isMonthReviewPending(state)) {
+  if (!isRunActive(state) || isMonthReviewPending(state)) {
     return state;
   }
   const hadOvertimeThisWeek = weeklyOvertimeMinutes(state) > 0;
@@ -299,6 +301,9 @@ export function advanceDay(state: SimState): SimState {
 
 /** Leave month summary and start the next calendar month with carried balance sheet. */
 export function continueToNextMonth(state: SimState): SimState {
+  if (!isRunActive(state)) {
+    throw new Error("Run has ended");
+  }
   if (!state.monthClose) {
     throw new Error("No closed month to continue from");
   }
@@ -1226,7 +1231,7 @@ function closeMonth(state: SimState): SimState {
   ) {
     throw new Error("Profit-to-cash bridge does not match the change in cash");
   }
-  return closed;
+  return { ...closed, runEnd: resolveRunEndAfterClose(closed) };
 }
 
 function shippedCogsUnits(ledger: SimState["ledger"]): number {

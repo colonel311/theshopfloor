@@ -1,4 +1,5 @@
 import { isMonthReviewPending } from "./calendar";
+import { isRunActive } from "./runLifecycle";
 import type { SimState, ZoomProgressState } from "./types";
 import { isWeekPlanLocked } from "./weekPlan";
 import { projectFloor, type FloorView } from "./views";
@@ -81,14 +82,14 @@ export function isMidWeek(state: SimState): boolean {
 }
 
 export function floorTweaksAllowed(state: SimState, scene: ZoomScene): boolean {
-  if (isMonthReviewPending(state) || scene !== "day") {
+  if (!isRunActive(state) || isMonthReviewPending(state) || scene !== "day") {
     return false;
   }
   return !isMidWeek(state);
 }
 
 export function weekPlanInputsAllowed(state: SimState, scene: ZoomScene): boolean {
-  if (isMonthReviewPending(state) || isWeekPlanLocked(state)) {
+  if (!isRunActive(state) || isMonthReviewPending(state) || isWeekPlanLocked(state)) {
     return false;
   }
   if (scene === "week") {
@@ -119,7 +120,7 @@ function zoomProgressInputsAllowed(
   scene: ZoomScene,
   input: PlayerInputId,
 ): boolean {
-  if (isMonthReviewPending(state)) {
+  if (!isRunActive(state) || isMonthReviewPending(state)) {
     return false;
   }
   const atWeekStart = !isWeekPlanLocked(state);

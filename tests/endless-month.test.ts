@@ -33,6 +33,7 @@ describe("endless month rollover", () => {
       4720,
     );
     expect(month.finished).toBe(false);
+    expect(month.runEnd).toBeNull();
   });
 
   it("balances the ledger for 14 closed months", () => {

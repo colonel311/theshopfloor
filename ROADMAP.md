@@ -341,7 +341,9 @@ In scope:
 - [ ] Day and Week are visibly different scenes (factory floor vs. scheduling board overlooking it) with a clear zoom transition
 - [ ] Save/load via localStorage; restart with new seed; shareable seed
 
-Out of scope: months 2–12, advisors, prestige, verticalization, idle.
+Out of scope for v0.5 demo scope: full year story, advisors, prestige industries, verticalization, idle. **Month rollover** (months 2+, demand ramp, save carryforward) is pulled forward from the old “months 2–12” line so players can play past the first month while the **six-week zoom-out progression window** (habits → weekly board → management year) has calendar room to land.
+
+**Shipped ahead of v0.5 text (PR #39):** endless month loop, GAAP period close carryforward, `runEnd` hook field (`null` until v0.9c/v0.9d). See [docs/CALENDAR.md](docs/CALENDAR.md).
 
 **Acceptance gate:** A full first month plays start to finish in one phone frame with zero scrolling; greedy build-ahead play visibly starves the floor while schedule-true play stays solvent; no financial information appears anywhere; the ledger underneath reconciles and is ready for the eventual management reveal. Stop for playtest.
 
@@ -710,4 +712,5 @@ Not scheduled. Revisit only through a design decision in the log.
 | 2026-12-29 | **Playability step 3 — week-plan forecast:** `forecastWeek` projects staged plan vs week due on a sim copy (expected scrap, no RNG); week-plan strip shows shipped forecast before Run week. See `docs/DECISIONS.md`. |
 | 2026-12-31 | **Playability step 4 — hourly clock:** `DayTimeline` / `HourTick` decomposition inside `produceDay`; eight playback ticks per day; slowdown reason statuses; not a full hourly sim (golden month unchanged). See `docs/DECISIONS.md`. |
 | 2026-12-31 | **Rounding / absorption (non-GAAP inventory):** Cent residuals flush to the incurred account for the affected cost driver and hit P&L in the period; applied overhead stays at standard × quantity with no conversion variance lines. **Later:** GAAP inventory valuation — Patrick accepted period expensing for now. See `docs/DECISIONS.md`. |
+| 2027-01-01 | **Endless calendar months:** Months roll indefinitely; runs end only on v0.9d insolvency or v0.9c fiscal-year sell/prestige (`runEnd`). Month rollover pulled forward for six-week zoom-out window. See `docs/CALENDAR.md`, `docs/DECISIONS.md`. |
 | 2026-12-28 | **Quality returns (v0.4c):** Returns queue and rework loop tracked per kit (`returns` / `rework` buckets); floor `scrapBias` shifts rework vs scrap routing once the crisis response is chosen (mold scrap rate unchanged). Tuning in `src/data/events.ts`: `qualityReturnRateFromShip` 0.035, response rework shares 0.78 / 0.22 / 0.55, return-rate multipliers 1.0 / 1.12 / 0.82, `qualityReworkMinutesPerKit` 14, `qualityReworkCapacityPerDay` 36. |

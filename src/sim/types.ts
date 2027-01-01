@@ -318,6 +318,9 @@ export interface MonthClose {
 }
 
 /** Locked snapshot appended to history on continue; not the live review object. */
+export type RunEndReason = "insolvent" | "sold" | "prestige";
+export type RunEnd = RunEndReason | null;
+
 export interface ClosedMonthRecord {
   readonly monthIndex: number;
   readonly fiscalYearIndex: number;
@@ -379,6 +382,8 @@ export interface SimState {
   readonly weekResults: readonly WeekResult[];
   readonly monthClose: MonthClose | null;
   readonly monthPnlHistory: readonly ClosedMonthRecord[];
+  /** null while the run continues; v0.9c/v0.9d set insolvent | sold | prestige. */
+  readonly runEnd: RunEnd;
   /** Legacy field; endless runs stay false. */
   readonly finished: boolean;
   readonly playerOverridesMakeTarget: boolean;

@@ -19,16 +19,35 @@ fiscalYearNumber(monthIndex) = fiscalYearIndex + 1    // display
 displayMonthNumber(monthIndex) = monthIndex + 1
 ```
 
+## Endless months
+
+Calendar months roll **forever**. There is **no** stop after month 4, month 12, or any fixed count. A run ends only through roadmap endings (not implemented in the month-rollover slice):
+
+| Ending | Roadmap | When evaluated (future) |
+|--------|---------|-------------------------|
+| Insolvency | v0.9d unsavable plant | **`evaluateRunEndAtMonthClose`** after each month-end close |
+| Sell / prestige | v0.9c exit gate | **`evaluateRunEndAtFiscalYearClose`** after FY close when player holds Year/Company zoom and the year qualifies |
+
+## `runEnd` (`SimState.runEnd`)
+
+```typescript
+type RunEnd = 'insolvent' | 'sold' | 'prestige' | null;
+```
+
+- **`null`** — run continues (only value set in this slice).
+- Non-null blocks `advanceDay` and `continueToNextMonth`; UI will show dignified endings later.
+- Resolved in `resolveRunEndAfterClose` at the end of `closeMonth` (insolvency hook every month; exit hook on fiscal year-end months only).
+
 ## Month loop
 
 1. Four weeks per month (`industry.calendar.weeksPerMonth`).
-2. Last day of week 4: `closeMonth` runs (GAAP period close in `docs/ACCOUNTING_RULES.md`).
-3. `monthClose` holds the locked P&L / cash-flow snapshot for review. The run does **not** end.
-4. Player continues with `continueToNextMonth` (UI: **Next month**). That appends history, clears `monthClose`, bumps `monthIndex`, rebuilds demand schedule, resets period `actuals` and `weekResults`, updates `opening` from balance sheet, and calls `startWeek`.
+2. Last day of week 4: `closeMonth` runs (GAAP period close in `docs/ACCOUNTING_RULES.md`), then `runEnd` hooks (no-op until v0.9).
+3. `monthClose` holds the locked P&L / cash-flow snapshot for review. The calendar does **not** end the run.
+4. Player continues with `continueToNextMonth` (UI: **Next month**) when `runEnd === null`. That appends history, clears `monthClose`, bumps `monthIndex`, rebuilds demand schedule, resets period `actuals` and `weekResults`, updates `opening` from balance sheet, and calls `startWeek`.
 
-`advanceDay` is a no-op while `monthClose !== null` (month summary showing).
+`advanceDay` is a no-op while `monthClose !== null` (month summary showing) or `runEnd !== null`.
 
-There is no game-over flag on month end. `finished` stays `false` for endless play.
+Legacy `finished` stays `false` for active runs.
 
 ## Demand schedule (`src/data/monthDemand.ts`)
 

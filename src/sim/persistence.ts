@@ -84,9 +84,14 @@ export function deserializeSimState(snapshot: PersistedSimV1): SimState {
   };
   const monthPnlHistory = Array.isArray(rest.monthPnlHistory) ? rest.monthPnlHistory : [];
   const finished = false;
+  const runEnd =
+    rest.runEnd === "insolvent" || rest.runEnd === "sold" || rest.runEnd === "prestige"
+      ? rest.runEnd
+      : null;
   return {
     ...rest,
     monthPnlHistory,
+    runEnd,
     finished,
     industry: industryForId(industryId),
     zoomProgress: coerceZoomProgress(rawZoom, rest.clock),
@@ -217,6 +222,15 @@ function validatePersistedSimV1(sim: Record<string, unknown>): void {
     throw new Error("Save sim missing strategy");
   }
   requireBoolean(sim.finished, "Save sim missing finished");
+  if (
+    sim.runEnd !== undefined &&
+    sim.runEnd !== null &&
+    sim.runEnd !== "insolvent" &&
+    sim.runEnd !== "sold" &&
+    sim.runEnd !== "prestige"
+  ) {
+    throw new Error("Save sim invalid runEnd");
+  }
   if (!isRecord(sim.rng) || typeof sim.rng.state !== "number") {
     throw new Error("Save sim missing rng");
   }
@@ -332,6 +346,7 @@ function migrateSaveV1ToV2(blob: PersistedGameAnyVersion): PersistedGameV1 {
     sim: {
       ...(sim as PersistedSimV1),
       monthPnlHistory: Array.isArray(sim.monthPnlHistory) ? sim.monthPnlHistory : [],
+      runEnd: null,
       finished: false,
     },
   };
