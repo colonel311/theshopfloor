@@ -95,6 +95,7 @@ export type {
 export { projectDebug, projectFloor } from "./views";
 export {
   assertMonthEndPhysicalNoMoneyLeak,
+  MONTH_END_PHYSICAL_FIELD_KEYS,
   projectMonthEndPhysical,
 } from "./monthReview";
 export type { MonthEndPhysicalView, MonthWeekPhysicalRow } from "./monthReview";

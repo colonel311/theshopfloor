@@ -28,7 +28,6 @@ export function mountMonthEndReviewPanel(): MonthEndReviewPanel {
   summary.className = "review-facts";
 
   const readiness = document.createElement("p");
-  readiness.className = "month-readiness";
 
   card.append(headline, weeksList, summary, readiness);
   root.append(card);
@@ -58,7 +57,9 @@ export function mountMonthEndReviewPanel(): MonthEndReviewPanel {
     addFact(summary, "Finished on hand", String(view.finishedOnHand));
     addFact(summary, "Resin", `${view.resinKg} kg`);
 
-    readiness.textContent = view.zoomReadiness;
+    const showReadiness = view.zoomReadiness.length > 0;
+    readiness.hidden = !showReadiness;
+    readiness.textContent = showReadiness ? view.zoomReadiness : "";
   }
 
   return {

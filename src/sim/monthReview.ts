@@ -25,8 +25,24 @@ export interface MonthEndPhysicalView {
   readonly zoomReadiness: string;
 }
 
+export const MONTH_END_PHYSICAL_FIELD_KEYS = [
+  "weeks",
+  "totalDueKits",
+  "totalShippedKits",
+  "monthScheduleMet",
+  "monthMissKits",
+  "backlogCarried",
+  "scrapKits",
+  "crewAtMold",
+  "crewAtPack",
+  "crewMorale",
+  "finishedOnHand",
+  "resinKg",
+  "zoomReadiness",
+] as const satisfies readonly (keyof MonthEndPhysicalView)[];
+
 const FINANCIAL_TEXT =
-  /\$|operatingProfit|revenue|payable|receivable|variance|gross margin|cogs|absorption|cash flow|p&l|balance sheet/i;
+  /\$|operatingProfit|profit|revenue|payable|receivable|variance|gross margin|cogs|absorption|cash flow|p&l|balance sheet|\bcash\b/i;
 
 export function assertMonthEndPhysicalNoMoneyLeak(view: MonthEndPhysicalView): void {
   const text = JSON.stringify(view);
@@ -40,9 +56,9 @@ export function projectMonthEndPhysical(state: SimState): MonthEndPhysicalView |
     return null;
   }
   const weeks = state.weekResults.map((row) => weekRow(row));
-  const totalDueKits = weeks.reduce((s, w) => s + w.dueKits, 0);
+  const totalDueKits = state.weekResults.reduce((s, row) => s + row.scheduleKits, 0);
   const totalShippedKits = weeks.reduce((s, w) => s + w.shippedKits, 0);
-  const monthMissKits = Math.max(0, totalDueKits - totalShippedKits);
+  const monthMissKits = state.backlog;
   const view: MonthEndPhysicalView = {
     weeks,
     totalDueKits,
@@ -50,7 +66,7 @@ export function projectMonthEndPhysical(state: SimState): MonthEndPhysicalView |
     monthScheduleMet: monthMissKits === 0,
     monthMissKits,
     backlogCarried: state.backlog,
-    scrapKits: state.weekResults.reduce((s, w) => s + w.scrapKits, 0),
+    scrapKits: state.actuals.scrapKits,
     crewAtMold: state.crew.atMold,
     crewAtPack: state.crew.atPack,
     crewMorale: state.crew.morale,
@@ -76,10 +92,7 @@ function weekRow(row: WeekResult): MonthWeekPhysicalRow {
 function zoomReadinessCopy(state: SimState): string {
   const { starvation } = state;
   if (starvation.level === "starved" || starvation.level === "lean") {
-    return "Keep the schedule before stepping back from the floor. Deliveries and overtime still look tight.";
+    return "Deliveries and overtime still look tight. Keep the schedule before easing up.";
   }
-  if (state.crew.morale < 70) {
-    return "Crew stamina is low. Stabilize the floor before handing work to a shift lead.";
-  }
-  return "The plant manager view is not open yet. The floor and week board still run the month.";
+  return "";
 }
