@@ -61,8 +61,9 @@ interface ScorecardTargetRow {
 ```
 
 - **`scorecardTargetsForTier(tier)`** — clamps to last row.
-- **Ratchet:** after a **mostly-green** week close (lines vs **tier at close**), `scorecardTier + 1` (capped). Forge default: zoom-in does **not** change tier (PR open question: demotion loosens targets).
-- Mid-week reds still use the same tier row via `weekPerformanceScorecard`.
+- **Ratchet:** `scorecardTier + 1` only on **promotion** — player calls `zoomOutToBoard` (day → week). Week closes and steady greens do **not** bump tier. Zoom-in keeps tier (demotion OPEN in PR).
+- Burnout / mid-week reds use `WEEK_SCORECARD_TUNING` only (`weekPerformanceScorecard`, `weekScorecardFromWeekClose`); tier rows apply **only** to rolling unlock averages.
+- Forge toggles in `SCORECARD_PROGRESSION_TUNING`: window length, game-week closes mode, shipped-vs-made ratio cap for rolling schedule.
 
 ## Crew / system progression (not RPG XP)
 

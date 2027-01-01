@@ -102,6 +102,7 @@ export {
   zoomOutToBoard,
 } from "./zoomProgress";
 export {
+  SCORECARD_PROGRESSION_TUNING,
   SCORECARD_ROLLING_WINDOW_WEEKS,
   SCORECARD_TARGET_ROWS,
   scorecardTargetsForTier,

@@ -1177,10 +1177,9 @@ function finishWeek(state: SimState): SimState {
     backlog: recorded.backlogOut,
     weekResults: [...state.weekResults, recorded],
   };
-  const tierAtClose = closed.zoomProgress.scorecardTier;
   if (
     closed.zoomProgress.floorBurnout &&
-    isMostlyGreen(weekScorecardFromWeekClose(recorded, tierAtClose))
+    isMostlyGreen(weekScorecardFromWeekClose(recorded))
   ) {
     closed = {
       ...closed,

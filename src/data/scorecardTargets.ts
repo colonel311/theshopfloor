@@ -1,27 +1,44 @@
 export interface ScorecardTargetRow {
-  /** Minimum average shipped/due (rolling) or made/due-pace (mid-week) for schedule green. */
+  /** Minimum rolling average shipped/due for week-board unlock at this tier. */
   readonly schedulePaceFactor: number;
-  /** Maximum average scrap kits / made kits (rolling) or weekly rate for scrap green. */
+  /** Maximum rolling average scrap / made for unlock at this tier. */
   readonly maxScrapRate: number;
 }
 
-/** Tunable: closed weeks in the rolling average window for week-board unlock (with lead + 2 habits). */
-export const SCORECARD_ROLLING_WINDOW_WEEKS = 4;
+/**
+ * Forge toggles for rolling unlock (HOLD — Patrick picks; all unlock logic reads this block).
+ */
+export const SCORECARD_PROGRESSION_TUNING = {
+  /** Closed weeks kept in `recentWeekMetrics` / required before unlock check runs. */
+  rollingWindowWeeks: 4,
+  /**
+   * When true, window = N consecutive sim week closes (first month = 4 weeks → full window
+   * needs the whole month). When false, Patrick may wire alternate counting without code scatter.
+   */
+  rollingWindowUsesGameWeekCloses: true,
+  /**
+   * When true, schedule rolling ratio uses shipped/due (capped at 100% by ship logic).
+   * When false, uses made/due so overdrive production can lift the average above 100%.
+   */
+  capRollingScheduleRatioAtShippedDue: true,
+} as const;
+
+/** @deprecated Use `SCORECARD_PROGRESSION_TUNING.rollingWindowWeeks`. */
+export const SCORECARD_ROLLING_WINDOW_WEEKS = SCORECARD_PROGRESSION_TUNING.rollingWindowWeeks;
 
 /**
- * Per-tier performance scorecard thresholds (kaizen).
- * Row index = `ZoomProgressState.scorecardTier`. Each row is tighter on every line.
+ * Per-tier unlock thresholds (kaizen). Tier rises only on week-board promotion (zoom out).
  */
 export const SCORECARD_TARGET_ROWS: readonly ScorecardTargetRow[] = [
-  // tier 0 — starting career bar (matches legacy WEEK_SCORECARD_TUNING)
+  // tier 0 — starting career bar (matches legacy floor tuning)
   { schedulePaceFactor: 0.92, maxScrapRate: 0.08 },
-  // tier 1 — first kaizen step
+  // tier 1 — first kaizen step after promotion
   { schedulePaceFactor: 0.94, maxScrapRate: 0.075 },
   // tier 2
   { schedulePaceFactor: 0.96, maxScrapRate: 0.07 },
   // tier 3
   { schedulePaceFactor: 0.98, maxScrapRate: 0.065 },
-  // tier 4 — ceiling row for long careers
+  // tier 4 — ceiling
   { schedulePaceFactor: 1.0, maxScrapRate: 0.06 },
 ];
 

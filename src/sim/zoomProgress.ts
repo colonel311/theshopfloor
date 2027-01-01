@@ -23,12 +23,7 @@ import {
   rollingMetricAverages,
   weekCloseMetrics,
 } from "./weekScorecardMetrics";
-import {
-  isMostlyGreen,
-  isMostlyRed,
-  weekPerformanceScorecard,
-  weekScorecardFromWeekClose,
-} from "./weekScorecard";
+import { isMostlyRed, weekPerformanceScorecard } from "./weekScorecard";
 import type { SimState, WeekResult, ZoomProgressState } from "./types";
 
 export function defaultZoomProgress(): ZoomProgressState {
@@ -106,19 +101,21 @@ export function projectZoomProgress(state: SimState) {
   };
 }
 
-/** Week-close history + kaizen tier; does not clear burnout (engine handles that). */
+/** Append rolling week-close metrics only; tier changes on week-board promotion (zoom out). */
 export function applyWeekCloseZoomProgress(
   progress: ZoomProgressState,
   recorded: WeekResult,
 ): ZoomProgressState {
-  const tierAtClose = progress.scorecardTier;
   const sample = weekCloseMetrics(recorded);
   const recentWeekMetrics = appendWeekMetricHistory(progress.recentWeekMetrics, sample);
-  const mostlyGreen = isMostlyGreen(weekScorecardFromWeekClose(recorded, tierAtClose));
-  const scorecardTier = mostlyGreen
-    ? Math.min(maxScorecardTier(), tierAtClose + 1)
-    : tierAtClose;
-  return { ...progress, recentWeekMetrics, scorecardTier };
+  return { ...progress, recentWeekMetrics };
+}
+
+function promoteScorecardTier(progress: ZoomProgressState): ZoomProgressState {
+  return {
+    ...progress,
+    scorecardTier: Math.min(maxScorecardTier(), progress.scorecardTier + 1),
+  };
 }
 
 function assertCanInvest(state: SimState): void {
@@ -269,9 +266,10 @@ export function zoomOutToBoard(state: SimState): SimState {
   if (state.zoomProgress.playbackScene === "week") {
     return state;
   }
+  const promoted = promoteScorecardTier(state.zoomProgress);
   return {
     ...state,
-    zoomProgress: { ...state.zoomProgress, playbackScene: "week" },
+    zoomProgress: { ...promoted, playbackScene: "week" },
   };
 }
 

@@ -1,4 +1,5 @@
 import {
+  SCORECARD_PROGRESSION_TUNING,
   SCORECARD_ROLLING_WINDOW_WEEKS,
   scorecardTargetsForTier,
 } from "../data/scorecardTargets";
@@ -11,7 +12,10 @@ export interface WeekMetricSample {
 
 export function weekCloseMetrics(result: WeekResult): WeekMetricSample {
   const due = result.dueKits;
-  const scheduleRatio = due <= 0 ? 1 : result.shippedKits / due;
+  const scheduleNumerator = SCORECARD_PROGRESSION_TUNING.capRollingScheduleRatioAtShippedDue
+    ? result.shippedKits
+    : result.madeKits;
+  const scheduleRatio = due <= 0 ? 1 : scheduleNumerator / due;
   const made = Math.max(0, result.madeKits);
   const scrapRate = made === 0 ? 0 : result.scrapKits / made;
   return { scheduleRatio, scrapRate };
@@ -21,11 +25,12 @@ export function appendWeekMetricHistory(
   history: readonly WeekMetricSample[],
   sample: WeekMetricSample,
 ): readonly WeekMetricSample[] {
+  const window = SCORECARD_ROLLING_WINDOW_WEEKS;
   const next = [...history, sample];
-  if (next.length <= SCORECARD_ROLLING_WINDOW_WEEKS) {
+  if (next.length <= window) {
     return next;
   }
-  return next.slice(next.length - SCORECARD_ROLLING_WINDOW_WEEKS);
+  return next.slice(next.length - window);
 }
 
 export interface RollingMetricAverages {
@@ -48,8 +53,11 @@ export function rollingMetricAverages(
   return { scheduleRatio, scrapRate, weeksCounted };
 }
 
-/** Rolling window full and each metric average beats current-tier target. */
+/** Rolling window full and each metric average beats current-tier unlock target. */
 export function rollingAverageUnlockSatisfied(progress: ZoomProgressState): boolean {
+  if (!SCORECARD_PROGRESSION_TUNING.rollingWindowUsesGameWeekCloses) {
+    return false;
+  }
   const history = progress.recentWeekMetrics;
   if (history.length < SCORECARD_ROLLING_WINDOW_WEEKS) {
     return false;
