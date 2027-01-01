@@ -98,6 +98,7 @@ The backend is a single persistent simulation of the entire business. It does no
 - Deployable as a static link; playable within 30 seconds of clicking. Readable from a screenshot/GIF.
 - Simulation is data-driven: industries, products, stations, recipes, standards, and events are data, not hard-coded logic. This is what makes verticalization, diversification, and prestige possible later without a rewrite.
 - The accounting must reconcile: inventory rollforward, variance closure, profit-to-cash bridge. An accountant will check.
+- Ledger ties are checked after every simulated day in CI; a failing tie blocks the deploy.
 
 ## Core loop (all versions)
 

@@ -35,7 +35,16 @@ import {
   resinGramsPerKit,
   standardCostCard,
 } from "./costing";
-import { balances, credit, debit, emptyLedger, post, signedBalance } from "./ledger";
+import {
+  balances,
+  credit,
+  debit,
+  emptyLedger,
+  centPreservingLegs,
+  journalCentBalances,
+  post,
+  signedJournalCents,
+} from "./ledger";
 import {
   addCents,
   addUnits,
@@ -427,7 +436,6 @@ function receiveDeliveries(state: SimState): SimState {
       delivery.gramsFilled,
       next.industry.materials[0].standardPriceCentsPerKg,
     );
-    const priceVar = subUnits(actualUnits, stdTxnUnits);
     const invoice: Invoice = {
       id: `ap${delivery.id}`,
       dueDay: next.clock.dayNumber + next.industry.terms.supplierDays,
@@ -436,6 +444,7 @@ function receiveDeliveries(state: SimState): SimState {
     };
     const cause = lastCause(next, "suppliers");
     const nextGrams = next.inventory.resinGrams + delivery.gramsFilled;
+    const priceVar = subUnits(actualUnits, stdTxnUnits);
     let ledger = post(next.ledger, next.clock.dayNumber, "Resin receipt", cause ?? delivery.id, [
       debit("rawInventory", stdTxnUnits),
       debit("materialPriceVariance", priceVar),
@@ -1108,6 +1117,8 @@ function closeMonth(state: SimState): SimState {
   };
   next = postCloseAdjustments(next);
   const pnl = pnlFromLedger(next);
+  const cashFlow = cashFlowFromLedger(next);
+  const bridge = bridgeFromLedger(next, pnl);
   next = closeVariancesToCogs(next);
   next = closeNominalToRetained(next);
 
@@ -1116,8 +1127,8 @@ function closeMonth(state: SimState): SimState {
     starvation: deriveStarvation(next.industry, next.cashCents),
     monthClose: {
       pnl,
-      cashFlow: cashFlowFromLedger(next),
-      bridge: bridgeFromLedger(next, pnl),
+      cashFlow,
+      bridge,
       inventory: inventoryRollforwardFromLedger(next),
       variancesClosed: true,
     },
@@ -1126,14 +1137,17 @@ function closeMonth(state: SimState): SimState {
   assertLedgerTies(closed);
   if (
     closed.monthClose &&
-    unitsToCents(signedBalance("retainedEarnings", balances(closed.ledger).retainedEarnings)) !==
+    signedJournalCents("retainedEarnings", journalCentBalances(closed.ledger).retainedEarnings) !==
       pnl.operatingProfitCents
   ) {
     throw new Error(
       "Displayed profit does not equal retained earnings",
     );
   }
-  if (closed.monthClose && closed.monthClose.bridge.cashFromOperationsCents !== closed.monthClose.cashFlow.changeCents) {
+  if (
+    closed.monthClose &&
+    closed.monthClose.bridge.cashFromOperationsCents !== closed.monthClose.cashFlow.changeCents
+  ) {
     throw new Error("Profit-to-cash bridge does not match the change in cash");
   }
   return closed;
@@ -1150,13 +1164,19 @@ function postCloseAdjustments(state: SimState): SimState {
 
   let ledger = state.ledger;
   const day = state.clock.dayNumber;
+  const openCents = journalCentBalances(ledger);
   ledger = post(ledger, day, "Clear labor applied", "close", [
-    debit("laborApplied", appliedLabor),
-    credit("laborEfficiencyVariance", appliedLabor),
+    ...centPreservingLegs("laborApplied", appliedLabor, -(openCents.laborApplied ?? 0)),
+    ...centPreservingLegs("laborEfficiencyVariance", -appliedLabor, openCents.laborApplied ?? 0),
   ]);
+  const afterLabor = journalCentBalances(ledger);
   ledger = post(ledger, day, "Clear variable overhead applied", "close", [
-    debit("variableOhApplied", appliedVoh),
-    credit("variableOhSpendingVariance", appliedVoh),
+    ...centPreservingLegs("variableOhApplied", appliedVoh, -(afterLabor.variableOhApplied ?? 0)),
+    ...centPreservingLegs(
+      "variableOhSpendingVariance",
+      -appliedVoh,
+      afterLabor.variableOhApplied ?? 0,
+    ),
   ]);
   ledger = post(ledger, day, "Recognize labor rate variance", "close", [
     debit("laborRateVariance", laborRate),
@@ -1169,24 +1189,31 @@ function postCloseAdjustments(state: SimState): SimState {
     credit("variableOhSpendingVariance", vohSplit),
   ]);
 
+  const fohCents = journalCentBalances(ledger);
   const absorbed = negateUnits(balances(ledger).fixedOhAbsorbed);
+  const absorbedCents = -(fohCents.fixedOhAbsorbed ?? 0);
   const actualFoh = balances(ledger).fixedOhControl;
-  const budgetUnits = centsToUnits(asCents(state.industry.standards.monthlyFixedOhCents));
+  const actualFohCents = fohCents.fixedOhControl ?? 0;
+  const budgetCents = state.industry.standards.monthlyFixedOhCents;
+  const budgetUnits = centsToUnits(asCents(budgetCents));
   const spending = subUnits(actualFoh, budgetUnits);
+  const spendingCents = actualFohCents - budgetCents;
   const volume = subUnits(budgetUnits, absorbed);
+  const volumeCents = budgetCents - absorbedCents;
   ledger = post(ledger, day, "Close fixed overhead", "close", [
-    debit("fixedOhAbsorbed", absorbed),
-    debit("fixedOhSpendingVariance", spending),
-    debit("fixedOhVolumeVariance", volume),
-    credit("fixedOhControl", actualFoh),
+    ...centPreservingLegs("fixedOhAbsorbed", absorbed, absorbedCents),
+    ...centPreservingLegs("fixedOhSpendingVariance", spending, spendingCents),
+    ...centPreservingLegs("fixedOhVolumeVariance", volume, volumeCents),
+    ...centPreservingLegs("fixedOhControl", -actualFoh, -actualFohCents),
   ]);
 
   return { ...state, ledger };
 }
 
 function closeVariancesToCogs(state: SimState): SimState {
-  const lines = [];
-  let total = asUnits(0);
+  const lines: ReturnType<typeof credit>[] = [];
+  let totalUnits = 0;
+  let totalCents = 0;
   const accounts = [
     "materialPriceVariance",
     "materialUsageVariance",
@@ -1198,26 +1225,21 @@ function closeVariancesToCogs(state: SimState): SimState {
     "fixedOhVolumeVariance",
   ] as const;
   const bals = balances(state.ledger);
+  const cents = journalCentBalances(state.ledger);
   for (const account of accounts) {
-    const amount = bals[account];
-    if (amount === asUnits(0)) {
+    const unitAmount = bals[account];
+    const centAmount = cents[account] ?? 0;
+    if (unitAmount === asUnits(0) && centAmount === 0) {
       continue;
     }
-    total = addUnits(total, amount);
-    if (amount > asUnits(0)) {
-      lines.push(credit(account, amount));
-    } else {
-      lines.push(debit(account, negateUnits(amount)));
-    }
+    totalUnits += unitAmount;
+    totalCents += centAmount;
+    lines.push(...centPreservingLegs(account, -unitAmount, -centAmount));
   }
   if (lines.length === 0) {
     return state;
   }
-  if (total > asUnits(0)) {
-    lines.push(debit("cogs", total));
-  } else if (total < asUnits(0)) {
-    lines.push(credit("cogs", negateUnits(total)));
-  }
+  lines.push(...centPreservingLegs("cogs", totalUnits, totalCents));
   return {
     ...state,
     ledger: post(state.ledger, state.clock.dayNumber, "Close variances to COGS", "close", lines),
@@ -1226,29 +1248,32 @@ function closeVariancesToCogs(state: SimState): SimState {
 
 function closeNominalToRetained(state: SimState): SimState {
   const bals = balances(state.ledger);
-  const revenue = signedBalance("revenue", bals.revenue);
-  const salesReturns = signedBalance("salesReturns", bals.salesReturns);
-  const cogs = signedBalance("cogs", bals.cogs);
-  const scrapLoss = signedBalance("qualityScrapLoss", bals.qualityScrapLoss);
-  const rent = signedBalance("rentExpense", bals.rentExpense);
-  const other = signedBalance("otherOperatingExpense", bals.otherOperatingExpense);
-  const profit = subUnits(
-    revenue,
-    addUnits(salesReturns, addUnits(cogs, addUnits(scrapLoss, addUnits(rent, other)))),
-  );
-  const lines = [
-    debit("revenue", revenue),
-    credit("salesReturns", salesReturns),
-    credit("cogs", cogs),
-    credit("qualityScrapLoss", scrapLoss),
-    credit("rentExpense", rent),
-    credit("otherOperatingExpense", other),
-  ];
-  if (profit >= asUnits(0)) {
-    lines.push(credit("retainedEarnings", profit));
-  } else {
-    lines.push(debit("retainedEarnings", negateUnits(profit)));
+  const cents = journalCentBalances(state.ledger);
+  const accounts = [
+    "revenue",
+    "salesReturns",
+    "cogs",
+    "qualityScrapLoss",
+    "rentExpense",
+    "otherOperatingExpense",
+  ] as const;
+  const lines: ReturnType<typeof credit>[] = [];
+  let profitUnits = 0;
+  let profitCents = 0;
+  for (const account of accounts) {
+    const unitAmount = bals[account];
+    const centAmount = cents[account] ?? 0;
+    if (unitAmount === asUnits(0) && centAmount === 0) {
+      continue;
+    }
+    profitUnits -= unitAmount;
+    profitCents -= centAmount;
+    lines.push(...centPreservingLegs(account, -unitAmount, -centAmount));
   }
+  if (lines.length === 0) {
+    return state;
+  }
+  lines.push(...centPreservingLegs("retainedEarnings", -profitUnits, -profitCents));
   return {
     ...state,
     ledger: post(state.ledger, state.clock.dayNumber, "Close profit to retained earnings", "close", lines),
