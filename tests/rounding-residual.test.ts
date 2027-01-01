@@ -15,7 +15,23 @@ const CONVERSION_ACCOUNTS: readonly AccountId[] = [
   "fixedOhAbsorbed",
 ];
 
-function residualLines(journal: JournalEntry) {
+const APPLIED_OVERHEAD_ACCOUNTS: readonly AccountId[] = [
+  "laborApplied",
+  "variableOhApplied",
+  "fixedOhAbsorbed",
+];
+
+/** Journals that may legitimately post applied/absorbed overhead lines. */
+function journalAllowsAppliedOverhead(memo: string): boolean {
+  return (
+    memo.startsWith("Apply conversion") ||
+    memo.startsWith("Clear ") ||
+    memo === "Close fixed overhead"
+  );
+}
+
+/** Extra cent-balance lines beyond the conversion posting skeleton. */
+function conversionResidualLines(journal: JournalEntry): JournalEntry["lines"] {
   if (!journal.memo.startsWith("Apply conversion")) {
     return [];
   }
@@ -24,13 +40,22 @@ function residualLines(journal: JournalEntry) {
 
 function assertResidualsStayOnVariances(journals: readonly JournalEntry[], label: string): void {
   for (const journal of journals) {
-    for (const line of residualLines(journal)) {
+    for (const line of conversionResidualLines(journal)) {
       expect(ROUNDING_RESIDUAL_ACCOUNTS, `${label} ${journal.memo}`).toContain(line.account);
       expect(line.account, `${label} ${journal.memo}`).not.toBe("equity");
+    }
+    if (journal.memo === "Opening balances") {
+      continue;
     }
     for (const line of journal.lines) {
       if (line.account === "equity") {
         expect(journal.memo, label).toBe("Opening balances");
+      }
+      if (
+        APPLIED_OVERHEAD_ACCOUNTS.includes(line.account) &&
+        !journalAllowsAppliedOverhead(journal.memo)
+      ) {
+        expect.fail(`${label} ${journal.memo} posted ${line.account} outside conversion/clear/foh close`);
       }
     }
   }

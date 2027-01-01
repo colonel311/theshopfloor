@@ -134,20 +134,7 @@ describe("accounting tie-out", () => {
       }
     }
     expect(variance(month, "laborEfficiency")).toBe(laborEfficiencyCents);
-    let residualCents = 0;
-    for (const journal of month.ledger.journals) {
-      if (!journal.memo.startsWith("Apply conversion")) {
-        continue;
-      }
-      for (const line of journal.lines) {
-        if (line.account === "laborEfficiencyVariance") {
-          residualCents += unitsToCents(line.creditUnits) - unitsToCents(line.debitUnits);
-        }
-      }
-    }
-    expect(variance(month, "laborEfficiency") + residualCents).toBe(
-      unitsToCents(subUnits(standardOnActual, applied)),
-    );
+    expect(variance(month, "laborEfficiency")).toBe(unitsToCents(subUnits(standardOnActual, applied)));
     expect(laborEfficiencyCents).not.toBe(unitsToCents(subUnits(standardOnActual, exact)));
     expectVisiblePnlAddsUp(month);
   });

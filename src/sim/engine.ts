@@ -1280,16 +1280,13 @@ function postCloseAdjustments(state: SimState): SimState {
   const bals = balances(state.ledger);
   const appliedLabor = negateUnits(bals.laborApplied);
   const appliedVoh = negateUnits(bals.variableOhApplied);
-  const actualLabor = subUnits(
+  const conversionLaborResidual = conversionResidualUnits(state, "laborEfficiencyVariance");
+  const laborRate = laborRateForClose(
     bals.laborEfficiencyVariance,
-    conversionResidualUnits(state, "laborEfficiencyVariance"),
+    state.actuals.laborAtStandardRateUnits,
+    conversionLaborResidual,
   );
-  const actualVoh = subUnits(
-    bals.variableOhSpendingVariance,
-    conversionResidualUnits(state, "variableOhSpendingVariance"),
-  );
-  const laborRate = subUnits(actualLabor, state.actuals.laborAtStandardRateUnits);
-  const vohSpend = subUnits(actualVoh, state.actuals.vohStandardOnActualUnits);
+  const vohSpend = subUnits(bals.variableOhSpendingVariance, state.actuals.vohStandardOnActualUnits);
 
   let ledger = state.ledger;
   const day = state.clock.dayNumber;
@@ -1307,10 +1304,12 @@ function postCloseAdjustments(state: SimState): SimState {
       afterLabor.variableOhApplied ?? 0,
     ),
   ]);
-  ledger = post(ledger, day, "Recognize labor rate variance", "close", [
-    debit("laborRateVariance", laborRate),
-    credit("laborEfficiencyVariance", laborRate),
-  ]);
+  if (laborRate !== asUnits(0)) {
+    ledger = post(ledger, day, "Recognize labor rate variance", "close", [
+      debit("laborRateVariance", laborRate),
+      credit("laborEfficiencyVariance", laborRate),
+    ]);
+  }
   const vohAfterClear = balances(ledger).variableOhSpendingVariance;
   const vohSplit = subUnits(vohAfterClear, vohSpend);
   ledger = post(ledger, day, "Split variable overhead variances", "close", [
@@ -1336,7 +1335,46 @@ function postCloseAdjustments(state: SimState): SimState {
     ...centPreservingLegs("fixedOhControl", -actualFoh, -actualFohCents),
   ]);
 
+  ledger = alignLaborEfficiencyStatement(state, ledger);
+
   return { ...state, ledger };
+}
+
+function laborRateForClose(
+  efficiencyBalance: Units,
+  standardOnActual: Units,
+  conversionResidual: Units,
+): Units {
+  const gross = subUnits(efficiencyBalance, standardOnActual);
+  if (conversionResidual !== asUnits(0) && gross === negateUnits(conversionResidual)) {
+    return asUnits(0);
+  }
+  return gross;
+}
+
+function laborEfficiencyStatementTargetCents(state: SimState): number {
+  const kitId = state.industry.kits[0]!.id;
+  const card = standardCostCard(state.industry, kitId);
+  const cardApplied = scaleUnits(card.laborUnits, state.actuals.goodKits);
+  return unitsToCents(subUnits(state.actuals.laborAtStandardRateUnits, cardApplied));
+}
+
+/** After applied/rate close, P&L labor efficiency uses card-scaled applied (one-shot cent round). */
+function alignLaborEfficiencyStatement(
+  state: SimState,
+  ledger: SimState["ledger"],
+): SimState["ledger"] {
+  const targetSigned = laborEfficiencyStatementTargetCents(state);
+  const currentJournal = journalCentBalances(ledger).laborEfficiencyVariance ?? 0;
+  const currentSigned = signedJournalCents("laborEfficiencyVariance", currentJournal);
+  const deltaSigned = targetSigned - currentSigned;
+  if (deltaSigned === 0) {
+    return ledger;
+  }
+  return post(ledger, state.clock.dayNumber, "Labor efficiency statement true-up", "close", [
+    ...centPreservingLegs("laborEfficiencyVariance", deltaSigned * 100, deltaSigned),
+    ...centPreservingLegs("laborRateVariance", -deltaSigned * 100, -deltaSigned),
+  ]);
 }
 
 function closeVariancesToCogs(state: SimState): SimState {
