@@ -1322,6 +1322,7 @@ function closeVariancesToCogs(state: SimState): SimState {
     "variableOhEfficiencyVariance",
     "fixedOhSpendingVariance",
     "fixedOhVolumeVariance",
+    "outsourcePackVariance",
   ] as const;
   const bals = balances(state.ledger);
   const cents = journalCentBalances(state.ledger);

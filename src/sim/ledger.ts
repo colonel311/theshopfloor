@@ -24,6 +24,7 @@ export const ACCOUNT_IDS: readonly AccountId[] = [
   "variableOhEfficiencyVariance",
   "fixedOhSpendingVariance",
   "fixedOhVolumeVariance",
+  "outsourcePackVariance",
   "fixedOhControl",
   "fixedOhAbsorbed",
   "laborApplied",

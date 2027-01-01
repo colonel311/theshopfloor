@@ -11,7 +11,7 @@ Jan 1, 2027 ~10:27 AM ET: Patrick **aligned to recommendations** on `docs/ACCOUN
 - **EX-004:** Rework labor expensed, not re-absorbed — accepted for now.
 - **EX-005:** Returns on arrival, no ASC 606 expected-returns at sale — revisit with management zoom.
 
-**Outsource pack fee** (OpEx vs conversion cost): still **not** an exception; **Decided 2027-01-01** — engine fix tracked in a **separate PR**.
+**Outsource pack fee** (OpEx vs conversion cost): still **not** a GAAP exception; **Decided 2027-01-01** — posts to `outsourcePackVariance` and closes to COGS (**PR #33**).
 
 **EX-001** (Dec 31 rounding residuals) unchanged.
 
@@ -70,6 +70,16 @@ Customer demand stays `monthScheduleKits` `[400, 450, 500, 450]`. Packaging thro
 **Rules:** Timeline is built **inside `produceDay`** from the same day quantities (changeover, maintenance, capacity, resin, pack pool, OT). Regular rows **hours 0–7**; separate **OT rows** (`overtime: true`) at hour 8+ (60 min each, partial last). Minute phases laid in order; kit counts split with largest-remainder. **No parallel sim**, no ledger postings. Rolled scrap splits the day's total (no extra RNG).
 
 **UI:** `formatDayTimelineLine`; Kiln hook `#day-timeline-line`. Playback calls **one real `advanceDay` at day start**, reveals `lastDayTimeline` tick-by-tick against before-state counters, commits after-state on the last tick (`msPerHour` (Normal 1000 ms/hour); OT days run longer in proportion to hour count).
+
+## Outsourced pack fee is conversion variance, not OpEx (2027-01-01)
+
+**Rule:** Per-kit outsource retail packaging fees post to `outsourcePackVariance` (conversion variance → COGS in period), not `otherOperatingExpense`. Inventory carrying value stays standard-only (EX-002); fees are never capitalized into FG/WIP.
+
+**Journal:** Dr `outsourcePackVariance`, Cr `payables` on each `postOutsourcePackFee` accrual.
+
+**P&L:** Fee appears in month variances as `outsourcePack`; gross margin absorbs it; operating expense excludes it. Operating profit for the same physical month matches treating the fee as operating expense, but gross margin is lower by the fee.
+
+Documented in `docs/ACCOUNTING_RULES.md`.
 
 ## Inline-pack slow-burn cost (2026-12-29)
 

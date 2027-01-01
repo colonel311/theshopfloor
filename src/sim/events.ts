@@ -161,7 +161,7 @@ export function postOutsourcePackFee(state: SimState, kits: number): SimState {
       state.clock.dayNumber,
       "Outsourced retail packaging",
       lastCustomerCause(state) ?? "pack-outsource",
-      [debit("otherOperatingExpense", feeUnits), credit("payables", feeUnits)],
+      [debit("outsourcePackVariance", feeUnits), credit("payables", feeUnits)],
     ),
   };
 }

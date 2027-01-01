@@ -94,6 +94,7 @@ describe("accounting tie-out", () => {
       { id: "variableOhEfficiency", amountCents: 95_840 },
       { id: "fixedOhSpending", amountCents: 0 },
       { id: "fixedOhVolume", amountCents: 79_600 },
+      { id: "outsourcePack", amountCents: 0 },
     ]);
     expect(close.inventory.closingInventoryCents).toBe(71_130);
     expect(close.bridge.cashFromOperationsCents).toBe(376_000);
@@ -420,6 +421,55 @@ describe("accounting tie-out", () => {
     expect(example.monthClose?.pnl.grossMarginCents).toBe(3_493_150);
     expect(example.monthClose?.pnl.operatingProfitCents).toBe(3_293_150);
     expectVisiblePnlAddsUp(example);
+  });
+
+  it("books outsource pack fees as conversion variance, not operating expense", () => {
+    const month = simulateMonth(21, "schedule-true", undefined, {
+      autoEventDefaults: true,
+      packagingResponseOverride: "outsource-pack",
+    });
+    const close = month.monthClose;
+    expect(close).not.toBeNull();
+    const fee = month.actuals.packagingFeeCents;
+    expect(fee).toBeGreaterThan(0);
+    expect(variance(month, "outsourcePack")).toBe(fee);
+    expect(balances(month.ledger).otherOperatingExpense).toBe(0);
+    let packFeeFromJournals = 0;
+    for (const journal of month.ledger.journals) {
+      if (journal.memo !== "Outsourced retail packaging") {
+        continue;
+      }
+      for (const line of journal.lines) {
+        if (line.account === "outsourcePackVariance") {
+          packFeeFromJournals += unitsToCents(line.debitUnits);
+        }
+        expect(line.account).not.toBe("otherOperatingExpense");
+      }
+    }
+    expect(packFeeFromJournals).toBe(fee);
+  });
+
+  it("keeps operating profit unchanged vs treating the fee as operating expense", () => {
+    const month = simulateMonth(21, "schedule-true", undefined, {
+      autoEventDefaults: true,
+      packagingResponseOverride: "outsource-pack",
+    });
+    const pnl = month.monthClose?.pnl;
+    expect(pnl).toBeDefined();
+    if (!pnl) {
+      return;
+    }
+    const fee = month.actuals.packagingFeeCents;
+    expect(fee).toBeGreaterThan(0);
+    expect(variance(month, "outsourcePack")).toBe(fee);
+    const grossIfFeeWereBelowMargin = pnl.grossMarginCents + fee;
+    const opexIfFeeWereOperating = pnl.operatingExpenseCents + fee;
+    expect(pnl.operatingProfitCents).toBe(grossIfFeeWereBelowMargin - opexIfFeeWereOperating);
+    expect(pnl.grossMarginCents).toBe(pnl.revenueCents - pnl.cogsStandardCents - pnl.varianceTotalCents);
+    expect(pnl.grossMarginCents + fee).toBeGreaterThan(pnl.grossMarginCents);
+    const trial = trialBalanceTotals(month.ledger);
+    expect(trial.debitUnits).toBe(trial.creditUnits);
+    assertTiedOut(month, "seed 21 outsource-pack");
   });
 
   it("adds up the P&L lines that the debug readout shows", () => {
