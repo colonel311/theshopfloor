@@ -1,8 +1,10 @@
+import { PLAYBACK_MS_PER_HOUR } from "./playbackSpeed";
+
 export interface PlaybackBar {
   readonly root: HTMLElement;
   onPause(handler: () => void): void;
   onPlay(handler: () => void): void;
-  onSpeed(handler: (msPerDay: number) => void): void;
+  onSpeed(handler: (msPerHour: number) => void): void;
   setPlaying(playing: boolean): void;
 }
 
@@ -44,8 +46,8 @@ export function mountPlaybackBar(): PlaybackBar {
     }
   });
 
-  slow.addEventListener("click", () => onSpeedFn?.(1200));
-  fast.addEventListener("click", () => onSpeedFn?.(350));
+  slow.addEventListener("click", () => onSpeedFn?.(PLAYBACK_MS_PER_HOUR.slow));
+  fast.addEventListener("click", () => onSpeedFn?.(PLAYBACK_MS_PER_HOUR.fast));
 
   return {
     root,

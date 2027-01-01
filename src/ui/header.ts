@@ -7,6 +7,7 @@ export interface GameHeader {
     view: FloorView,
     phase: "week-plan" | "playback" | "week-review" | "month-complete",
     weekMadeTarget?: number,
+    playbackTickMs?: number,
   ): void;
 }
 
@@ -28,13 +29,14 @@ export function mountGameHeader(): GameHeader {
 
   return {
     root,
-    update(view, phase, weekMadeTarget) {
+    update(view, phase, weekMadeTarget, playbackTickMs) {
       const weekNum = view.weekIndex + 1;
       weekLine.textContent = `Week ${weekNum} of 4`;
       const kitsTarget = weekMadeTarget ?? view.weekMade;
       if (phase === "playback") {
         kitsLine.classList.remove("header-kits-dormant");
         const due = view.dueKits;
+        const tickMs = playbackTickMs ?? MOTION_MS.count;
         if (lastMade === null) {
           const parsed = readLeadingInt(kitsLine.textContent ?? "");
           lastMade = parsed ?? 0;
@@ -42,9 +44,9 @@ export function mountGameHeader(): GameHeader {
         if (kitsTarget !== lastMade) {
           const from = lastMade;
           if (madeTween) {
-            madeTween.retarget(kitsTarget, MOTION_MS.count);
+            madeTween.retarget(kitsTarget, tickMs);
           } else {
-            madeTween = tweenNumber(from, kitsTarget, MOTION_MS.count, (n) => {
+            madeTween = tweenNumber(from, kitsTarget, tickMs, (n) => {
               kitsLine.textContent = `${Math.round(n)} of ${due} kits`;
             }, () => {
               kitsLine.textContent = `${kitsTarget} of ${due} kits`;

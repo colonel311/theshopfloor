@@ -1,6 +1,6 @@
 /**
- * Record playback demo videos at default speed only (no Fast / Slow).
- * ffmpeg re-encodes to 30fps without changing duration (-r 30 is output frame rate only).
+ * Record playback demo videos at default Normal speed only (no Fast / Slow).
+ * Waits for one full simulated day to finish; ffmpeg does not change duration.
  */
 import { chromium } from "playwright";
 import { execSync } from "node:child_process";
@@ -9,6 +9,7 @@ import path from "node:path";
 
 const BASE = process.env.BASE_URL ?? "http://127.0.0.1:4173/";
 const OUT = "/opt/cursor/artifacts";
+const NORMAL_MS_PER_HOUR = 1000;
 
 async function pause(page, ms) {
   await page.waitForTimeout(ms);
@@ -34,8 +35,15 @@ function toMp4(webmPath, mp4Path) {
   fs.unlinkSync(webmPath);
 }
 
-/** Measures wall-clock ms between consecutive clock text changes during playback. */
-async function measureNormalHourMs(page, sampleHours = 6) {
+/** One simulated day at Normal (not the full week). */
+async function waitForOneDay(page, regularHours, overtimeHours) {
+  await page.waitForSelector(".plan-sheet.is-playback-locked", { timeout: 15_000 });
+  const ticks = regularHours + overtimeHours;
+  await pause(page, ticks * NORMAL_MS_PER_HOUR + 600);
+}
+
+/** Measures wall-clock ms between consecutive clock text changes during Normal playback. */
+async function measureNormalHourMs(page, sampleHours = 8) {
   await page.goto(BASE);
   await pause(page, 700);
   await placeCrew(page);
@@ -49,10 +57,10 @@ async function measureNormalHourMs(page, sampleHours = 6) {
   await page.waitForFunction(
     (prev) => document.querySelector(".day-clock-time")?.textContent !== prev,
     last,
-    { timeout: 15_000 },
+    { timeout: 20_000 },
   );
 
-  for (let i = 0; i < sampleHours; i += 1) {
+  for (let i = 0; i < sampleHours + 2; i += 1) {
     const cur = await page.locator(".day-clock-time").textContent();
     const now = Date.now();
     if (last && cur !== last && samples.length < sampleHours) {
@@ -60,23 +68,26 @@ async function measureNormalHourMs(page, sampleHours = 6) {
     }
     last = cur;
     lastAt = now;
+    if (samples.length >= sampleHours) {
+      break;
+    }
     await page
       .waitForFunction(
         (prev) => document.querySelector(".day-clock-time")?.textContent !== prev,
         last,
-        { timeout: 15_000 },
+        { timeout: 20_000 },
       )
       .catch(() => null);
   }
 
-  const avg = samples.length
-    ? samples.reduce((a, b) => a + b, 0) / samples.length
+  const trimmed = samples.length > 1 ? samples.slice(1) : samples;
+  const avg = trimmed.length
+    ? trimmed.reduce((a, b) => a + b, 0) / trimmed.length
     : null;
-  return { samples, avgMsPerGameHour: avg };
+  return { samples: trimmed, avgMsPerGameHour: avg };
 }
 
-async function recordPlayback(page, w, h, seconds, outfile, withOvertime = false) {
-  await page.setViewportSize({ width: w, height: h });
+async function recordOneDay(page, withOvertime, outfile) {
   await page.goto(BASE);
   await pause(page, 700);
   await placeCrew(page);
@@ -87,9 +98,9 @@ async function recordPlayback(page, w, h, seconds, outfile, withOvertime = false
       await pause(page, 350);
     }
   }
+  const otHours = withOvertime ? 2 : 0;
   await runWeek(page);
-  await page.waitForSelector(".plan-sheet.is-playback-locked", { timeout: 15_000 });
-  await pause(page, seconds * 1000);
+  await waitForOneDay(page, 8, otHours);
 }
 
 async function main() {
@@ -102,10 +113,8 @@ async function main() {
   await measureBrowser.close();
 
   const specs = [
-    { w: 390, h: 844, sec: 12, file: "playback-normal-day-390x844.mp4", ot: false },
-    { w: 1440, h: 900, sec: 12, file: "playback-normal-day-1440x900.mp4", ot: false },
-    { w: 390, h: 844, sec: 14, file: "playback-overtime-day-390x844.mp4", ot: true },
-    { w: 1440, h: 900, sec: 14, file: "motion-week-playback-1440x900.mp4", ot: false },
+    { w: 390, h: 844, file: "playback-normal-day-390x844.mp4", ot: false },
+    { w: 390, h: 844, file: "playback-overtime-day-390x844.mp4", ot: true },
   ];
 
   for (const spec of specs) {
@@ -117,7 +126,7 @@ async function main() {
     });
     const page = await context.newPage();
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await recordPlayback(page, spec.w, spec.h, spec.sec, spec.file, spec.ot);
+    await recordOneDay(page, spec.ot, spec.file);
     const webm = await page.video().path();
     await context.close();
     await browser.close();
@@ -126,8 +135,8 @@ async function main() {
 
   console.log(
     JSON.stringify({
-      playbackSpeed: "Normal (default; Fast and Slow not pressed)",
-      codeDefaultMsPerDay: 650,
+      playbackSpeed: "Normal (default msPerHour 1000; Fast and Slow not pressed)",
+      codeMsPerGameHour: NORMAL_MS_PER_HOUR,
       measuredMsPerGameHourSamples: timing.samples,
       measuredAvgMsPerGameHour: timing.avgMsPerGameHour,
       ffmpegNote: "libx264 -r 30 output fps; no setpts or atempo — duration matches recording",

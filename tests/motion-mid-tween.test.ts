@@ -3,6 +3,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MOTION_MS, readLeadingInt, tweenNumber } from "../src/ui/motion";
+import { PLAYBACK_MS_PER_HOUR } from "../src/ui/playbackSpeed";
 import { mountGameHeader } from "../src/ui/header";
 import { mountPlanStepper } from "../src/ui/planStepper";
 import type { FloorView } from "../src/sim/views";
@@ -83,9 +84,14 @@ describe("motion mid-tween", () => {
       moldingKitId: "trooper",
     } as unknown as FloorView;
     header.update(base, "week-plan");
-    header.update({ ...base, weekMade: 0 }, "playback");
-    header.update({ ...base, weekMade: 80, dayLabel: "Tue" }, "playback");
-    vi.advanceTimersByTime(90);
+    header.update({ ...base, weekMade: 0 }, "playback", 0, PLAYBACK_MS_PER_HOUR.normal);
+    header.update(
+      { ...base, weekMade: 80, dayLabel: "Tue" },
+      "playback",
+      80,
+      PLAYBACK_MS_PER_HOUR.normal,
+    );
+    vi.advanceTimersByTime(500);
     const mid = readLeadingInt(header.root.querySelector(".header-kits")?.textContent ?? "");
     expect(mid).not.toBeNull();
     expect(mid!).toBeGreaterThan(0);

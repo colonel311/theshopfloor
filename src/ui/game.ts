@@ -42,6 +42,7 @@ import { mountStarvationStrip } from "./starvationStrip";
 import { mountWeekBoardPlaceholder } from "./weekBoardPlaceholder";
 import { mountWeekPlanSheet } from "./weekPlanSheet";
 import { MOTION_MS, prefersReducedMotion } from "./motion";
+import { PLAYBACK_MS_PER_HOUR, type PlaybackMsPerHour } from "./playbackSpeed";
 import { applyZoomSceneAttributes, runZoomTransition } from "./zoomTransition";
 
 type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
@@ -49,7 +50,7 @@ type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
 export function mountGame(root: HTMLElement): void {
   let state = createSim(7, "schedule-true");
   let phase: Phase = "week-plan";
-  let msPerDay = 650;
+  let msPerHour: PlaybackMsPerHour | number = PLAYBACK_MS_PER_HOUR.normal;
   let playing = false;
   let lastTick = 0;
   let accumulator = 0;
@@ -59,9 +60,6 @@ export function mountGame(root: HTMLElement): void {
   let stateAfterDay: SimState | null = null;
   let tickIndex = -1;
   let tickProgress = 0;
-  let fastFilling = false;
-  let fastFillStart = 0;
-  let fastFillFromIndex = 0;
   let overtimeDimOn = false;
 
   const shell = mountShell(root);
@@ -129,7 +127,9 @@ export function mountGame(root: HTMLElement): void {
     if (!displayModel || !targetModel) {
       return floorRenderModel(projectFloor(state));
     }
-    const t = easeOutCubic(Math.min(1, (now - modelBlendStart) / MOTION_MS.bar));
+    const blendMs = phase === "playback" ? msPerHour : MOTION_MS.bar;
+    const rawT = Math.min(1, (now - modelBlendStart) / blendMs);
+    const t = phase === "playback" ? rawT : easeOutCubic(rawT);
     if (t >= 1) {
       displayModel = targetModel;
       return targetModel;
@@ -182,7 +182,6 @@ export function mountGame(root: HTMLElement): void {
     tickIndex = -1;
     tickProgress = 0;
     accumulator = 0;
-    fastFilling = false;
     overtimeDimOn = false;
 
     if (state.weekResults.length > resultsBefore) {
@@ -219,24 +218,7 @@ export function mountGame(root: HTMLElement): void {
     tickIndex = 0;
     tickProgress = 0;
     accumulator = 0;
-    fastFilling = false;
     overtimeDimOn = false;
-  }
-
-  function skipToDayEnd(): void {
-    if (!stateAfterDay || !dayTimeline) {
-      return;
-    }
-    if (msPerDay <= 400) {
-      fastFilling = true;
-      fastFillStart = performance.now();
-      fastFillFromIndex = Math.max(0, tickIndex);
-      playing = false;
-      playback.setPlaying(false);
-      syncChrome();
-      return;
-    }
-    finishDayPlayback();
   }
 
   function startPlayback(): void {
@@ -297,10 +279,7 @@ export function mountGame(root: HTMLElement): void {
     lastTick = performance.now();
   });
   playback.onSpeed((ms) => {
-    msPerDay = ms;
-    if (ms <= 400) {
-      skipToDayEnd();
-    }
+    msPerHour = ms;
   });
 
   function actionsForTarget(target: FloorTarget | null, anchorX: number, anchorY: number): void {
@@ -464,7 +443,12 @@ export function mountGame(root: HTMLElement): void {
         : undefined;
     const view = projectFloor(displayState, playbackSlice);
     const weekView = projectWeekBoard(displayState, sceneModel.scene);
-    header.update(view, phase, phase === "playback" ? view.weekMade : undefined);
+    header.update(
+      view,
+      phase,
+      phase === "playback" ? view.weekMade : undefined,
+      phase === "playback" ? msPerHour : undefined,
+    );
     const clockPlayback =
       playbackSlice && tick
         ? {
@@ -528,27 +512,12 @@ export function mountGame(root: HTMLElement): void {
   }
 
   function loop(now: number): void {
-    if (phase === "playback" && fastFilling && dayTimeline) {
-      const max = playbackTickCount(dayTimeline) - 1;
-      const t = Math.min(1, (now - fastFillStart) / MOTION_MS.fastFill);
-      const index = fastFillFromIndex + (max - fastFillFromIndex) * t;
-      tickIndex = Math.min(max, Math.floor(index));
-      tickProgress = prefersReducedMotion() ? 1 : index - tickIndex;
-      syncChrome();
-      if (t >= 1) {
-        tickIndex = max;
-        tickProgress = 1;
-        fastFilling = false;
-        finishDayPlayback();
-      }
-    } else if (phase === "playback" && playing && dayTimeline) {
+    if (phase === "playback" && playing && dayTimeline) {
       if (lastTick === 0) {
         lastTick = now;
       }
       accumulator += now - lastTick;
       lastTick = now;
-      const ticks = playbackTickCount(dayTimeline);
-      const msPerHour = msPerDay / ticks;
       tickProgress = prefersReducedMotion()
         ? 1
         : Math.min(1, accumulator / msPerHour);
