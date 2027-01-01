@@ -93,6 +93,11 @@ export type {
   ZoomTransition,
 } from "./scene";
 export { projectDebug, projectFloor } from "./views";
+export {
+  assertMonthEndPhysicalNoMoneyLeak,
+  projectMonthEndPhysical,
+} from "./monthReview";
+export type { MonthEndPhysicalView, MonthWeekPhysicalRow } from "./monthReview";
 export { balances, journalImbalance, trialBalanceTotals } from "./ledger";
 export { assertBridgeTies, assertLedgerTies, inventoryLedgerCents } from "./statements";
 export {
