@@ -96,6 +96,7 @@ export {
   effectivePlaybackScene,
   weeklyZoomUnlocked,
   rollingAverageUnlockSatisfied,
+  deriveBoardEarnedAtTierZero,
   applyWeekCloseZoomProgress,
   resetPlaybackZoomForWeek,
   zoomInToFloor,

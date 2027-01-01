@@ -12,11 +12,16 @@ export interface WeekMetricSample {
 
 export function weekCloseMetrics(result: WeekResult): WeekMetricSample {
   const due = result.dueKits;
-  const scheduleNumerator = SCORECARD_PROGRESSION_TUNING.capRollingScheduleRatioAtShippedDue
-    ? result.shippedKits
-    : result.madeKits;
-  const scheduleRatio = due <= 0 ? 1 : scheduleNumerator / due;
   const made = Math.max(0, result.madeKits);
+  let scheduleRatio: number;
+  if (due <= 0) {
+    scheduleRatio = 1;
+  } else if (SCORECARD_PROGRESSION_TUNING.capRollingScheduleRatioAtShippedDue) {
+    scheduleRatio = result.shippedKits / due;
+  } else {
+    const cap = SCORECARD_PROGRESSION_TUNING.overdriveCapPct / 100;
+    scheduleRatio = Math.min(cap, made / due);
+  }
   const scrapRate = made === 0 ? 0 : result.scrapKits / made;
   return { scheduleRatio, scrapRate };
 }
@@ -53,11 +58,26 @@ export function rollingMetricAverages(
   return { scheduleRatio, scrapRate, weeksCounted };
 }
 
-/** Rolling window full and each metric average beats current-tier unlock target. */
+function weekBeatsTierTargets(
+  sample: WeekMetricSample,
+  tier: number,
+): boolean {
+  const targets = scorecardTargetsForTier(tier);
+  return (
+    sample.scheduleRatio >= targets.schedulePaceFactor &&
+    sample.scrapRate <= targets.maxScrapRate
+  );
+}
+
+export function countWeeksAboveTarget(
+  history: readonly WeekMetricSample[],
+  tier: number,
+): number {
+  return history.filter((row) => weekBeatsTierTargets(row, tier)).length;
+}
+
+/** Full window, rolling averages, and per-week consistency at `progress.scorecardTier`. */
 export function rollingAverageUnlockSatisfied(progress: ZoomProgressState): boolean {
-  if (!SCORECARD_PROGRESSION_TUNING.rollingWindowUsesGameWeekCloses) {
-    return false;
-  }
   const history = progress.recentWeekMetrics;
   if (history.length < SCORECARD_ROLLING_WINDOW_WEEKS) {
     return false;
@@ -66,9 +86,19 @@ export function rollingAverageUnlockSatisfied(progress: ZoomProgressState): bool
   if (!avgs) {
     return false;
   }
-  const targets = scorecardTargetsForTier(progress.scorecardTier);
-  return (
-    avgs.scheduleRatio >= targets.schedulePaceFactor &&
-    avgs.scrapRate <= targets.maxScrapRate
-  );
+  const tier = progress.scorecardTier;
+  const targets = scorecardTargetsForTier(tier);
+  if (
+    avgs.scheduleRatio < targets.schedulePaceFactor ||
+    avgs.scrapRate > targets.maxScrapRate
+  ) {
+    return false;
+  }
+  const minWeeks = SCORECARD_PROGRESSION_TUNING.minWeeksAboveTarget;
+  return countWeeksAboveTarget(history, tier) >= minWeeks;
+}
+
+/** Legacy load: would rolling at tier 0 earn the board (no lockout on old saves). */
+export function deriveBoardEarnedAtTierZero(progress: ZoomProgressState): boolean {
+  return rollingAverageUnlockSatisfied({ ...progress, scorecardTier: 0 });
 }

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  SCORECARD_ROLLING_WINDOW_WEEKS,
   advanceDay,
   boardSceneAllowed,
   commitPendingCrewAtRunWeek,
@@ -37,10 +36,7 @@ function unlockedBoard(state: ReturnType<typeof createSim>): SimState {
     ...next,
     zoomProgress: {
       ...next.zoomProgress,
-      recentWeekMetrics: Array.from({ length: SCORECARD_ROLLING_WINDOW_WEEKS }, () => ({
-        scheduleRatio: 0.98,
-        scrapRate: 0.02,
-      })),
+      boardEarned: true,
       playbackScene: "week",
     },
   };

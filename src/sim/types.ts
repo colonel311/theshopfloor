@@ -151,6 +151,8 @@ export interface ZoomProgressState {
   readonly recentWeekMetrics: readonly WeekMetricSample[];
   /** Kaizen tier into `SCORECARD_TARGET_ROWS`. */
   readonly scorecardTier: number;
+  /** Week-board access earned via rolling promotion; zoom-in clears until re-earned. */
+  readonly boardEarned: boolean;
 }
 
 export interface CrewState {
