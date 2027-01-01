@@ -423,33 +423,7 @@ describe("accounting tie-out", () => {
     expectVisiblePnlAddsUp(example);
   });
 
-  it("books outsource pack fees as conversion variance, not operating expense", () => {
-    const month = simulateMonth(21, "schedule-true", undefined, {
-      autoEventDefaults: true,
-      packagingResponseOverride: "outsource-pack",
-    });
-    const close = month.monthClose;
-    expect(close).not.toBeNull();
-    const fee = month.actuals.packagingFeeCents;
-    expect(fee).toBeGreaterThan(0);
-    expect(variance(month, "outsourcePack")).toBe(fee);
-    expect(balances(month.ledger).otherOperatingExpense).toBe(0);
-    let packFeeFromJournals = 0;
-    for (const journal of month.ledger.journals) {
-      if (journal.memo !== "Outsourced retail packaging") {
-        continue;
-      }
-      for (const line of journal.lines) {
-        if (line.account === "outsourcePackVariance") {
-          packFeeFromJournals += unitsToCents(line.debitUnits);
-        }
-        expect(line.account).not.toBe("otherOperatingExpense");
-      }
-    }
-    expect(packFeeFromJournals).toBe(fee);
-  });
-
-  it("keeps operating profit unchanged vs treating the fee as operating expense", () => {
+  it("places outsource pack fees on conversion variance with ledger-tied P&L", () => {
     const month = simulateMonth(21, "schedule-true", undefined, {
       autoEventDefaults: true,
       packagingResponseOverride: "outsource-pack",
@@ -459,16 +433,34 @@ describe("accounting tie-out", () => {
     if (!pnl) {
       return;
     }
-    const fee = month.actuals.packagingFeeCents;
-    expect(fee).toBeGreaterThan(0);
-    expect(variance(month, "outsourcePack")).toBe(fee);
-    const grossIfFeeWereBelowMargin = pnl.grossMarginCents + fee;
-    const opexIfFeeWereOperating = pnl.operatingExpenseCents + fee;
-    expect(pnl.operatingProfitCents).toBe(grossIfFeeWereBelowMargin - opexIfFeeWereOperating);
-    expect(pnl.grossMarginCents).toBe(pnl.revenueCents - pnl.cogsStandardCents - pnl.varianceTotalCents);
-    expect(pnl.grossMarginCents + fee).toBeGreaterThan(pnl.grossMarginCents);
-    const trial = trialBalanceTotals(month.ledger);
-    expect(trial.debitUnits).toBe(trial.creditUnits);
+    const packLines = packagingJournalLines(month);
+    expect(packLines.length).toBeGreaterThan(0);
+
+    const feeCents = journalNetCentsOnAccount(packLines, "outsourcePackVariance");
+    expect(feeCents).toBeGreaterThan(0);
+    expect(journalNetCentsOnAccount(packLines, "otherOperatingExpense")).toBe(0);
+    for (const line of packLines) {
+      expect(INVENTORY_ACCOUNTS_FOR_PACK_FEE).not.toContain(line.account);
+      expect(["rentExpense", "otherOperatingExpense", "qualityScrapLoss"]).not.toContain(line.account);
+    }
+
+    expect(variance(month, "outsourcePack")).toBe(feeCents);
+    expect(month.actuals.packagingFeeCents).toBe(feeCents);
+
+    const otherVarianceCents = pnl.varianceTotalCents - variance(month, "outsourcePack");
+    expect(pnl.grossMarginCents).toBe(
+      pnl.revenueCents - pnl.cogsStandardCents - otherVarianceCents - feeCents,
+    );
+    expect(pnl.operatingExpenseCents).toBe(
+      pnl.revenueCents - pnl.cogsStandardCents - pnl.varianceTotalCents - pnl.operatingProfitCents,
+    );
+    expect(pnl.operatingProfitCents).toBe(
+      pnl.revenueCents - pnl.cogsStandardCents - pnl.varianceTotalCents - pnl.operatingExpenseCents,
+    );
+    expect(unitsToCents(signedBalance("retainedEarnings", balances(month.ledger).retainedEarnings))).toBe(
+      pnl.operatingProfitCents,
+    );
+
     assertTiedOut(month, "seed 21 outsource-pack");
   });
 
@@ -495,6 +487,33 @@ describe("accounting tie-out", () => {
     );
   });
 });
+
+const OUTSOURCE_PACK_FEE_MEMO = "Outsourced retail packaging";
+
+const INVENTORY_ACCOUNTS_FOR_PACK_FEE = [
+  "rawInventory",
+  "wipInventory",
+  "finishedInventory",
+  "returnedGoodsInventory",
+] as const satisfies readonly AccountId[];
+
+function packagingJournalLines(month: ReturnType<typeof simulateMonth>) {
+  return month.ledger.journals
+    .filter((journal) => journal.memo === OUTSOURCE_PACK_FEE_MEMO)
+    .flatMap((journal) => journal.lines);
+}
+
+function journalNetCentsOnAccount(
+  lines: readonly { readonly account: AccountId; readonly debitUnits: Units; readonly creditUnits: Units }[],
+  account: AccountId,
+): number {
+  return lines.reduce((sum, line) => {
+    if (line.account !== account) {
+      return sum;
+    }
+    return sum + unitsToCents(line.debitUnits) - unitsToCents(line.creditUnits);
+  }, 0);
+}
 
 function assertTiedOut(month: ReturnType<typeof simulateMonth>, label: string): void {
   const close = month.monthClose;
