@@ -1,12 +1,9 @@
-import type { DayTimeline } from "../sim/dayTimeline";
 import type { FloorView } from "../sim/views";
-import { formatDayTimelineLine } from "./dayTimelineLine";
 import { MOTION_MS, readLeadingInt, tweenNumber, type TweenHandle } from "./motion";
 
 export interface HeaderPlaybackContext {
   readonly weekMadeTarget?: number;
   readonly playbackTickMs?: number;
-  readonly timeline?: { readonly timeline: DayTimeline; readonly hour: number };
 }
 
 export interface GameHeader {
@@ -28,11 +25,7 @@ export function mountGameHeader(): GameHeader {
   const kitsLine = document.createElement("span");
   kitsLine.className = "header-kits tabular";
 
-  const dayTimelineLine = document.createElement("span");
-  dayTimelineLine.className = "header-day-timeline";
-  dayTimelineLine.id = "day-timeline-line";
-
-  root.append(weekLine, kitsLine, dayTimelineLine);
+  root.append(weekLine, kitsLine);
 
   let madeTween: TweenHandle | null = null;
   let lastMade: number | null = null;
@@ -71,34 +64,21 @@ export function mountGameHeader(): GameHeader {
           kitsLine.textContent = `${kitsTarget} of ${view.dueKits} kits`;
         }
         lastDue = view.dueKits;
-
-        if (playback?.timeline) {
-          dayTimelineLine.textContent = formatDayTimelineLine(
-            playback.timeline.timeline,
-            playback.timeline.hour,
-          );
-          dayTimelineLine.hidden = dayTimelineLine.textContent.length === 0;
-        } else {
-          dayTimelineLine.hidden = true;
-        }
       } else if (phase === "month-complete") {
         weekLine.textContent = "Month review";
         kitsLine.hidden = true;
-        dayTimelineLine.hidden = true;
         madeTween?.cancel();
         madeTween = null;
       } else if (phase === "week-plan") {
         kitsLine.hidden = false;
         kitsLine.classList.add("header-kits-dormant");
         kitsLine.textContent = `0 of ${view.dueKits} kits`;
-        dayTimelineLine.hidden = true;
         lastMade = 0;
         lastDue = view.dueKits;
         madeTween?.cancel();
         madeTween = null;
       } else {
         kitsLine.hidden = true;
-        dayTimelineLine.hidden = true;
         madeTween?.cancel();
         madeTween = null;
       }

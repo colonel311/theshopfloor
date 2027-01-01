@@ -650,7 +650,7 @@ button.menu-item {
 
 .plan-sheet {
   width: 100%;
-  padding: 8px 0;
+  padding: 8px 0 0;
   border-top: 1px solid var(--hairline);
 }
 
@@ -758,8 +758,8 @@ button.menu-item {
 
 .plan-outcome-row.is-visible {
   display: block;
-  min-height: 52px;
-  max-height: 96px;
+  min-height: 0;
+  max-height: none;
   opacity: 1;
   padding: 8px 0 0;
   margin-bottom: 0;
@@ -840,7 +840,7 @@ button.menu-item {
 
 .plan-outcome-unassigned {
   margin: 0;
-  min-height: 2.5em;
+  min-height: 0;
   display: flex;
   align-items: center;
   font-family: "IBM Plex Mono", monospace;

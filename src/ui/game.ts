@@ -603,10 +603,6 @@ export function mountGame(root: HTMLElement): void {
     header.update(view, phase, {
       weekMadeTarget: phase === "playback" ? view.weekMade : undefined,
       playbackTickMs: phase === "playback" ? msPerHour : undefined,
-      timeline:
-        playbackSlice && tick
-          ? { timeline: dayTimeline!, hour: tick.hour }
-          : undefined,
     });
     const clockPlayback =
       playbackSlice && tick
