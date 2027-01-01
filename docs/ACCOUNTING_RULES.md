@@ -50,7 +50,7 @@ Authoritative list: `ACCOUNT_IDS` in `src/sim/ledger.ts`.
 | Revenue & COGS | `revenue`, `salesReturns`, `cogs` |
 | Variances | `materialPriceVariance`, `materialUsageVariance`, `laborRateVariance`, `laborEfficiencyVariance`, `variableOhSpendingVariance`, `variableOhEfficiencyVariance`, `fixedOhSpendingVariance`, `fixedOhVolumeVariance`, `outsourcePackVariance` |
 | Overhead pools | `fixedOhControl`, `fixedOhAbsorbed`, `laborApplied`, `variableOhApplied` |
-| Operating expense | `rentExpense`, `otherOperatingExpense`, `qualityScrapLoss` |
+| Operating expense | `rentExpense`, `otherOperatingExpense`, `severanceExpense`, `qualityScrapLoss` |
 
 Opening WIP is not modeled (`createSim` throws if `starting.wipKits !== 0`).
 
@@ -262,11 +262,13 @@ Week-start investments and mid-week zoom-in price cash on the ledger; floor/week
 
 | Event | Debit | Credit | Sim side effects |
 | --- | --- | --- | --- |
-| System habit (`investSystemHabit`) | `otherOperatingExpense` | `cash` | `crew.morale` down; `laborMinutesIdle` up by crew-hours×60 |
-| Shift lead hire | `otherOperatingExpense` | `cash` | Same morale/idle pattern |
-| Zoom in to floor (`zoomInToFloor`) | `otherOperatingExpense` | `cash` | Fixed $60 at layer 1; morale −6; idle +45 min |
+| System habit (`investSystemHabit`) | `otherOperatingExpense` + abnormal idle (below) | `cash` / `accruedPayroll` | `crew.morale` down |
+| Shift lead hire | Same | Same | Abnormal idle for crew-hours |
+| Zoom in to floor (`zoomInToFloor`) | `severanceExpense` via `zoomInSeveranceCents`; abnormal idle | `cash` / `accruedPayroll` | Removes shift lead; morale −6; idle +45 min |
 
-Cash amount is `0` when `cashCents` on the habit def is `0` (no journal). Memos include habit label or `"Zoom in to floor"`. Never debit equity or inventory for these charges.
+**Abnormal idle (habit, hire, zoom-in):** `postAbnormalIdleLaborMinutes` — Dr `laborEfficiencyVariance`, Cr `accruedPayroll` at standard labor rate for minutes with no output. Counts in `actuals.laborMinutesIdle`. Sweeps to COGS at month-end with other LE variance; never equity or inventory.
+
+Cash OpEx is `0` when habit `cashCents` is `0`. Zoom-in severance uses `zoomInSeveranceCents(state)` (weeks = min(26, 2 + tenure months) × `shiftLeadWeeklyPayCents`). Never debit equity or inventory for these charges.
 
 ---
 

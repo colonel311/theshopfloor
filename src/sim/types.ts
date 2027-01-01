@@ -53,7 +53,8 @@ export type AccountId =
   | "laborApplied"
   | "variableOhApplied"
   | "rentExpense"
-  | "otherOperatingExpense";
+  | "otherOperatingExpense"
+  | "severanceExpense";
 
 export type VarianceId =
   | "materialPrice"
@@ -137,6 +138,10 @@ export type PlaybackZoomScene = "day" | "week";
 
 export interface ZoomProgressState {
   readonly shiftLeadHired: boolean;
+  /** Game month index when the current shift lead was hired or rehired; null when no lead. */
+  readonly shiftLeadHiredMonthIndex: number | null;
+  /** Sim day number when the current shift lead was hired or rehired; null when no lead. */
+  readonly shiftLeadHiredDayNumber: number | null;
   readonly habits: Readonly<Partial<Record<SystemHabitId, true>>>;
   readonly playbackScene: PlaybackZoomScene;
 }

@@ -2,6 +2,18 @@
 
 Short entries for builder-scope decisions not yet folded into ROADMAP. Ledger posting detail lives in [ACCOUNTING_RULES.md](./ACCOUNTING_RULES.md).
 
+## v0.6 zoom morale, idle labor, habit recovery (2027-01-01, Patrick)
+
+**Decided:** Low crew morale applies a small deterministic throughput penalty (up to **5%** loss at morale 0; linear; see `MORALE_EFFECTS` / `moraleThroughputMultiplier`). Morale recovers toward baseline **2** points per day plus **0.5** per adopted system habit when below 100, **skipped on days in weeks with committed overtime**. System/habit/shift-lead/zoom-in crew idle minutes post as **abnormal idle** — Dr `laborEfficiencyVariance`, Cr `accruedPayroll` at standard rate (`postAbnormalIdleLaborMinutes`).
+
+**Not decided (HOLD):** Escalating zoom-in fees per week; `zoomInsThisWeek` counter.
+
+## v0.6 zoom-in severance and tenure (2027-01-01, Patrick)
+
+**Decided:** Zoom-in = career step back — pays shift-lead **severance**, removes the lead, player must **rehire** at week start to unlock the board again. Severance cash = **shift-lead weekly pay × (2 + full game months of tenure)**, **capped at 26 weeks** total. One game month = one year of service. Weekly pay = regular week at industry labor rate (`shiftLeadWeeklyPayCents`). Integer cent math with existing ledger rounding; **no equity plug**. Post **Dr `severanceExpense`, Cr `cash`**. Track **`shiftLeadHiredMonthIndex`** and **`shiftLeadHiredDayNumber`** on hire/rehire; clear on zoom-in removal. Saves without tenure fields default hire month/day to the save clock when a lead exists.
+
+**Open:** Performance **burnout** blocking zoom-out after a bad scorecard; **absenteeism** vs morale on the day timeline.
+
 ## GAAP gameplay exceptions EX-002–EX-005 (2027-01-01, Patrick)
 
 Jan 1, 2027 ~10:27 AM ET: Patrick **aligned to recommendations** on `docs/ACCOUNTING_RULES.md` GAAP review. Promoted four items from “possible gaps” to **Exceptions to GAAP (for gameplay)**:

@@ -78,7 +78,9 @@ import {
 } from "./player";
 import { changeoverMinutes, closeWeek, weekDue } from "./schedule";
 import { deriveStarvation } from "./starvation";
-import { defaultZoomProgress, resetPlaybackZoomForWeek } from "./zoomProgress";
+import { applyDailyMoraleRecovery } from "./moraleEffects";
+import { moraleThroughputMultiplier } from "./moraleEffects";
+import { defaultZoomProgress, habitCount, resetPlaybackZoomForWeek } from "./zoomProgress";
 import {
   assertLedgerTies,
   bridgeFromLedger,
@@ -247,6 +249,7 @@ export function advanceDay(state: SimState): SimState {
   if (state.finished) {
     return state;
   }
+  const hadOvertimeThisWeek = weeklyOvertimeMinutes(state) > 0;
   let next = state;
   if (next.clock.dayIndex === 0) {
     next = commitPendingCrewAtRunWeek(next);
@@ -274,6 +277,9 @@ export function advanceDay(state: SimState): SimState {
     return closeMonth(next);
   }
   next = { ...next, starvation: deriveStarvation(next.industry, next.cashCents) };
+  if (!hadOvertimeThisWeek) {
+    next = applyDailyMoraleRecovery(next, habitCount(next.zoomProgress));
+  }
   return startNextDay(next);
 }
 
@@ -522,7 +528,11 @@ function produceDay(state: SimState): SimState {
   const downtime = maintenanceDowntimeMinutes(state);
   const machineAvailable = Math.max(0, regularMachine + overtimeMinutes - changeover - downtime);
   const cycle = Math.max(1, Math.round(state.industry.cycleMinutes / state.weekPlan.pace));
-  const capacity = Math.floor((machineAvailable / cycle) * moldCapacityMultiplier(state));
+  const capacity = Math.floor(
+    (machineAvailable / cycle) *
+      moldCapacityMultiplier(state) *
+      moraleThroughputMultiplier(state.crew.morale),
+  );
   const remainingGood =
     state.weekPlan.makeTarget === "capacity"
       ? capacity
@@ -1359,6 +1369,7 @@ function closeNominalToRetained(state: SimState): SimState {
     "qualityScrapLoss",
     "rentExpense",
     "otherOperatingExpense",
+    "severanceExpense",
   ] as const;
   const lines: ReturnType<typeof credit>[] = [];
   let profitUnits = 0;

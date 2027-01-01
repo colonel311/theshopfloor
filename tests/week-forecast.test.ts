@@ -26,7 +26,7 @@ const ACCURACY_SEEDS = [7, 21, 42, 99] as const;
 export const MEASURED_FORECAST_ERROR = {
   shippedKits: 3,
   shippedPctOfDue: 0.0075,
-  madeKits: 6,
+  madeKits: 7,
   madePctOfDue: 0.013333333333333334,
   scrapKits: 9,
   scrapPctOfDue: 0.018,

@@ -4,15 +4,20 @@ import {
   type SystemHabitId,
   habitDef,
 } from "../data/systemHabits";
+import { postAbnormalIdleLaborMinutes } from "./abnormalIdleLabor";
 import { log } from "./actors";
 import { credit, debit, post } from "./ledger";
 import { asCents, centsToUnits } from "./money";
+import { ZOOM_PROGRESSION_COSTS } from "./moraleEffects";
+import { zoomInSeveranceCents } from "./zoomInPenalty";
 import { clampMoraleScore } from "./overtimeMorale";
 import type { SimState, ZoomProgressState } from "./types";
 
 export function defaultZoomProgress(): ZoomProgressState {
   return {
     shiftLeadHired: false,
+    shiftLeadHiredMonthIndex: null,
+    shiftLeadHiredDayNumber: null,
     habits: {},
     playbackScene: "week",
   };
@@ -34,6 +39,9 @@ export function projectZoomProgress(state: SimState) {
     habitsRequired: HABITS_REQUIRED_FOR_WEEKLY_ZOOM,
     weeklyZoomUnlocked: weeklyZoomUnlocked(progress),
     playbackScene: progress.playbackScene,
+    nextZoomInSeveranceCents: weeklyZoomUnlocked(progress)
+      ? zoomInSeveranceCents(state)
+      : 0,
     systemsBlocked: state.starvation.systemsBlocked,
     habitIds: Object.keys(progress.habits) as SystemHabitId[],
   };
@@ -63,6 +71,21 @@ function postCashSpend(state: SimState, cents: number, memo: string, causeId: st
   };
 }
 
+function postSeveranceSpend(state: SimState, cents: number, causeId: string): SimState {
+  if (cents <= 0) {
+    return state;
+  }
+  const units = centsToUnits(asCents(cents));
+  return {
+    ...state,
+    cashCents: asCents(state.cashCents - cents),
+    ledger: post(state.ledger, state.clock.dayNumber, "Shift lead severance", causeId, [
+      debit("severanceExpense", units),
+      credit("cash", units),
+    ]),
+  };
+}
+
 export function investSystemHabit(state: SimState, habitId: SystemHabitId): SimState {
   assertCanInvest(state);
   if (state.zoomProgress.habits[habitId]) {
@@ -85,11 +108,13 @@ export function investSystemHabit(state: SimState, habitId: SystemHabitId): SimS
       habits,
     }),
     crew: { ...next.crew, morale },
-    actuals: {
-      ...next.actuals,
-      laborMinutesIdle: next.actuals.laborMinutesIdle + idleMinutes,
-    },
   };
+  next = postAbnormalIdleLaborMinutes(
+    next,
+    idleMinutes,
+    `System habit idle: ${def.label}`,
+    `habit-idle-${habitId}`,
+  );
   return log(
     next,
     "maintenance",
@@ -113,13 +138,12 @@ export function hireShiftLead(state: SimState): SimState {
     zoomProgress: maybeDefaultToBoardScene({
       ...next.zoomProgress,
       shiftLeadHired: true,
+      shiftLeadHiredMonthIndex: next.clock.monthIndex,
+      shiftLeadHiredDayNumber: next.clock.dayNumber,
     }),
     crew: { ...next.crew, morale },
-    actuals: {
-      ...next.actuals,
-      laborMinutesIdle: next.actuals.laborMinutesIdle + idleMinutes,
-    },
   };
+  next = postAbnormalIdleLaborMinutes(next, idleMinutes, "Shift lead hire idle", "shift-lead-idle");
   return log(next, "hr", "shift-lead-hire", lastHrCause(next), def.label);
 }
 
@@ -131,23 +155,23 @@ export function zoomInToFloor(state: SimState): SimState {
   if (state.zoomProgress.playbackScene === "day") {
     return state;
   }
-  const cashCents = 6_000;
-  const moraleHit = 6;
-  const idleMinutes = 45;
-  let next = postCashSpend(state, cashCents, "Zoom in to floor", "zoom-in");
+  const severanceCents = zoomInSeveranceCents(state);
+  const moraleHit = ZOOM_PROGRESSION_COSTS.zoomInMoraleHit;
+  const idleMinutes = ZOOM_PROGRESSION_COSTS.zoomInIdleMinutes;
+  let next = postSeveranceSpend(state, severanceCents, "zoom-in-severance");
   const morale = clampMoraleScore(next.crew.morale - moraleHit);
   next = {
     ...next,
     zoomProgress: {
       ...next.zoomProgress,
+      shiftLeadHired: false,
+      shiftLeadHiredMonthIndex: null,
+      shiftLeadHiredDayNumber: null,
       playbackScene: "day",
     },
     crew: { ...next.crew, morale },
-    actuals: {
-      ...next.actuals,
-      laborMinutesIdle: next.actuals.laborMinutesIdle + idleMinutes,
-    },
   };
+  next = postAbnormalIdleLaborMinutes(next, idleMinutes, "Zoom in idle labor", "zoom-in-idle");
   return log(next, "floor", "zoom-in", null, "Down to the floor for hands-on work");
 }
 

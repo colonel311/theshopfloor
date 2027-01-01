@@ -2,7 +2,7 @@ import { miniaturesIndustry, type IndustryDef } from "../data/miniatures";
 import { asCents, asUnits } from "./money";
 import type { GamePhase } from "./scene";
 import { sanitizeHabitFlags } from "../data/systemHabits";
-import type { SimState, ZoomProgressState } from "./types";
+import type { Clock, SimState, ZoomProgressState } from "./types";
 import { defaultZoomProgress } from "./zoomProgress";
 
 export const SAVE_FORMAT_VERSION = 1 as const;
@@ -42,7 +42,7 @@ export function serializeSimState(state: SimState): PersistedSimV1 {
   };
 }
 
-function coerceZoomProgress(value: unknown): ZoomProgressState {
+function coerceZoomProgress(value: unknown, clock: Clock): ZoomProgressState {
   if (value && typeof value === "object") {
     const row = value as Record<string, unknown>;
     const rawHabits =
@@ -50,8 +50,23 @@ function coerceZoomProgress(value: unknown): ZoomProgressState {
         ? (row.habits as ZoomProgressState["habits"])
         : {};
     const playbackScene = row.playbackScene === "week" ? "week" : "day";
+    const shiftLeadHired = row.shiftLeadHired === true;
+    let shiftLeadHiredMonthIndex: number | null = null;
+    let shiftLeadHiredDayNumber: number | null = null;
+    if (shiftLeadHired) {
+      shiftLeadHiredMonthIndex =
+        typeof row.shiftLeadHiredMonthIndex === "number"
+          ? row.shiftLeadHiredMonthIndex
+          : clock.monthIndex;
+      shiftLeadHiredDayNumber =
+        typeof row.shiftLeadHiredDayNumber === "number"
+          ? row.shiftLeadHiredDayNumber
+          : clock.dayNumber;
+    }
     return {
-      shiftLeadHired: row.shiftLeadHired === true,
+      shiftLeadHired,
+      shiftLeadHiredMonthIndex,
+      shiftLeadHiredDayNumber,
       habits: sanitizeHabitFlags(rawHabits),
       playbackScene,
     };
@@ -66,7 +81,7 @@ export function deserializeSimState(snapshot: PersistedSimV1): SimState {
   return {
     ...rest,
     industry: industryForId(industryId),
-    zoomProgress: coerceZoomProgress(rawZoom),
+    zoomProgress: coerceZoomProgress(rawZoom, rest.clock),
     lastDayTimeline: null,
     cashCents: asCents(rest.cashCents),
     opening: {

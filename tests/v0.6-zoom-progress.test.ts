@@ -20,7 +20,6 @@ import {
   simulateMonth,
   weeklyZoomUnlocked,
   zoomInToFloor,
-  zoomOutToBoard,
   zoomSceneForPhase,
 } from "../src/sim";
 
@@ -67,12 +66,12 @@ describe("v0.6 zoom progression", () => {
     state = zoomInToFloor(state);
     expect(state.cashCents).toBeLessThan(cashBefore);
     expect(state.crew.morale).toBeLessThan(moraleBefore);
+    expect(state.zoomProgress.playbackScene).toBe("day");
     assertLedgerTies(state);
-    state = zoomOutToBoard(state);
-    expect(state.zoomProgress.playbackScene).toBe("week");
     const board = buildSceneModel(state, "playback");
     expect(JSON.stringify(board)).not.toMatch(/\$/);
-    expect(projectZoomProgress(state).weeklyZoomUnlocked).toBe(true);
+    expect(state.zoomProgress.shiftLeadHired).toBe(false);
+    expect(projectZoomProgress(state).weeklyZoomUnlocked).toBe(false);
   });
 
   it("round-trips zoom progress through save", () => {
@@ -115,6 +114,8 @@ describe("v0.6 zoom progression", () => {
       ...base,
       zoomProgress: {
         shiftLeadHired: true,
+        shiftLeadHiredMonthIndex: null,
+        shiftLeadHiredDayNumber: null,
         habits: { "not-a-real-habit": true, "standard-work": true },
         playbackScene: "week",
       },

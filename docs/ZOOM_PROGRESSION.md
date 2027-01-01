@@ -23,6 +23,8 @@ type SystemHabitId =
 
 interface ZoomProgressState {
   shiftLeadHired: boolean;
+  shiftLeadHiredMonthIndex: number | null;
+  shiftLeadHiredDayNumber: number | null;
   habits: Partial<Record<SystemHabitId, true>>;
   playbackScene: PlaybackZoomScene;
 }
@@ -36,9 +38,13 @@ Progression is **investments + hire**, not per-operator skill XP:
 
 | Cause (player action) | Posted / tracked effect | Floor-visible symptom |
 |----------------------|-------------------------|------------------------|
-| `investSystemHabit(id)` | Cash → `otherOperatingExpense` when `cashCents` > 0; `crew.morale` −`moraleCost`; `actuals.laborMinutesIdle` + crew-hours×60 | None at weekly zoom (no dollars on screen) |
-| `hireShiftLead()` | Same posting pattern | None |
-| `zoomInToFloor()` (mid-week, board scene) | Cash $60/layer; morale −6; idle +45 min | Morale/pace only |
+| `investSystemHabit(id)` | Cash OpEx when `cashCents` > 0; abnormal idle → LE variance; morale −`moraleCost` | Throughput via morale only |
+| `hireShiftLead()` | Same | Same |
+| `zoomInToFloor()` | `zoomInSeveranceCents(state)` → severance expense; removes lead; abnormal idle; morale −6 | Pace/morale; board locked until rehire |
+
+**Morale:** `moraleThroughputMultiplier` (max **−5%** kits at morale 0). Daily recovery **+2** toward 100, **+0.5** per habit when below baseline (`applyDailyMoraleRecovery` each day).
+
+Habits gate zoom and speed morale recovery; they do not buff throughput directly.
 
 **Unlock rule:** `weeklyZoomUnlocked` = `shiftLeadHired` && `habitCount >= HABITS_REQUIRED_FOR_WEEKLY_ZOOM` (2). Data in `src/data/systemHabits.ts`.
 
@@ -48,6 +54,7 @@ Habits do **not** buff throughput in this slice; they only gate zoom and spend r
 
 - `src/data/systemHabits.ts` — habit and shift-lead costs
 - `src/sim/zoomProgress.ts` — invest, hire, zoom in/out, projections, week reset
+- `src/sim/moraleEffects.ts`, `src/sim/abnormalIdleLabor.ts`, `src/sim/zoomInPenalty.ts` — morale, idle posting, severance formula
 - `src/sim/scene.ts` — scene + `PlayerInputId` gating with `zoomSceneForPhase(phase, progress?)`
 - `src/sim/engine.ts` — `createSim` init; `resetPlaybackZoomForWeek` in `startWeek`
 
@@ -60,7 +67,7 @@ Habits do **not** buff throughput in this slice; they only gate zoom and spend r
 
 ## Ledger (same PR as postings)
 
-Dr `otherOperatingExpense`, Cr `cash` for habit, shift-lead, and zoom-in cash charges. Idle labor increases efficiency variance path via `laborMinutesIdle` only (no new accounts). See `docs/ACCOUNTING_RULES.md` system investment section.
+Dr `otherOperatingExpense`, Cr `cash` for paid habits and shift-lead hire fee. Zoom-in: Dr `severanceExpense`, Cr `cash` (`zoomInSeveranceCents`). Abnormal idle: Dr `laborEfficiencyVariance`, Cr `accruedPayroll`. See `docs/ACCOUNTING_RULES.md`.
 
 ## Kiln hooks (DOM ids only)
 
