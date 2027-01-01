@@ -55,7 +55,7 @@ If `boardEarned` is missing: **`boardEarned = shiftLeadHired && habitCount >= 2`
 - **`weeklyZoomUnlocked`** = `boardEarned && shiftLeadHired && habitCount >= 2`.
 - **`boardSceneAllowed`** = `weeklyZoomUnlocked && !floorBurnout` (#34). All routes (new week, hire, habit, week-plan, manual zoom) use this guard; **none** change `scorecardTier` except week-close earn.
 - **`zoomOutToBoard`** only flips `playbackScene` to `week` when already unlocked; it does **not** promote tier.
-- **`zoomInToFloor`** sets `boardEarned = false`, clears `recentWeekMetrics` (tier kept). Player must re-earn a full window against the **current** tier bar.
+- **`zoomInToFloor`** sets `boardEarned = false`, clears `recentWeekMetrics` (tier kept). Re-earn needs **six fresh closed weeks** in the new window at the **current** (stricter) tier bar before `boardEarned` flips again.
 
 ### Rolling gate (earn only)
 
@@ -88,13 +88,13 @@ Forge toggles in `SCORECARD_PROGRESSION_TUNING`: `rollingWindowWeeks`, `minWeeks
 |------|--------|
 | `investSystemHabit` / `hireShiftLead` | Cash, idle, morale; may widen playback scene when board already earned |
 | Week close | Append rolling metrics; optional earn + tier bump |
-| `zoomInToFloor` | Severance, remove lead, `boardEarned = false`, possible `floorBurnout` |
+| `zoomInToFloor` | Severance, remove lead, `boardEarned = false`, clears `recentWeekMetrics`; re-earn needs six fresh weeks at current tier; possible `floorBurnout` |
 
 ## Sim location
 
 - `src/data/scorecardTargets.ts` — rolling window N, per-tier rows, overdrive cap
 - `src/sim/weekScorecardMetrics.ts` — samples, averages, unlock check
-- `src/sim/weekScorecard.ts` — red/green lines from tier (burnout)
+- `src/sim/weekScorecard.ts` — red/green burnout lines from `WEEK_SCORECARD_TUNING` (not tier rows)
 - `src/sim/zoomProgress.ts` — invest, hire, zoom, `applyWeekCloseZoomProgress`, `grandfatherBoardEarned`
 - `src/sim/engine.ts` — `finishWeek` calls `applyWeekCloseZoomProgress`
 - `src/sim/scene.ts` — `zoomSceneForPhase` respects `weeklyZoomUnlocked` / burnout

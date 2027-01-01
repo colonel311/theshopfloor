@@ -24,13 +24,19 @@ import {
   setPendingCrewAtMold,
   setPendingOvertimeWeeks,
   simulateMonth,
+  boardSceneAllowed,
   weeklyZoomUnlocked,
   zoomInToFloor,
   zoomOutToBoard,
   zoomSceneForPhase,
   scorecardTargetsForTier,
 } from "../src/sim";
+import type { WeekMetricSample } from "../src/sim/weekScorecardMetrics";
 import type { SimState } from "../src/sim";
+
+function weekMetricEquals(a: WeekMetricSample, b: WeekMetricSample): boolean {
+  return a.scheduleRatio === b.scheduleRatio && a.scrapRate === b.scrapRate;
+}
 
 function afterMonthPause(state: SimState): SimState {
   return state.monthClose ? continueToNextMonth(state) : state;
@@ -86,13 +92,45 @@ function earnBoardViaEngine(seed: number): SimState {
   return state;
 }
 
-function shippedCapMetricsFromWeekResults(
-  results: SimState["weekResults"],
-): { scheduleRatio: number; scrapRate: number }[] {
-  return results.slice(-SCORECARD_ROLLING_WINDOW_WEEKS).map((r) => ({
-    scheduleRatio: r.dueKits <= 0 ? 1 : r.shippedKits / r.dueKits,
-    scrapRate: r.madeKits === 0 ? 0 : r.scrapKits / r.madeKits,
-  }));
+const OVERDRIVE_PREFIX_STEADY_WEEKS = SCORECARD_ROLLING_WINDOW_WEEKS - 2;
+const OVERDRIVE_OT_MINUTES = 800;
+
+/** Steady prefix → awful → overdrive or steady week → steady through `weekBudget` week closes. */
+function runOverdriveEarnScript(
+  seed: number,
+  overdriveAfterAwful: boolean,
+  weekBudget: number,
+): { state: SimState; awfulWeekSample: WeekMetricSample } {
+  let state = hireAndHabits(createSim(seed, "schedule-true"));
+  let weeksRun = 0;
+  for (; weeksRun < OVERDRIVE_PREFIX_STEADY_WEEKS; weeksRun += 1) {
+    state = runCommittedWeek(state, steadyMakeTarget(state));
+  }
+  state = runCommittedWeek(state, makeTargetFrac(state, 0.35));
+  weeksRun += 1;
+  const awfulWeekSample = state.zoomProgress.recentWeekMetrics.at(-1)!;
+  state = runCommittedWeek(
+    state,
+    steadyMakeTarget(state),
+    overdriveAfterAwful ? OVERDRIVE_OT_MINUTES : 0,
+  );
+  weeksRun += 1;
+  while (weeksRun < weekBudget) {
+    state = runCommittedWeek(state, steadyMakeTarget(state));
+    weeksRun += 1;
+  }
+  return { state, awfulWeekSample };
+}
+
+function firstWeekBudgetToBoardEarn(seed: number, overdriveAfterAwful: boolean): number {
+  const maxWeeks = SCORECARD_ROLLING_WINDOW_WEEKS + 12;
+  for (let budget = SCORECARD_ROLLING_WINDOW_WEEKS; budget <= maxWeeks; budget += 1) {
+    const { state } = runOverdriveEarnScript(seed, overdriveAfterAwful, budget);
+    if (state.zoomProgress.boardEarned) {
+      return budget;
+    }
+  }
+  throw new Error(`seed ${seed} did not earn board within ${maxWeeks} weeks`);
 }
 
 describe("v0.6 zoom progression (rolling earn board)", () => {
@@ -147,36 +185,37 @@ describe("v0.6 zoom progression (rolling earn board)", () => {
     expect(weeklyZoomUnlocked(state.zoomProgress)).toBe(false);
   });
 
-  it("earns with awful week still in window under made/due overdrive cap but not on shipped cap", () => {
-    let state = hireAndHabits(createSim(10, "schedule-true"));
-    state = runCommittedWeek(state, makeTargetFrac(state, 0.35), 0);
-    state = runCommittedWeek(state, steadyMakeTarget(state), 550);
-    let earnedAt: SimState | null = null;
-    const maxWeeks = SCORECARD_ROLLING_WINDOW_WEEKS + 2;
-    for (let w = 0; w < maxWeeks; w += 1) {
-      state = runCommittedWeek(state, steadyMakeTarget(state), 0);
-      if (state.zoomProgress.boardEarned) {
-        earnedAt = state;
-        break;
-      }
-    }
-    expect(earnedAt).not.toBeNull();
-    const metrics = earnedAt!.zoomProgress.recentWeekMetrics;
-    expect(metrics.length).toBe(SCORECARD_ROLLING_WINDOW_WEEKS);
+  it("earns with awful week in rolling window when overdrive week follows it, not without overdrive", () => {
+    const seed = 11;
+    expect(SCORECARD_PROGRESSION_TUNING.capRollingScheduleRatioAtShippedDue).toBe(
+      false,
+    );
+    const earnWeekBudget = firstWeekBudgetToBoardEarn(seed, true);
+    const pathA = runOverdriveEarnScript(seed, true, earnWeekBudget);
+    const pathB = runOverdriveEarnScript(seed, false, earnWeekBudget);
+
+    expect(pathA.state.zoomProgress.boardEarned).toBe(true);
+    expect(pathB.state.zoomProgress.boardEarned).toBe(false);
+
     const tier0 = scorecardTargetsForTier(0);
+    expect(pathA.awfulWeekSample.scheduleRatio).toBeLessThan(tier0.schedulePaceFactor);
+    const whileAwfulStillInWindow = runOverdriveEarnScript(
+      seed,
+      true,
+      OVERDRIVE_PREFIX_STEADY_WEEKS + 3,
+    );
+    expect(
+      whileAwfulStillInWindow.state.zoomProgress.recentWeekMetrics.some((m) =>
+        weekMetricEquals(m, whileAwfulStillInWindow.awfulWeekSample),
+      ),
+    ).toBe(true);
+
+    const metrics = pathA.state.zoomProgress.recentWeekMetrics;
+    expect(metrics.length).toBe(SCORECARD_ROLLING_WINDOW_WEEKS);
     expect(
       metrics.some((m) => m.scheduleRatio < tier0.schedulePaceFactor),
     ).toBe(true);
-    expect(SCORECARD_PROGRESSION_TUNING.capRollingScheduleRatioAtShippedDue).toBe(false);
-    const shippedHistory = shippedCapMetricsFromWeekResults(earnedAt!.weekResults);
-    const shippedProgress = {
-      ...earnedAt!.zoomProgress,
-      scorecardTier: 0,
-      boardEarned: false,
-      recentWeekMetrics: shippedHistory,
-    };
-    expect(rollingAverageUnlockSatisfied(shippedProgress)).toBe(false);
-    expect(weeklyZoomUnlocked(earnedAt!.zoomProgress)).toBe(true);
+    expect(weeklyZoomUnlocked(pathA.state.zoomProgress)).toBe(true);
   });
 
   it("overdrive week after weak week lifts made-vs-plan schedule ratio more than steady-only", () => {
@@ -242,6 +281,25 @@ describe("v0.6 zoom progression (rolling earn board)", () => {
     expect(restored.zoomProgress.recentWeekMetrics).toEqual([]);
     expect(restored.zoomProgress.boardEarned).toBe(true);
     expect(weeklyZoomUnlocked(restored.zoomProgress)).toBe(true);
+  });
+
+  it("grandfathered save with floorBurnout stays on floor", () => {
+    const base = serializeSimState(createSim(12, "schedule-true"));
+    const restored = deserializeSimState({
+      ...base,
+      zoomProgress: {
+        shiftLeadHired: true,
+        shiftLeadHiredMonthIndex: 0,
+        shiftLeadHiredDayNumber: 1,
+        habits: { "standard-work": true, "visual-board": true },
+        playbackScene: "day",
+        floorBurnout: true,
+      },
+    } as unknown as Parameters<typeof deserializeSimState>[0]);
+    expect(restored.zoomProgress.boardEarned).toBe(true);
+    expect(weeklyZoomUnlocked(restored.zoomProgress)).toBe(true);
+    expect(boardSceneAllowed(restored.zoomProgress)).toBe(false);
+    expect(zoomSceneForPhase("week-plan", restored.zoomProgress)).toBe("day");
   });
 
   it("legacy save without shift lead stays locked without boardEarned field", () => {
