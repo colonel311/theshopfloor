@@ -152,6 +152,9 @@ describe("v0.6 burnout and absenteeism", () => {
     }
     expect(closedGreen).toBe(true);
     expect(state.zoomProgress.floorBurnout).toBe(false);
+    // Zoom-in burnout cleared boardEarned; scene stays floor until re-earn even when burnout lifts.
+    expect(state.zoomProgress.boardEarned).toBe(false);
+    expect(boardSceneAllowed(state.zoomProgress)).toBe(false);
   });
 
   it("keeps floor scene after rehire while burned out", () => {

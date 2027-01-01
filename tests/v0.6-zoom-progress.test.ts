@@ -3,14 +3,18 @@ import {
   SCORECARD_PROGRESSION_TUNING,
   SCORECARD_ROLLING_WINDOW_WEEKS,
   advanceDay,
+  allowedPlayerInputs,
   applyWeekPlan,
+  assertLedgerTies,
   buildSceneModel,
+  computeDayEnd,
   createSim,
   defaultZoomProgress,
   deserializeGame,
   deserializeSimState,
   hireShiftLead,
   investSystemHabit,
+  isPlayerInputAllowed,
   rollingAverageUnlockSatisfied,
   rollingMetricAverages,
   commitPendingCrewAtRunWeek,
@@ -18,6 +22,7 @@ import {
   continueToNextMonth,
   parsePersistedGame,
   persistGameThroughJson,
+  projectZoomProgress,
   resetPlaybackZoomForWeek,
   serializeGame,
   serializeSimState,
@@ -46,6 +51,19 @@ function hireAndHabits(state: SimState): SimState {
   let next = hireShiftLead(state);
   next = investSystemHabit(next, "standard-work");
   return investSystemHabit(next, "visual-board");
+}
+
+/** Lead, habits, earned flag, and week playback — week-board UI unlocked. */
+function weekBoardUnlocked(state: SimState): SimState {
+  const next = hireAndHabits(state);
+  return {
+    ...next,
+    zoomProgress: {
+      ...next.zoomProgress,
+      boardEarned: true,
+      playbackScene: "week",
+    },
+  };
 }
 
 function runCommittedWeek(
@@ -305,6 +323,71 @@ describe("v0.6 zoom progression (rolling earn board)", () => {
     expect(weeklyZoomUnlocked(restored.zoomProgress)).toBe(false);
   });
 
+  it("allowlists zoom-in mid-week via isPlayerInputAllowed, not invest actions", () => {
+    let state = weekBoardUnlocked(createSim(9, "schedule-true"));
+    state = advanceDay(state);
+    expect(state.clock.dayIndex).toBeGreaterThan(0);
+    const scene = zoomSceneForPhase("playback", state.zoomProgress);
+    expect(state.zoomProgress.playbackScene).toBe("week");
+    expect(isPlayerInputAllowed(state, scene, "zoom.zoomIn")).toBe(true);
+    expect(allowedPlayerInputs(state, scene)).toContain("zoom.zoomIn");
+    expect(isPlayerInputAllowed(state, scene, "zoom.hireShiftLead")).toBe(false);
+  });
+
+  it("posts zoom-in on the ledger and morale without dollars in floor view", () => {
+    let state = weekBoardUnlocked(createSim(5, "schedule-true"));
+    const cashBefore = state.cashCents;
+    const moraleBefore = state.crew.morale;
+    expect(state.zoomProgress.playbackScene).toBe("week");
+    state = advanceDay(state);
+    expect(weeklyZoomUnlocked(state.zoomProgress)).toBe(true);
+    const scene = zoomSceneForPhase("playback", state.zoomProgress);
+    expect(isPlayerInputAllowed(state, scene, "zoom.zoomIn")).toBe(true);
+    state = zoomInToFloor(state);
+    expect(state.cashCents).toBeLessThan(cashBefore);
+    expect(state.crew.morale).toBeLessThan(moraleBefore);
+    expect(state.zoomProgress.playbackScene).toBe("day");
+    assertLedgerTies(state);
+    const board = buildSceneModel(state, "playback");
+    expect(JSON.stringify(board)).not.toMatch(/\$/);
+    expect(state.zoomProgress.shiftLeadHired).toBe(false);
+    expect(state.zoomProgress.boardEarned).toBe(false);
+    expect(projectZoomProgress(state).weeklyZoomUnlocked).toBe(false);
+  });
+
+  it("zoom-in during playback survives commit to day end", () => {
+    let state = weekBoardUnlocked(createSim(21, "schedule-true"));
+    state = advanceDay(state);
+    const scene = zoomSceneForPhase("playback", state.zoomProgress);
+    expect(isPlayerInputAllowed(state, scene, "zoom.zoomIn")).toBe(true);
+    const cashBeforeZoom = state.cashCents;
+    const dayStart = zoomInToFloor(state);
+    expect(dayStart.zoomProgress.playbackScene).toBe("day");
+    const { after } = computeDayEnd(dayStart);
+    expect(after.zoomProgress.playbackScene).toBe("day");
+    expect(after.cashCents).toBeLessThan(cashBeforeZoom);
+  });
+
+  it("ignores unknown habit ids on load for unlock count", () => {
+    const base = serializeSimState(createSim(12, "schedule-true"));
+    const restored = deserializeSimState({
+      ...base,
+      zoomProgress: {
+        shiftLeadHired: true,
+        shiftLeadHiredMonthIndex: null,
+        shiftLeadHiredDayNumber: null,
+        habits: { "not-a-real-habit": true, "standard-work": true },
+        playbackScene: "week",
+        floorBurnout: false,
+        boardEarned: true,
+        scorecardTier: 0,
+        recentWeekMetrics: [],
+      },
+    } as unknown as Parameters<typeof deserializeSimState>[0]);
+    expect(weeklyZoomUnlocked(restored.zoomProgress)).toBe(false);
+    expect(restored.zoomProgress.habits).toEqual({ "standard-work": true });
+  });
+
   it("loads pre-zoom-progress saves as defaults", () => {
     const state = createSim(11, "schedule-true");
     const blob = serializeGame(11, "week-plan", 650, state);
@@ -315,11 +398,14 @@ describe("v0.6 zoom progression (rolling earn board)", () => {
     expect(loaded.zoomProgress).toEqual(defaultZoomProgress());
   });
 
-  it("round-trips boardEarned through save", () => {
+  it("round-trips zoom progress through save", () => {
     const state = earnBoardViaEngine(8);
     const restored = persistGameThroughJson(8, "week-plan", 650, state);
     expect(restored.zoomProgress.boardEarned).toBe(true);
     expect(restored.zoomProgress.scorecardTier).toBe(state.zoomProgress.scorecardTier);
+    expect(restored.zoomProgress.recentWeekMetrics).toEqual(
+      state.zoomProgress.recentWeekMetrics,
+    );
   });
 
   it("keeps golden headless month unchanged when progression is untouched", () => {
