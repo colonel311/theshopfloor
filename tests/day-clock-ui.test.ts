@@ -10,7 +10,13 @@ import {
   setPendingCrewAtMold,
   setPendingOvertimeWeeks,
 } from "../src/sim";
-import { formatClock12, hourCellTone, mountDayClock } from "../src/ui/dayClock";
+import {
+  clockReasonForPlayback,
+  formatClock12,
+  hourCellTone,
+  mountDayClock,
+} from "../src/ui/dayClock";
+import type { HourTick } from "../src/sim/dayTimeline";
 
 describe("day clock UI", () => {
   it("formats clock times for the regular shift", () => {
@@ -24,6 +30,35 @@ describe("day clock UI", () => {
     expect(hourCellTone("changeover")).toBe("amber");
     expect(hourCellTone("resin-out")).toBe("red");
     expect(hourCellTone("idle-target-met")).toBe("met");
+  });
+
+  it("holds the last non-running reason until the next running hour", () => {
+    const hours = [
+      {
+        hour: 0,
+        overtime: false,
+        status: "changeover",
+        reason: "Kit changeover",
+        moldStarts: 0,
+        moldedGood: 0,
+        scrap: 0,
+        packed: 0,
+        resinGramsLeft: 0,
+      },
+      {
+        hour: 1,
+        overtime: false,
+        status: "running",
+        reason: "",
+        moldStarts: 1,
+        moldedGood: 1,
+        scrap: 0,
+        packed: 0,
+        resinGramsLeft: 0,
+      },
+    ] as HourTick[];
+    expect(clockReasonForPlayback(hours, 0).text).toBe("Kit changeover");
+    expect(clockReasonForPlayback(hours, 1).text).toBe("");
   });
 
   it("shows overtime cells when the timeline has overtime hours", () => {

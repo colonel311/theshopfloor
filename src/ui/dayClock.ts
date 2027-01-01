@@ -53,7 +53,7 @@ export function hourCellTone(status: HourTickStatus): "running" | "amber" | "red
   return "running";
 }
 
-function reasonPresentation(
+export function reasonPresentation(
   tick: HourTick,
 ): { text: string; tone: "none" | "secondary" | "amber" | "red" } {
   if (tick.status === "running") {
@@ -64,6 +64,36 @@ function reasonPresentation(
   }
   const tone = RED_STATUSES.has(tick.status) ? "red" : "amber";
   return { text: tick.reason, tone };
+}
+
+/** Sticky reason for the clock row: last non-running tick, held until the next running hour. */
+export function clockReasonForPlayback(
+  hours: readonly HourTick[],
+  tickIndex: number,
+): ReturnType<typeof reasonPresentation> {
+  const current = hours[tickIndex];
+  if (!current) {
+    return { text: "", tone: "none" };
+  }
+
+  const direct = reasonPresentation(current);
+  if (direct.text) {
+    return direct;
+  }
+
+  for (let i = tickIndex; i >= 0; i -= 1) {
+    const tick = hours[i]!;
+    const held = reasonPresentation(tick);
+    if (!held.text) {
+      continue;
+    }
+    if (current.status === "running" && current.hour > tick.hour) {
+      return { text: "", tone: "none" };
+    }
+    return held;
+  }
+
+  return { text: "", tone: "none" };
 }
 
 export function mountDayClock(): DayClock {
@@ -182,7 +212,7 @@ export function mountDayClock(): DayClock {
       timeEl.textContent = formatClock12(dayLabel, tick.hour);
       timeEl.classList.toggle("is-overtime", tick.overtime);
 
-      const reason = reasonPresentation(tick);
+      const reason = clockReasonForPlayback(timeline.hours, tickIndex);
       const nextReason = reason.text;
       if (nextReason !== lastReason) {
         reasonEl.classList.add("is-swapping");

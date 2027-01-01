@@ -139,6 +139,7 @@ export function mountScheduleStrip(): ScheduleStrip {
       onRun = handler;
     },
     update(view, phase) {
+      root.classList.toggle("schedule-playback", phase === "playback");
       planActions.classList.toggle("plan-actions-dormant", phase !== "week-plan");
       eventSummaryHost.hidden = phase !== "week-plan" && phase !== "playback";
       pace.classList.toggle("schedule-pace-visible", phase === "playback");

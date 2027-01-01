@@ -12,7 +12,7 @@ import { EVENT_SUMMARY_COMMITTED_LABEL } from "./weekPlanEventModel";
 import { isWeekPlanLocked, makeTargetShortfallWarning, WeekPlanLockedError } from "../sim/weekPlan";
 import type { SimState } from "../sim/types";
 import { forecastWeek } from "../sim/weekForecast";
-import { MOTION_MS, tweenNumber, type TweenHandle } from "./motion";
+import { MOTION_MS, readLeadingInt, tweenNumber, type TweenHandle } from "./motion";
 import { mountPlanStepper } from "./planStepper";
 import { mountWeekPlanOutcome } from "./weekPlanForecast";
 
@@ -439,20 +439,46 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     });
   }
 
-  function tweenCrewEnd(el: HTMLElement, prefix: string, next: number, last: number | null): TweenHandle | null {
-    const from = last ?? next;
-    if (prefix === "Mold ") {
-      return tweenNumber(from, next, MOTION_MS.ui, (n) => {
-        el.textContent = `Mold ${Math.round(n)}`;
-      }, () => {
-        el.textContent = `Mold ${next}`;
-      });
+  function tweenCrewCount(
+    el: HTMLElement,
+    format: (n: number) => string,
+    next: number,
+    last: number | null,
+  ): TweenHandle | null {
+    const parsed = readLeadingInt(el.textContent ?? "");
+    const from = parsed ?? last ?? next;
+    if (from === next) {
+      el.textContent = format(next);
+      return null;
     }
-    return tweenNumber(from, next, MOTION_MS.ui, (n) => {
-      el.textContent = `${Math.round(n)} Pack`;
-    }, () => {
-      el.textContent = `${next} Pack`;
-    });
+    return tweenNumber(
+      from,
+      next,
+      MOTION_MS.stepper,
+      (n) => {
+        el.textContent = format(Math.round(n));
+      },
+      () => {
+        el.textContent = format(next);
+      },
+      (t) => t,
+    );
+  }
+
+  function setSplitScale(scale: number): void {
+    const clamped = Math.max(0, Math.min(1, scale));
+    if (lastSplitScale >= 0 && Math.abs(clamped - lastSplitScale) < 0.001) {
+      return;
+    }
+    crewSplitBar.hidden = false;
+    if (!splitBarShown) {
+      splitBarShown = true;
+      crewSplitFillDiv.style.transform = `scaleX(${clamped})`;
+      lastSplitScale = clamped;
+      return;
+    }
+    crewSplitFillDiv.style.transform = `scaleX(${clamped})`;
+    lastSplitScale = clamped;
   }
 
   function setRowLocked(
@@ -575,7 +601,7 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
         lastMold = moldN;
       } else if (moldN !== lastMold) {
         moldTween?.cancel();
-        moldTween = tweenCrewEnd(crewMoldText, "Mold ", moldN, lastMold);
+        moldTween = tweenCrewCount(crewMoldText, (n) => `Mold ${n}`, moldN, lastMold);
         lastMold = moldN;
       }
       if (lastPack === null) {
@@ -583,7 +609,7 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
         lastPack = packN;
       } else if (packN !== lastPack) {
         packTween?.cancel();
-        packTween = tweenCrewEnd(crewPackText, "Pack", packN, lastPack);
+        packTween = tweenCrewCount(crewPackText, (n) => `${n} Pack`, packN, lastPack);
         lastPack = packN;
       }
       if (crewComplete && mold !== null && !locked) {
@@ -592,20 +618,7 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
         crewRow.label.title = "";
       }
       if (mold !== null && headcount > 0) {
-        const scale = moldN / headcount;
-        crewSplitBar.hidden = false;
-        if (!splitBarShown) {
-          crewSplitFillDiv.style.transform = "scaleX(0)";
-          splitBarShown = true;
-          lastSplitScale = 0;
-          requestAnimationFrame(() => {
-            crewSplitFillDiv.style.transform = `scaleX(${scale})`;
-            lastSplitScale = scale;
-          });
-        } else if (Math.abs(scale - lastSplitScale) > 0.001) {
-          crewSplitFillDiv.style.transform = `scaleX(${scale})`;
-          lastSplitScale = scale;
-        }
+        setSplitScale(moldN / headcount);
       } else {
         crewSplitBar.hidden = true;
         splitBarShown = false;

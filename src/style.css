@@ -262,11 +262,13 @@ body {
 }
 
 .day-clock-cell.is-done .day-clock-cell-fill.tone-running {
-  opacity: 0.55;
+  background: rgba(52, 232, 122, 0.55);
+  opacity: 1;
 }
 
 .day-clock-cell.is-done .day-clock-cell-fill.tone-met {
-  opacity: 0.55;
+  background: rgba(52, 232, 122, 0.55);
+  opacity: 1;
 }
 
 .day-clock-cell.is-done .day-clock-cell-fill.tone-amber,
@@ -292,7 +294,7 @@ body {
 }
 
 .day-clock-cell-fill.tone-running {
-  background: var(--green);
+  background: var(--accent);
 }
 
 .day-clock-cell-fill.tone-amber {
@@ -421,15 +423,19 @@ body {
 .footer.footer-dormant {
   opacity: 0;
   pointer-events: none;
-  min-height: 58px;
-  padding: 8px 24px 14px;
+  height: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
   transition: opacity var(--motion-panel) var(--ease-out);
 }
 
 .playback.playback-dormant {
   opacity: 0;
   pointer-events: none;
-  min-height: 44px;
+  height: 0;
+  min-height: 0;
+  overflow: hidden;
   transition: opacity var(--motion-panel) var(--ease-out);
 }
 
@@ -737,6 +743,7 @@ button.menu-item {
 
 .plan-outcome-row {
   border-top: 1px solid var(--hairline);
+  display: none;
   min-height: 0;
   max-height: 0;
   opacity: 0;
@@ -750,6 +757,7 @@ button.menu-item {
 }
 
 .plan-outcome-row.is-visible {
+  display: block;
   min-height: 52px;
   max-height: 96px;
   opacity: 1;
@@ -1183,10 +1191,21 @@ button.menu-item {
 }
 
 .plan-row.plan-actions.plan-actions-dormant {
+  display: none;
   opacity: 0;
   pointer-events: none;
-  min-height: 52px;
-  transition: opacity var(--motion-panel) var(--ease-out);
+  height: 0;
+  min-height: 0;
+  max-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.plan-sheet.is-playback-locked {
+  padding-bottom: 0;
+  border-bottom: none;
 }
 
 .event-summary-row-locked .event-summary-text {

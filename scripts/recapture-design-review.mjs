@@ -181,8 +181,8 @@ async function main() {
   await placeCrew(snap.page);
   await runWeek(snap.page);
   await snap.page.waitForFunction(
-    () => (document.querySelector(".day-clock-time")?.textContent ?? "").includes("12:00 PM"),
-    { timeout: 25_000 },
+    () => document.querySelector(".day-clock-time")?.textContent === "Tue 2:00 PM",
+    { timeout: 55_000 },
   );
   await pause(snap.page, 350);
   await snap.page.screenshot({ path: path.join(OUT, "clock-midday-running-390x844.png") });
@@ -212,10 +212,13 @@ async function main() {
   await snap.page
     .waitForFunction(
       () => {
-        const t = document.querySelector(".day-clock-time")?.textContent ?? "";
-        return t.includes("4:00 PM") && document.querySelector(".day-clock-time.is-overtime");
+        const clock = document.querySelector(".day-clock-time");
+        if (!clock?.classList.contains("is-overtime")) {
+          return false;
+        }
+        return Boolean(document.querySelector(".day-clock-cell.is-overtime-hour.is-current"));
       },
-      { timeout: 45_000 },
+      { timeout: 90_000 },
     )
     .catch(() => null);
   await pause(snap.page, 500);
@@ -246,7 +249,11 @@ async function main() {
   await pause(v1.page, 350);
   await v1.page.locator('button[aria-label="More overtime"]').click().catch(() => null);
   await v1.page.locator('button[aria-label="Move one person to pack"]').click();
-  await pause(v1.page, 800);
+  await pause(v1.page, 400);
+  await v1.page.locator('button[aria-label="Move one person to pack"]').click();
+  await pause(v1.page, 450);
+  await v1.page.locator('button[aria-label="Move one person to mold"]').click();
+  await pause(v1.page, 450);
   const w1 = await v1.page.video().path();
   await v1.context.close();
   await v1.browser.close();

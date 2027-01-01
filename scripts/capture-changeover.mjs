@@ -106,7 +106,13 @@ async function main() {
     )
     .then(() => true)
     .catch(() => false);
-  await pause(page, 200);
+  await page.evaluate(() => {
+    const btn = document.querySelector(".playback-play");
+    if (btn?.textContent === "Pause") {
+      btn.click();
+    }
+  });
+  await pause(page, 250);
   await page.screenshot({ path: path.join(OUT, "clock-changeover-reason-390x844.png") });
   await browser.close();
   console.log(JSON.stringify({ changeoverShot: ok }));
