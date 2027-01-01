@@ -22,7 +22,7 @@ import {
 
 const ACCURACY_SEEDS = [7, 21, 42, 99] as const;
 
-/** Measured expected-vs-rolled ceilings (good-policy matrix + W1 2/2 under-capacity). */
+/** Measured expected-vs-rolled ceilings (good-policy matrix + W1 2/2 under-capacity). madeKits 7: v0.6 morale throughput on rolled path. */
 export const MEASURED_FORECAST_ERROR = {
   shippedKits: 3,
   shippedPctOfDue: 0.0075,

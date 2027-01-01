@@ -8,19 +8,28 @@ const REGULAR_HOURS_PER_DAY = 8;
 export const SEVERANCE_BASE_WEEKS = 2 as const;
 export const SEVERANCE_MAX_WEEKS = 26 as const;
 
+export function gameDaysPerMonth(state: SimState): number {
+  return state.industry.calendar.weeksPerMonth * state.industry.calendar.daysPerWeek;
+}
+
 /** One shift lead FTE — industry regular week at standard labor rate. */
 export function shiftLeadWeeklyPayCents(state: SimState): Cents {
   const hoursPerWeek = state.industry.calendar.daysPerWeek * REGULAR_HOURS_PER_DAY;
   return asCents(hoursPerWeek * state.industry.standards.laborRateCentsPerHour);
 }
 
-/** Full game months since hire; one game month = one year of service. */
+/** Full game months of service from hire sim-day through today (partial months do not count). */
 export function shiftLeadTenureMonths(state: SimState): number {
-  const hiredMonth = state.zoomProgress.shiftLeadHiredMonthIndex;
-  if (hiredMonth === null) {
+  const hiredDay = state.zoomProgress.shiftLeadHiredDayNumber;
+  if (hiredDay === null) {
     return 0;
   }
-  return Math.max(0, state.clock.monthIndex - hiredMonth);
+  const elapsedDays = Math.max(0, state.clock.dayNumber - hiredDay);
+  const daysPerMonth = gameDaysPerMonth(state);
+  if (daysPerMonth <= 0) {
+    return 0;
+  }
+  return Math.floor(elapsedDays / daysPerMonth);
 }
 
 export function severanceWeeksForTenure(tenureMonths: number): number {
@@ -33,11 +42,3 @@ export function zoomInSeveranceCents(state: SimState): Cents {
   const weeks = severanceWeeksForTenure(shiftLeadTenureMonths(state));
   return asCents(weeks * shiftLeadWeeklyPayCents(state));
 }
-
-/** @deprecated Use `zoomInSeveranceCents` — kept for call sites during v0.6. */
-export function zoomInCashPenaltyCents(state: SimState): Cents {
-  return zoomInSeveranceCents(state);
-}
-
-/** @deprecated Severance replaced flat fee. */
-export const ZOOM_IN_CASH_PENALTY_CENTS = 0 as const;

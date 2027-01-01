@@ -33,6 +33,30 @@ export function weeklyZoomUnlocked(progress: ZoomProgressState): boolean {
   return progress.shiftLeadHired && habitCount(progress) >= HABITS_REQUIRED_FOR_WEEKLY_ZOOM;
 }
 
+/** Single guard — every path to the week board must respect this. */
+export function boardSceneAllowed(progress: ZoomProgressState): boolean {
+  return weeklyZoomUnlocked(progress) && !progress.floorBurnout;
+}
+
+export function effectivePlaybackScene(
+  progress: ZoomProgressState,
+): ZoomProgressState["playbackScene"] {
+  if (progress.floorBurnout) {
+    return "day";
+  }
+  return progress.playbackScene;
+}
+
+function playbackSceneAfterUnlock(progress: ZoomProgressState): ZoomProgressState["playbackScene"] {
+  if (!boardSceneAllowed(progress)) {
+    return "day";
+  }
+  if (weeklyZoomUnlocked(progress) && progress.playbackScene === "day") {
+    return "week";
+  }
+  return effectivePlaybackScene(progress);
+}
+
 export function projectZoomProgress(state: SimState) {
   const progress = state.zoomProgress;
   return {
@@ -40,7 +64,7 @@ export function projectZoomProgress(state: SimState) {
     habitCount: habitCount(progress),
     habitsRequired: HABITS_REQUIRED_FOR_WEEKLY_ZOOM,
     weeklyZoomUnlocked: weeklyZoomUnlocked(progress),
-    playbackScene: progress.playbackScene,
+    playbackScene: effectivePlaybackScene(progress),
     nextZoomInSeveranceCents: weeklyZoomUnlocked(progress)
       ? zoomInSeveranceCents(state)
       : 0,
@@ -107,10 +131,11 @@ export function investSystemHabit(state: SimState, habitId: SystemHabitId): SimS
   const habits = { ...next.zoomProgress.habits, [habitId]: true as const };
   next = {
     ...next,
-    zoomProgress: maybeDefaultToBoardScene({
+    zoomProgress: {
       ...next.zoomProgress,
       habits,
-    }),
+      playbackScene: playbackSceneAfterUnlock({ ...next.zoomProgress, habits }),
+    },
     crew: { ...next.crew, morale },
   };
   next = postAbnormalIdleLaborMinutes(
@@ -139,12 +164,18 @@ export function hireShiftLead(state: SimState): SimState {
   const idleMinutes = def.crewHours * 60;
   next = {
     ...next,
-    zoomProgress: maybeDefaultToBoardScene({
-      ...next.zoomProgress,
-      shiftLeadHired: true,
-      shiftLeadHiredMonthIndex: next.clock.monthIndex,
-      shiftLeadHiredDayNumber: next.clock.dayNumber,
-    }),
+    zoomProgress: (() => {
+      const progress: ZoomProgressState = {
+        ...next.zoomProgress,
+        shiftLeadHired: true,
+        shiftLeadHiredMonthIndex: next.clock.monthIndex,
+        shiftLeadHiredDayNumber: next.clock.dayNumber,
+      };
+      return {
+        ...progress,
+        playbackScene: playbackSceneAfterUnlock(progress),
+      };
+    })(),
     crew: { ...next.crew, morale },
   };
   next = postAbnormalIdleLaborMinutes(next, idleMinutes, "Shift lead hire idle", "shift-lead-idle");
@@ -186,7 +217,7 @@ export function zoomOutToBoard(state: SimState): SimState {
   if (!weeklyZoomUnlocked(state.zoomProgress)) {
     throw new Error("Weekly zoom is not unlocked");
   }
-  if (state.zoomProgress.floorBurnout) {
+  if (!boardSceneAllowed(state.zoomProgress)) {
     throw new Error("Floor burnout blocks zoom out until the week recovers");
   }
   if (state.zoomProgress.playbackScene === "week") {
@@ -199,25 +230,13 @@ export function zoomOutToBoard(state: SimState): SimState {
 }
 
 export function resetPlaybackZoomForWeek(state: SimState): SimState {
-  if (!weeklyZoomUnlocked(state.zoomProgress)) {
-    return {
-      ...state,
-      zoomProgress: { ...state.zoomProgress, playbackScene: "day" },
-    };
-  }
+  const playbackScene = boardSceneAllowed(state.zoomProgress) ? "week" : "day";
   return {
     ...state,
-    zoomProgress: { ...state.zoomProgress, playbackScene: "week" },
+    zoomProgress: { ...state.zoomProgress, playbackScene },
   };
 }
 
 function lastHrCause(state: SimState): string | null {
   return state.actors.find((item) => item.id === "hr")?.lastDecisionId ?? null;
-}
-
-function maybeDefaultToBoardScene(progress: ZoomProgressState): ZoomProgressState {
-  if (weeklyZoomUnlocked(progress) && progress.playbackScene === "day") {
-    return { ...progress, playbackScene: "week" };
-  }
-  return progress;
 }

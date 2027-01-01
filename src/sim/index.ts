@@ -91,7 +91,10 @@ export {
   investSystemHabit,
   habitCount,
   projectZoomProgress,
+  boardSceneAllowed,
+  effectivePlaybackScene,
   weeklyZoomUnlocked,
+  resetPlaybackZoomForWeek,
   zoomInToFloor,
   zoomOutToBoard,
 } from "./zoomProgress";
@@ -118,12 +121,12 @@ export {
   weekScorecardFromWeekClose,
 } from "./weekScorecard";
 export {
+  gameDaysPerMonth,
   SEVERANCE_BASE_WEEKS,
   SEVERANCE_MAX_WEEKS,
   severanceWeeksForTenure,
   shiftLeadTenureMonths,
   shiftLeadWeeklyPayCents,
-  zoomInCashPenaltyCents,
   zoomInSeveranceCents,
 } from "./zoomInPenalty";
 export type { PlaybackZoomScene, ZoomProgressState } from "./types";

@@ -17,6 +17,8 @@ import { kitById } from "./costing";
 import { log } from "./actors";
 import { credit, debit, post } from "./ledger";
 import { asCents, centsToUnits } from "./money";
+import { presentCrewAtMold, presentCrewAtPack } from "./absenteeism";
+import { effectiveCrewAvailability } from "./player";
 import { assertWeekPlanEditable } from "./weekPlan";
 import {
   defaultQualityReturnsResponse,
@@ -55,19 +57,21 @@ export function packLaborShare(state: SimState): number {
   if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
     return 1;
   }
-  return state.crew.atPack / Math.max(1, state.crew.headcount);
+  return presentCrewAtPack(state) / Math.max(1, state.crew.headcount);
 }
 
 export function packLaborMinutesPool(state: SimState): number {
   if (!state.crew.assigned) {
     return 0;
   }
-  const avail = state.crew.availability;
+  const avail = effectiveCrewAvailability(state);
   const dayMin = state.industry.calendar.regularMinutesPerDay * avail;
   if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
-    return Math.floor(dayMin * state.crew.headcount);
+    return Math.floor(
+      dayMin * Math.max(1, presentCrewAtMold(state) + presentCrewAtPack(state)),
+    );
   }
-  return Math.floor(dayMin * Math.max(1, state.crew.atPack));
+  return Math.floor(dayMin * Math.max(1, presentCrewAtPack(state)));
 }
 
 export function packLaborMinutesPerKit(state: SimState, kit: KitDef): number {

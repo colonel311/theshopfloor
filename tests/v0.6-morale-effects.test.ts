@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   advanceDay,
-  applyDailyMoraleRecovery,
   commitPendingCrewAtRunWeek,
   createSim,
   dailyMoraleRecoveryDelta,
@@ -19,6 +18,7 @@ import {
   hireShiftLead,
 } from "../src/sim";
 import { balances } from "../src/sim/ledger";
+import { laborUnits, unitsToCents } from "../src/sim/money";
 import { shiftLeadWeeklyPayCents } from "../src/sim/zoomInPenalty";
 
 function unlockedBoard(state: ReturnType<typeof createSim>) {
@@ -44,19 +44,47 @@ describe("v0.6 morale and abnormal idle", () => {
     expect(low.actuals.goodKits).toBeLessThan(high.actuals.goodKits);
   });
 
-  it("recovers morale faster with more adopted habits", () => {
-    const deltaNone = dailyMoraleRecoveryDelta(70, 0);
-    const deltaTwo = dailyMoraleRecoveryDelta(70, 2);
-    expect(deltaTwo).toBeGreaterThan(deltaNone);
-    const seeded = createSim(1, "schedule-true");
-    const base = { ...seeded, crew: { ...seeded.crew, morale: 70 } };
-    const afterNone = applyDailyMoraleRecovery(base, 0);
-    const afterTwo = applyDailyMoraleRecovery(base, 2);
-    expect(afterTwo.crew.morale).toBeGreaterThan(afterNone.crew.morale);
+  it("recovers morale faster with more adopted habits via engine days", () => {
+    let few = crewReady(createSim(30, "schedule-true"));
+    few = { ...few, crew: { ...few.crew, morale: 70 } };
+    let many = unlockedBoard(crewReady(createSim(30, "schedule-true")));
+    many = { ...many, crew: { ...many.crew, morale: 70 } };
+    few = advanceDay(few);
+    many = advanceDay(many);
+    expect(many.crew.morale).toBeGreaterThan(few.crew.morale);
+    expect(dailyMoraleRecoveryDelta(70, 2)).toBeGreaterThan(dailyMoraleRecoveryDelta(70, 0));
   });
 
-  it("posts zoom-in idle to labor efficiency variance and hits OP by idle + severance", () => {
+  it("sweeps abnormal idle LE to COGS and lowers OP by idle cents", () => {
+    const seed = 38;
+    const runMonth = (start: ReturnType<typeof createSim>) => {
+      let next = start;
+      const days =
+        next.industry.calendar.weeksPerMonth * next.industry.calendar.daysPerWeek;
+      for (let d = 0; d < days && !next.finished; d += 1) {
+        next = advanceDay(next);
+      }
+      return next;
+    };
+    const bare = crewReady(createSim(seed, "schedule-true"));
+    const withIdle = investSystemHabit(bare, "standard-work");
+    const idleCents = unitsToCents(
+      laborUnits(6 * 60, bare.industry.standards.laborRateCentsPerHour),
+    );
+    const closedBare = runMonth(bare);
+    const closedHabit = runMonth(withIdle);
+    expect(unitsToCents(balances(closedHabit.ledger).laborEfficiencyVariance)).toBe(0);
+    const opDiff =
+      closedBare.monthClose!.pnl.operatingProfitCents -
+      closedHabit.monthClose!.pnl.operatingProfitCents;
+    expect(opDiff).toBeGreaterThanOrEqual(idleCents - 80);
+    expect(opDiff).toBeLessThanOrEqual(idleCents);
+    expect(unitsToCents(balances(withIdle.ledger).laborEfficiencyVariance)).toBe(idleCents);
+  });
+
+  it("posts zoom-in idle to labor efficiency variance and severance to cash", () => {
     let state = unlockedBoard(createSim(6, "schedule-true"));
+    state = commitPendingCrewAtRunWeek(setPendingCrewAtMold(state, 3));
     state = advanceDay(state);
     const cashBefore = state.cashCents;
     const leBefore = balances(state.ledger).laborEfficiencyVariance;

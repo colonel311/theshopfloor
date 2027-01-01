@@ -3,18 +3,20 @@ import {
   advanceDay,
   createSim,
   deserializeSimState,
+  gameDaysPerMonth,
   hireShiftLead,
   investSystemHabit,
   journalImbalance,
   persistGameThroughJson,
   serializeSimState,
   severanceWeeksForTenure,
+  shiftLeadTenureMonths,
   shiftLeadWeeklyPayCents,
   simulateMonth,
-  weeklyZoomUnlocked,
   zoomInSeveranceCents,
   zoomInToFloor,
 } from "../src/sim";
+import { commitPendingCrewAtRunWeek, setPendingCrewAtMold } from "../src/sim/player";
 import { balances } from "../src/sim/ledger";
 import { unitsToCents } from "../src/sim/money";
 
@@ -25,11 +27,20 @@ function unlockedBoard(state: ReturnType<typeof createSim>) {
   return next;
 }
 
+function advanceToWeekStart(state: ReturnType<typeof createSim>) {
+  let next = state;
+  while (next.clock.dayIndex !== 0 && !next.finished) {
+    next = advanceDay(next);
+  }
+  return next;
+}
+
 describe("shift lead severance (2 weeks + tenure)", () => {
   it("0 months tenure pays 2 weeks", () => {
     const state = unlockedBoard(createSim(3, "schedule-true"));
     const weekly = shiftLeadWeeklyPayCents(state);
     expect(severanceWeeksForTenure(0)).toBe(2);
+    expect(shiftLeadTenureMonths(state)).toBe(0);
     expect(zoomInSeveranceCents(state)).toBe(2 * weekly);
   });
 
@@ -38,62 +49,72 @@ describe("shift lead severance (2 weeks + tenure)", () => {
     for (const months of [1, 5, 12]) {
       expect(severanceWeeksForTenure(months)).toBe(2 + months);
       let state = unlockedBoard(createSim(1, "schedule-true"));
+      const dpm = gameDaysPerMonth(state);
+      const hiredDay = state.zoomProgress.shiftLeadHiredDayNumber!;
       state = {
         ...state,
-        clock: { ...state.clock, monthIndex: months },
-        zoomProgress: {
-          ...state.zoomProgress,
-          shiftLeadHiredMonthIndex: 0,
-          shiftLeadHiredDayNumber: 1,
-        },
+        clock: { ...state.clock, dayNumber: hiredDay + months * dpm },
       };
+      expect(shiftLeadTenureMonths(state)).toBe(months);
       expect(zoomInSeveranceCents(state)).toBe((2 + months) * weekly);
     }
   });
 
   it("caps at 26 weeks for 24+ months tenure", () => {
-    expect(severanceWeeksForTenure(24)).toBe(26);
-    expect(severanceWeeksForTenure(30)).toBe(26);
-    const weekly = shiftLeadWeeklyPayCents(createSim(1, "schedule-true"));
     let state = unlockedBoard(createSim(1, "schedule-true"));
+    const dpm = gameDaysPerMonth(state);
+    const hiredDay = state.zoomProgress.shiftLeadHiredDayNumber!;
     state = {
       ...state,
-      clock: { ...state.clock, monthIndex: 30 },
+      clock: { ...state.clock, dayNumber: hiredDay + 30 * dpm },
+    };
+    expect(shiftLeadTenureMonths(state)).toBe(30);
+    expect(zoomInSeveranceCents(state)).toBe(26 * shiftLeadWeeklyPayCents(state));
+  });
+
+  it("tenure edge: hired last week of month 1 yields 0 extra months on day 1 month 2", () => {
+    let state = unlockedBoard(createSim(2, "schedule-true"));
+    const dpm = gameDaysPerMonth(state);
+    state = {
+      ...state,
+      clock: { ...state.clock, monthIndex: 0, weekIndex: 3, dayIndex: 4, dayNumber: dpm },
       zoomProgress: {
         ...state.zoomProgress,
+        shiftLeadHiredDayNumber: dpm - 1,
         shiftLeadHiredMonthIndex: 0,
       },
     };
-    expect(zoomInSeveranceCents(state)).toBe(26 * weekly);
+    expect(state.clock.monthIndex).toBe(0);
+    state = {
+      ...state,
+      clock: { ...state.clock, monthIndex: 1, weekIndex: 0, dayIndex: 0, dayNumber: dpm + 1 },
+    };
+    expect(shiftLeadTenureMonths(state)).toBe(0);
+    expect(zoomInSeveranceCents(state)).toBe(2 * shiftLeadWeeklyPayCents(state));
   });
 
   it("rehire resets tenure to 2 weeks severance", () => {
     let state = unlockedBoard(createSim(4, "schedule-true"));
     const weekly = shiftLeadWeeklyPayCents(state);
+    const dpm = gameDaysPerMonth(state);
+    const hiredDay = state.zoomProgress.shiftLeadHiredDayNumber!;
     state = {
       ...state,
-      clock: { ...state.clock, monthIndex: 10 },
-      zoomProgress: {
-        ...state.zoomProgress,
-        shiftLeadHiredMonthIndex: 0,
-      },
+      clock: { ...state.clock, dayNumber: hiredDay + 2 * dpm },
     };
-    expect(zoomInSeveranceCents(state)).toBe(12 * weekly);
-    state = {
-      ...state,
-      zoomProgress: {
-        ...state.zoomProgress,
-        shiftLeadHired: true,
-        shiftLeadHiredMonthIndex: 10,
-        shiftLeadHiredDayNumber: state.clock.dayNumber,
-      },
-    };
+    expect(zoomInSeveranceCents(state)).toBe(4 * weekly);
+    state = commitCrewAndRunOneDay(state);
+    state = zoomInToFloor(state);
+    state = advanceToWeekStart(state);
+    state = hireShiftLead(state);
+    expect(state.zoomProgress.shiftLeadHiredDayNumber).toBe(state.clock.dayNumber);
+    expect(shiftLeadTenureMonths(state)).toBe(0);
     expect(zoomInSeveranceCents(state)).toBe(2 * weekly);
   });
 
   it("posts Dr severanceExpense and removes lead on zoom-in", () => {
     let state = unlockedBoard(createSim(5, "schedule-true"));
-    state = advanceDay(state);
+    state = commitCrewAndRunOneDay(state);
     const fee = zoomInSeveranceCents(state);
     const cashBefore = state.cashCents;
     state = zoomInToFloor(state);
@@ -107,7 +128,7 @@ describe("shift lead severance (2 weeks + tenure)", () => {
 
   it("round-trips hire day and month through save", () => {
     let state = unlockedBoard(createSim(6, "schedule-true"));
-    state = advanceDay(state);
+    state = commitCrewAndRunOneDay(state);
     const restored = persistGameThroughJson(6, "week-plan", 650, state);
     expect(restored.zoomProgress.shiftLeadHiredMonthIndex).toBe(
       state.zoomProgress.shiftLeadHiredMonthIndex,
@@ -136,30 +157,6 @@ describe("shift lead severance (2 weeks + tenure)", () => {
     expect(restored.zoomProgress.shiftLeadHiredDayNumber).toBe(42);
   });
 
-  it("severance is flat 2 weeks again right after rehire in the same month", () => {
-    let state = unlockedBoard(createSim(8, "schedule-true"));
-    state = {
-      ...state,
-      zoomProgress: {
-        ...state.zoomProgress,
-        shiftLeadHiredMonthIndex: 0,
-      },
-      clock: { ...state.clock, monthIndex: 6 },
-    };
-    expect(zoomInSeveranceCents(state)).toBe(8 * shiftLeadWeeklyPayCents(state));
-    state = {
-      ...state,
-      zoomProgress: {
-        ...state.zoomProgress,
-        shiftLeadHired: true,
-        shiftLeadHiredMonthIndex: state.clock.monthIndex,
-        shiftLeadHiredDayNumber: state.clock.dayNumber,
-      },
-    };
-    expect(zoomInSeveranceCents(state)).toBe(2 * shiftLeadWeeklyPayCents(state));
-    expect(weeklyZoomUnlocked(state.zoomProgress)).toBe(true);
-  });
-
   it("keeps golden month 21 when player never zooms", () => {
     const month = simulateMonth(21, "schedule-true");
     expect(month.actuals.shippedKits).toBe(1800);
@@ -167,3 +164,9 @@ describe("shift lead severance (2 weeks + tenure)", () => {
     expect(month.cashCents).toBe(2_376_000);
   });
 });
+
+function commitCrewAndRunOneDay(state: ReturnType<typeof createSim>) {
+  let next = commitPendingCrewAtRunWeek(setPendingCrewAtMold(state, 3));
+  next = advanceDay(next);
+  return next;
+}

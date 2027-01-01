@@ -74,4 +74,5 @@ Dr `otherOperatingExpense`, Cr `cash` for paid habits and shift-lead hire fee. Z
 
 - `#zoom-progress-debug` — bare debug readout (systems PR)
 - `#zoom-progress-panel` — reserved for Kiln
-- `projectZoomProgress(state)`, `weeklyZoomUnlocked`, scene model `allowedInputs` for `zoom.*`
+- `projectZoomProgress(state)`, `weeklyZoomUnlocked`, `boardSceneAllowed`, scene model `allowedInputs` for `zoom.*`
+- `DayTimeline` crew fields for Kiln: **`crewAbsentMold`**, **`crewAbsentPack`**, **`crewPresentMold`**, **`crewPresentPack`** (plus `crewAtMold` / `crewAtPack` as present hands)

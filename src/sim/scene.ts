@@ -1,7 +1,11 @@
 import type { SimState, ZoomProgressState } from "./types";
 import { isWeekPlanLocked } from "./weekPlan";
 import { projectFloor, type FloorView } from "./views";
-import { weeklyZoomUnlocked } from "./zoomProgress";
+import {
+  boardSceneAllowed,
+  effectivePlaybackScene,
+  weeklyZoomUnlocked,
+} from "./zoomProgress";
 
 /** Player-facing zoom place: floor (day) or scheduling board (week). */
 export type ZoomScene = "day" | "week";
@@ -58,13 +62,14 @@ export function zoomSceneForPhase(
   progress?: ZoomProgressState,
 ): ZoomScene {
   const unlocked = progress ? weeklyZoomUnlocked(progress) : true;
+  const boardOk = progress ? boardSceneAllowed(progress) : unlocked;
   if (phase === "playback") {
     if (!unlocked) {
       return "day";
     }
-    return progress?.playbackScene ?? "day";
+    return progress ? effectivePlaybackScene(progress) : "day";
   }
-  if (!unlocked) {
+  if (!unlocked || !boardOk) {
     return "day";
   }
   return "week";
@@ -88,7 +93,7 @@ export function weekPlanInputsAllowed(state: SimState, scene: ZoomScene): boolea
   if (scene === "week") {
     return true;
   }
-  return scene === "day" && !weeklyZoomUnlocked(state.zoomProgress);
+  return scene === "day" && !boardSceneAllowed(state.zoomProgress);
 }
 
 export function isPlayerInputAllowed(
@@ -121,21 +126,20 @@ function zoomProgressInputsAllowed(
     if (!atWeekStart) {
       return false;
     }
-    return scene === "week" || !weeklyZoomUnlocked(state.zoomProgress);
+    return scene === "week" || !boardSceneAllowed(state.zoomProgress);
   }
   if (input === "zoom.zoomIn") {
     return (
       isMidWeek(state) &&
       weeklyZoomUnlocked(state.zoomProgress) &&
-      state.zoomProgress.playbackScene === "week" &&
+      effectivePlaybackScene(state.zoomProgress) === "week" &&
       scene === "week"
     );
   }
   if (input === "zoom.zoomOut") {
     return (
-      weeklyZoomUnlocked(state.zoomProgress) &&
-      !state.zoomProgress.floorBurnout &&
-      state.zoomProgress.playbackScene === "day" &&
+      boardSceneAllowed(state.zoomProgress) &&
+      effectivePlaybackScene(state.zoomProgress) === "day" &&
       scene === "day"
     );
   }
