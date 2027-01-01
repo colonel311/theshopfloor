@@ -4,8 +4,8 @@ import { floorAnchorForTap, type FloorTarget } from "../render/hit";
 import { floorRenderModel } from "../render/model";
 import { playbackTickCount } from "../sim/dayTimeline";
 import {
-  advanceDay,
   buildSceneModel,
+  computeDayEnd,
   createSim,
   floorTweaksAllowed,
   isPlayerInputAllowed,
@@ -237,11 +237,31 @@ export function mountGame(root: HTMLElement): void {
 
   function beginPlaybackDay(): void {
     stateBeforeDay = state;
-    const after = advanceDay(state);
+    const { after, timeline } = computeDayEnd(state);
     stateAfterDay = after;
-    dayTimeline = after.lastDayTimeline;
+    dayTimeline = timeline;
     tickIndex = -1;
     accumulator = 0;
+  }
+
+  /** Applies floor tweak to the day-start state and recomputes the day through the engine. */
+  function applyFloorTweak(mutate: (base: SimState) => SimState): void {
+    const base = phase === "playback" && stateBeforeDay ? stateBeforeDay : state;
+    const next = mutate(base);
+    if (phase === "playback" && stateBeforeDay) {
+      stateBeforeDay = next;
+      state = next;
+      const { after, timeline } = computeDayEnd(next);
+      stateAfterDay = after;
+      dayTimeline = timeline;
+      tickIndex = -1;
+      accumulator = 0;
+      weekPlanSheet.sync(state, phase);
+      paint();
+      persistSave();
+      return;
+    }
+    apply(next);
   }
 
   function skipToDayEnd(): void {
@@ -426,19 +446,19 @@ export function mountGame(root: HTMLElement): void {
         return;
       }
       if (id === "pace-up" && isPlayerInputAllowed(state, "day", "floor.pace")) {
-        apply(setMachinePace(state, state.weekPlan.pace + 0.1));
+        applyFloorTweak((s) => setMachinePace(s, s.weekPlan.pace + 0.1));
       } else if (id === "pace-down" && isPlayerInputAllowed(state, "day", "floor.pace")) {
-        apply(setMachinePace(state, state.weekPlan.pace - 0.1));
+        applyFloorTweak((s) => setMachinePace(s, s.weekPlan.pace - 0.1));
       } else if (id === "maint" && isPlayerInputAllowed(state, "day", "floor.maintenance")) {
-        apply(setMaintenanceDefer(state, !state.playerMaintenanceDefer));
+        applyFloorTweak((s) => setMaintenanceDefer(s, !s.playerMaintenanceDefer));
       } else if (id === "crew-mold" && isPlayerInputAllowed(state, "day", "floor.crew")) {
-        apply(shiftCrewToMold(state, 1));
+        applyFloorTweak((s) => shiftCrewToMold(s, 1));
       } else if (id === "crew-pack" && isPlayerInputAllowed(state, "day", "floor.crew")) {
-        apply(shiftCrewToMold(state, -1));
+        applyFloorTweak((s) => shiftCrewToMold(s, -1));
       } else if (id === "more-rework" && isPlayerInputAllowed(state, "day", "floor.scrapBias")) {
-        apply(setScrapBias(state, state.weekPlan.scrapBias - 0.03));
+        applyFloorTweak((s) => setScrapBias(s, s.weekPlan.scrapBias - 0.03));
       } else if (id === "more-scrap" && isPlayerInputAllowed(state, "day", "floor.scrapBias")) {
-        apply(setScrapBias(state, state.weekPlan.scrapBias + 0.03));
+        applyFloorTweak((s) => setScrapBias(s, s.weekPlan.scrapBias + 0.03));
       }
     } catch (err) {
       if (err instanceof WeekPlanLockedError || err instanceof FloorTweakLockedError) {

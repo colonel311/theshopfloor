@@ -366,8 +366,6 @@ Four-week month loop with physical month-end only (no P&L on screen).
 
 **Slice acceptance gate:** Save round-trip and shared seed reproduce the same month; v0.5 milestone gate passes.
 
-**Known gap (pre-existing, not v0.5d):** Floor tweaks during day playback (pace, crew, maintenance, scrap bias) update live `state` but the day commits `stateAfterDay` from pre-tweak `stateBeforeDay` at `advanceDay` time — tweaks are dropped at day end. Saves during playback correctly snapshot `stateBeforeDay`, matching what the sim commits.
-
 ### v0.6 — Polish, balance, demo
 
 **Goal:** Make the first month worth showing a reviewer for 60 seconds.
