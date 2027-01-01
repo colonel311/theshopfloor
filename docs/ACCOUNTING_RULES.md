@@ -325,8 +325,8 @@ export const ROUNDING_RESIDUAL_ACCOUNTS: readonly AccountId[] = [
 | Game rule | GAAP alignment | Citation / note |
 |-----------|----------------|-----------------|
 | Standard cost card per kit (material, labor, VOH, FOH rate) | **Aligned** | **ASC 330-10-30-12** (~327–394): inventory may be stated at **standard cost** if it **reasonably approximates actual cost**; variances analyzed and **allocated so ending inventory and cost of sales approximate actual** under the entity’s policy. |
-| Raw / WIP / FG carried at standard; price paid ≠ standard hits `materialPriceVariance` | **Partial** | **ASC 330-10-30-12**: purchase and usage variances are part of standard-cost systems; GAAP expects **significant** variances **capitalized to inventory** where appropriate — game holds balances at **pure standard** plus `round` true-ups, then **closes all variances to COGS** (see gaps). |
-| Variances (material, labor, OH) computed; month-end **all** closed to COGS | **Partial** | **ASC 330-10-30-12**: closing **all** variances to COGS is **acceptable only when immaterial**; **normal variances on ending inventory should be capitalized** so inventory approximates actual. Game always closes to COGS — see [Possible GAAP gaps](#possible-gaap-gaps-for-patrick-to-decide). |
+| Raw / WIP / FG carried at standard; price paid ≠ standard hits `materialPriceVariance` | **ACCEPTED DEVIATION** | **ASC 330-10-30-12**: purchase and usage variances capitalized to inventory when significant — game holds **pure standard** plus `round` true-ups, then **closes all variances (incl. PPV) to COGS** — **EX-002**. |
+| Variances (material, labor, OH) computed; month-end **all** closed to COGS | **ACCEPTED DEVIATION** | **ASC 330-10-30-12**: normal variances on ending inventory should be capitalized when significant. Game always closes to COGS — **EX-002**. |
 | Fixed OH absorbed at predetermined rate on **normal capacity** (`monthlyNormalCapacityKits`) | **Aligned** | **ASC 330-10-30-3** to **330-10-30-4**: fixed production overhead allocated using **normal capacity** of production facilities. |
 | FOH volume variance at close (`budget − absorbed`) | **Aligned** | **ASC 330-10-30-3** to **330-10-30-7**: capacity-related under/over absorption flows through spending and **volume** variances; amounts not allocated at normal capacity are recognized in period. |
 | Single standard cost layer (no LIFO/FIFO layers) | **Partial** | **ASC 330-10-30-1**: inventory at cost; cost-flow assumptions (FIFO, etc.) begin at **ASC 330-10-30-9** — game uses one standard layer for teaching. |
@@ -336,7 +336,7 @@ export const ROUNDING_RESIDUAL_ACCOUNTS: readonly AccountId[] = [
 | Game rule | GAAP alignment | Citation / note |
 |-----------|----------------|-----------------|
 | Receipt: inventory at standard; payable at actual; price variance for difference | **Partial** | **ASC 330-10-30-12**: purchase price variances analyzed under standard cost; capitalization to remaining inventory when significant — game uses variance accounts and month-end close to COGS. |
-| Floor scrap: `materialUsageVariance` / WIP at standard material | **Partial** | **ASC 330-10-30-7**: **abnormal** spoilage and idle plant costs expensed in period; normal spoilage may remain in inventory cost. Game routes floor scrap through `materialUsageVariance` (`engine.ts` ~606–610). See gaps. |
+| Floor scrap: `materialUsageVariance` / WIP at standard material | **ACCEPTED DEVIATION** | **ASC 330-10-30-7**: **abnormal** spoilage expensed in period; normal spoilage may remain in inventory cost. Game routes floor scrap through usage variance — **EX-003** (`engine.ts` ~606–610). |
 
 ### Labor and overhead
 
@@ -360,14 +360,14 @@ export const ROUNDING_RESIDUAL_ACCOUNTS: readonly AccountId[] = [
 |-----------|----------------|-----------------|
 | Ship: revenue at sell price; COGS and FG at standard; variances already in P&L/close | **Aligned** | Revenue on transfer of control (**ASC 606-10-25-30** et seq.); COGS at standard with variances closed — common manufacturing presentation. |
 | COGS at standard **pure** on shipment (`centPreservingLegs`) | **Aligned** | Separates standard COGS from variance lines — consistent with standard-cost income statement presentation. |
-| Customer return: `salesReturns`, AR reduction, `returnedGoodsInventory` at standard, COGS credit | **Partial** | Right of return: **ASC 606-10-55-22** to **55-29**; refund liability **606-10-32-10**; returns asset **606-10-55-27**. Game posts on physical return, not estimated at sale. See gaps. |
+| Customer return: `salesReturns`, AR reduction, `returnedGoodsInventory` at standard, COGS credit | **ACCEPTED DEVIATION** | Right of return: **ASC 606-10-55-22** to **55-29**; refund liability **606-10-32-10**; returns asset **606-10-55-27**. Game posts on arrival, not at sale — **EX-005**. |
 | Scrap returned kits: `qualityScrapLoss` vs returned goods inventory | **Partial** | Distinction between **revenue deduction** vs **inventory impairment** / scrap expense; game uses `qualityScrapLoss` — reasonable teaching simplification. |
 
 ### Month-end close
 
 | Game rule | GAAP alignment | Citation / note |
 |-----------|----------------|-----------------|
-| Close variances to COGS | **Partial** | **ASC 330-10-30-12** — acceptable when immaterial; **normal variances on ending inventory** should be **capitalized** when significant so inventory approximates actual. |
+| Close variances to COGS | **ACCEPTED DEVIATION** | **ASC 330-10-30-12** — capitalization to ending inventory when significant; game closes all variances to COGS — **EX-002**. |
 | Single close to retained earnings | **Aligned** | Nominal accounts closed to equity in period-end close (conceptual framework / standard bookkeeping). |
 
 ### Rounding residuals (Patrick Dec 31, 2026)
@@ -383,18 +383,18 @@ Patrick-approved departures from GAAP. Gaps in analysis are **not** exceptions u
 | ID | Date decided | Decided by | What GAAP expects | What the game does instead | Why (gameplay) | Planned fix |
 |----|--------------|------------|-------------------|----------------------------|----------------|-------------|
 | **EX-001** | 2026-12-31 | Patrick | **ASC 330-10-30-12**: variances allocated so inventory and COGS approximate actual; **immaterial** differences may be expensed rather than inventorialized. Applied overhead at standard reconciles to units capitalized. | **Rounding residuals** (conversion/clear/payroll cent plugs) post only to `ROUNDING_RESIDUAL_ACCOUNTS`; absorption stays **standard × qty**; leftover **whole cents** hit period variance, not equity, RE, inventory, or applied/absorbed lines. (Separate `round` true-ups adjust raw/WIP **material** to standard — see standard cost section.) | Keep absorption identity **card × qty** for teaching and test determinism; whole-cent plugs are **immaterial** vs inventory balances. | **Planned fix:** [ROADMAP.md](../ROADMAP.md) **Later: GAAP inventory valuation** — optional proration of rounding to inventory if Patrick wants stricter GAAP presentation. |
+| **EX-002** | 2027-01-01 | Patrick | **ASC 330-10-30-12**: **significant** variances on ending inventory and purchase price variances should be **capitalized** so inventory and COGS approximate actual. | Inventory at **pure standard** (plus `round` material true-ups); **all** variances including **PPV** close to **COGS** at month-end (`closeVariancesToCOGS`). | Teaching simplification; clean rollforward and one variance close line on month review. | **Planned fix:** [ROADMAP.md](../ROADMAP.md) **Later: GAAP inventory valuation** (same pass as EX-001). |
+| **EX-003** | 2027-01-01 | Patrick | **ASC 330-10-30-7**: distinguish **normal** vs **abnormal** spoilage; abnormal charged to period expense. | Floor scrap debits `materialUsageVariance`, credits WIP at standard material (`engine.ts` ~606–610). | Single **material usage** variance on month review, not separate spoilage buckets. | **Planned fix:** same **Later: GAAP inventory valuation** pass as EX-002. |
+| **EX-004** | 2027-01-01 | Patrick | **ASC 330-10-30-12**: rework costs often **capitalized** to inventory at actual or standard rework rates. | Rework labor debits `laborEfficiencyVariance`; finished goods at **full standard card** without second Apply conversion (`qualityReturns.ts` ~257–265). | Gameplay speed; tests lock behavior. | **Accepted for now** (`permanent` until a rework costing milestone). |
+| **EX-005** | 2027-01-01 | Patrick | **ASC 606-10-55-22** to **55-29** (right of return); refund liability **606-10-32-10**; returns asset **606-10-55-27** — constrain revenue and accrue return asset **at sale** when return is expected. | Full revenue at ship; **Customer sales return** when goods arrive (`qualityReturns.ts`). | Hidden ledger until management zoom; plain entries first. | **Revisit with management zoom** (expected-returns mechanics). |
 
 ### Possible GAAP gaps for Patrick to decide
 
-Each row is **not** an approved exception. Promote to **Exceptions** only after Patrick records a decision (or fix the engine to align). No posting changes in this doc — decisions for Patrick.
+Each row is **not** an approved exception. Promote to **Exceptions** after Patrick records a decision, or close the gap with a code fix.
 
-| # | Topic | What GAAP expects | What the game does | Notes |
-|---|-------|-------------------|--------------------|-------|
-| **1** | **Inventory at pure standard; variance proration** | **ASC 330-10-30-12**: **significant** variances on ending inventory **capitalized** so inventory approximates actual; purchase price variances allocated to remaining raw materials when appropriate. | Month-end closes **all** variances to COGS; inventory stays at **standard** (plus `round` material true-ups); PPV sits in variance accounts until close. | Tied to [ROADMAP.md](../ROADMAP.md) **Later: GAAP inventory valuation** and EX-001 planned fix. |
-| **2** | **Normal vs abnormal spoilage** | **ASC 330-10-30-7**: **abnormal** spoilage expensed in period; normal spoilage may remain in product cost. | Floor scrap debits `materialUsageVariance`, credits WIP at standard material (`engine.ts` ~606–610). | Single “usage” line on month review. |
-| **3** | **Outsource pack fee classification** | Third-party conversion may be **inventory cost** (outside processing) or period expense depending on facts (**ASC 330-10-30-1**). | Flat fee debits `otherOperatingExpense`, credits `payables` (`events.ts` ~141–164). | Event fee, not per-kit standard. |
-| **4** | **Rework labor not re-absorbed** | Rework costs often added to inventory at actual or standard rework rates (**ASC 330-10-30-12**). | Rework labor debits `laborEfficiencyVariance` (`qualityReturns.ts` ~257–265); FG restored at **full standard card** without second Apply conversion. | Tests lock behavior (`accounting.test.ts` rework scenarios). |
-| **5** | **ASC 606 — returns not estimated at sale** | Refund liability **606-10-32-10**; returns asset **606-10-55-27**; constrain revenue for **right of return** at sale (**606-10-55-22** to **55-29**). | Revenue at ship; return entries when goods arrive (`qualityReturns.ts`). | Simplification until management zoom. |
+| Topic | What GAAP expects | What the game does | Notes |
+|-------|-------------------|--------------------|-------|
+| **Outsource pack fee classification** | Third-party conversion may be **inventory cost** (outside processing) or period expense depending on facts (**ASC 330-10-30-1**). | Flat fee debits `otherOperatingExpense`, credits `payables` (`events.ts` ~141–164). | **Decided 2027-01-01:** fix **in progress** (separate PR). |
 
 ---
 
