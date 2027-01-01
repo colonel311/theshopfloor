@@ -23,6 +23,8 @@ export type DayClockState = DayClockPlayback | DayClockPlaceholder;
 export interface DayClock {
   readonly root: HTMLElement;
   sync(state: DayClockState | null): void;
+  /** Hour cells only — for per-frame playback progress without a full sync. */
+  updateTickProgress(tickProgress: number): void;
 }
 
 const AMBER_STATUSES = new Set<HourTickStatus>([
@@ -127,6 +129,9 @@ export function mountDayClock(): DayClock {
 
   let lastReason = "";
   let placeholderBuilt = false;
+  let playbackHours: readonly HourTick[] | null = null;
+  let playbackTickIndex = -1;
+  let playbackOvertimeHours: readonly HourTick[] = [];
 
   function hourLabel(text: string): HTMLElement {
     const el = document.createElement("span");
@@ -187,11 +192,15 @@ export function mountDayClock(): DayClock {
     sync(state) {
       if (!state) {
         root.classList.add("day-clock-off");
+        playbackHours = null;
+        playbackTickIndex = -1;
         return;
       }
       root.classList.remove("day-clock-off");
 
       if ("placeholder" in state) {
+        playbackHours = null;
+        playbackTickIndex = -1;
         if (!placeholderBuilt) {
           buildPlaceholderStrip();
         }
@@ -208,6 +217,9 @@ export function mountDayClock(): DayClock {
       if (!tick) {
         return;
       }
+      playbackHours = timeline.hours.filter((h) => !h.overtime);
+      playbackOvertimeHours = timeline.hours.filter((h) => h.overtime);
+      playbackTickIndex = tickIndex;
 
       timeEl.textContent = formatClock12(dayLabel, tick.hour);
       timeEl.classList.toggle("is-overtime", tick.overtime);
@@ -246,8 +258,8 @@ export function mountDayClock(): DayClock {
         }
       }
 
-      const regular = timeline.hours.filter((h) => !h.overtime);
-      const overtime = timeline.hours.filter((h) => h.overtime);
+      const regular = playbackHours;
+      const overtime = playbackOvertimeHours;
       const needRebuild =
         strip.children.length !== regular.length + (overtime.length > 0 ? 1 + overtime.length : 0);
 
@@ -288,6 +300,28 @@ export function mountDayClock(): DayClock {
           const globalIndex = REGULAR_HOUR_COUNT + i;
           const cell = strip.children[cellIndex] as HTMLElement;
           updateCell(cell, globalIndex, overtime[i]!, tickIndex, tickProgress, true);
+          cellIndex += 1;
+        }
+      }
+    },
+    updateTickProgress(tickProgress: number) {
+      if (!playbackHours || playbackTickIndex < 0) {
+        return;
+      }
+      const regular = playbackHours;
+      const overtime = playbackOvertimeHours;
+      let cellIndex = 0;
+      for (let i = 0; i < regular.length; i += 1) {
+        const cell = strip.children[cellIndex] as HTMLElement;
+        updateCell(cell, i, regular[i]!, playbackTickIndex, tickProgress, false);
+        cellIndex += 1;
+      }
+      if (overtime.length > 0) {
+        cellIndex += 1;
+        for (let i = 0; i < overtime.length; i += 1) {
+          const globalIndex = REGULAR_HOUR_COUNT + i;
+          const cell = strip.children[cellIndex] as HTMLElement;
+          updateCell(cell, globalIndex, overtime[i]!, playbackTickIndex, tickProgress, true);
           cellIndex += 1;
         }
       }

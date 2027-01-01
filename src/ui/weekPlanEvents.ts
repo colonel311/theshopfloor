@@ -167,6 +167,7 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
   let lastFocused: HTMLElement | null = null;
   const summaryKindsSeen = new Set<WeekEventKind>();
   let exiting = false;
+  let modalExitPending = false;
 
   function afterModalExit(done: () => void): void {
     if (prefersReducedMotion() || modalLayer.hidden) {
@@ -248,10 +249,18 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
           return;
         }
         const next = applyResponse(current, kind, response.id);
-        afterModalExit(() => {
-          current = next;
-          onChange?.(current);
-        });
+        current = next;
+        const animateClose = !prefersReducedMotion() && !modalLayer.hidden;
+        if (animateClose) {
+          modalExitPending = true;
+        }
+        onChange?.(current);
+        if (animateClose) {
+          afterModalExit(() => {
+            modalExitPending = false;
+            syncModalLayer();
+          });
+        }
       });
       choices.append(btn);
     }
@@ -413,6 +422,44 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
     }
   }
 
+  function syncModalLayer(): void {
+    if (!current) {
+      return;
+    }
+    const state = current;
+    if (phase === "week-review" || phase === "month-complete" || phase === "playback") {
+      return;
+    }
+    if (eventResponsesLockedForUi(state) && openKind && !forced) {
+      closeModal(true);
+    }
+
+    const pending = pendingWeekEvents(state);
+    if (openKind) {
+      if (forced) {
+        if (weekEventPending(state, openKind)) {
+          renderModal();
+          modalLayer.hidden = false;
+        } else {
+          const still = pendingWeekEvents(state);
+          if (still.length > 0) {
+            openModal(still[0], true);
+          } else {
+            closeModal();
+          }
+        }
+      } else {
+        renderModal();
+        modalLayer.hidden = false;
+      }
+      return;
+    }
+
+    if (pending.length > 0) {
+      openModal(pending[0], true);
+    }
+  }
+
   return {
     modalLayer,
     sync(state, nextPhase) {
@@ -431,36 +478,11 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
         return;
       }
 
-      if (eventResponsesLockedForUi(state) && openKind && !forced) {
-        closeModal(true);
-      }
-
       rebuildSummaries(state);
-
-      const pending = pendingWeekEvents(state);
-      if (openKind) {
-        if (forced) {
-          if (weekEventPending(state, openKind)) {
-            renderModal();
-            modalLayer.hidden = false;
-          } else {
-            const still = pendingWeekEvents(state);
-            if (still.length > 0) {
-              openModal(still[0], true);
-            } else {
-              closeModal();
-            }
-          }
-        } else {
-          renderModal();
-          modalLayer.hidden = false;
-        }
+      if (modalExitPending) {
         return;
       }
-
-      if (pending.length > 0) {
-        openModal(pending[0], true);
-      }
+      syncModalLayer();
     },
     onChange(handler) {
       onChange = handler;
