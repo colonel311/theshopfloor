@@ -96,7 +96,7 @@ async function main() {
   await pause(desk, 700);
   await placeCrew(desk);
   await runWeek(desk);
-  await pause(desk, 14_000);
+  await pause(desk, 12_000);
   const webm = await desk.video().path();
   await ctx.close();
   await rec.close();
