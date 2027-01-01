@@ -16,11 +16,13 @@ import {
   unitsToCents,
   type Cents,
 } from "./money";
+import { daysPerCalendarMonth, firstDayOfMonth } from "./ledgerCompaction";
 import type {
   AccountId,
   CashFlow,
   InventoryRollforward,
   LedgerState,
+  MonthClose,
   ProfitAndLoss,
   ProfitToCashBridge,
   SimState,
@@ -89,34 +91,71 @@ export function pnlFromLedger(state: SimState): ProfitAndLoss {
   };
 }
 
+function journalCashCentsDelta(journal: LedgerState["journals"][number]): number {
+  let cashCents = 0;
+  for (const line of journal.lines) {
+    if (line.account !== "cash") {
+      continue;
+    }
+    cashCents += unitsToCents(line.debitUnits) - unitsToCents(line.creditUnits);
+  }
+  return cashCents;
+}
+
+function classifyPeriodCashMemo(memo: string, cashCents: number): keyof CashFlow | null {
+  if (cashCents === 0) {
+    return null;
+  }
+  if (memo === "Collect receivables") {
+    return "collectionsCents";
+  }
+  if (memo === "Pay suppliers") {
+    return "supplierPaymentsCents";
+  }
+  if (memo === "Pay payroll") {
+    return "payrollCents";
+  }
+  if (
+    memo === "Variable overhead incurred" ||
+    memo === "Pay fixed overhead" ||
+    memo === "Pay rent"
+  ) {
+    return "overheadCents";
+  }
+  return "otherCents";
+}
+
 export function cashFlowFromLedger(state: SimState): CashFlow {
+  const daysPerMonth = daysPerCalendarMonth(
+    state.industry.calendar.weeksPerMonth,
+    state.industry.calendar.daysPerWeek,
+  );
+  const periodStartDay = firstDayOfMonth(state.clock.monthIndex, daysPerMonth);
+  const periodEndDay = state.clock.dayNumber;
   let collectionsCents = 0;
   let supplierPaymentsCents = 0;
   let payrollCents = 0;
   let overheadCents = 0;
+  let otherCents = 0;
   for (const journal of state.ledger.journals) {
-    let cashCents = 0;
-    for (const line of journal.lines) {
-      if (line.account !== "cash") {
-        continue;
-      }
-      cashCents += unitsToCents(line.debitUnits) - unitsToCents(line.creditUnits);
+    if (journal.day < periodStartDay || journal.day > periodEndDay) {
+      continue;
     }
+    const cashCents = journalCashCentsDelta(journal);
     if (cashCents === 0) {
       continue;
     }
-    if (journal.memo === "Collect receivables") {
+    const bucket = classifyPeriodCashMemo(journal.memo, cashCents);
+    if (bucket === "collectionsCents") {
       collectionsCents += cashCents;
-    } else if (journal.memo === "Pay suppliers") {
+    } else if (bucket === "supplierPaymentsCents") {
       supplierPaymentsCents += -cashCents;
-    } else if (journal.memo === "Pay payroll") {
+    } else if (bucket === "payrollCents") {
       payrollCents += -cashCents;
-    } else if (
-      journal.memo === "Variable overhead incurred" ||
-      journal.memo === "Pay fixed overhead" ||
-      journal.memo === "Pay rent"
-    ) {
+    } else if (bucket === "overheadCents") {
       overheadCents += -cashCents;
+    } else if (bucket === "otherCents") {
+      otherCents += cashCents;
     }
   }
   const closingCashCents = asCents(journalCentBalances(state.ledger).cash ?? 0);
@@ -126,9 +165,29 @@ export function cashFlowFromLedger(state: SimState): CashFlow {
     supplierPaymentsCents: asCents(supplierPaymentsCents),
     payrollCents: asCents(payrollCents),
     overheadCents: asCents(overheadCents),
+    otherCents: asCents(otherCents),
     closingCashCents,
     changeCents: asCents(closingCashCents - state.opening.cashCents),
   };
+}
+
+export function classifiedCashFlowChangeCents(flow: CashFlow): Cents {
+  return asCents(
+    flow.collectionsCents -
+      flow.supplierPaymentsCents -
+      flow.payrollCents -
+      flow.overheadCents +
+      flow.otherCents,
+  );
+}
+
+export function assertMonthCloseCashFlowIdentity(close: MonthClose): void {
+  if (classifiedCashFlowChangeCents(close.cashFlow) !== close.cashFlow.changeCents) {
+    throw new Error("Classified cash flow lines do not sum to period cash change");
+  }
+  if (close.bridge.cashFromOperationsCents !== close.cashFlow.changeCents) {
+    throw new Error("Profit-to-cash bridge does not match period cash change");
+  }
 }
 
 function accruedPayrollCents(state: SimState): Cents {
@@ -200,14 +259,38 @@ export function assertWeekCloseCashIdentity(state: SimState): void {
 }
 
 /** Month-to-date profit-to-cash bridge must match ledger cash change at month close. */
+const INCOME_STATEMENT_ACCOUNTS: readonly AccountId[] = [
+  "revenue",
+  "salesReturns",
+  "cogs",
+  "qualityScrapLoss",
+  "rentExpense",
+  "otherOperatingExpense",
+  "severanceExpense",
+];
+
+/** After month-end close, nominals and variances must be zero on the ledger. */
+export function assertPeriodCloseAccounts(ledger: LedgerState): void {
+  const bals = balances(ledger);
+  const cents = journalCentBalances(ledger);
+  for (const item of VARIANCE_ACCOUNTS) {
+    if (bals[item.account] !== asUnits(0) || (cents[item.account] ?? 0) !== 0) {
+      throw new Error(`Variance account ${item.account} is not closed`);
+    }
+  }
+  for (const account of INCOME_STATEMENT_ACCOUNTS) {
+    if (bals[account] !== asUnits(0) || (cents[account] ?? 0) !== 0) {
+      throw new Error(`Income statement account ${account} is not closed`);
+    }
+  }
+}
+
 export function assertBridgeTies(state: SimState): void {
   const close = state.monthClose;
   if (!close) {
     throw new Error("Month is not closed");
   }
-  if (close.bridge.cashFromOperationsCents !== close.cashFlow.changeCents) {
-    throw new Error("Profit-to-cash bridge does not match the change in cash");
-  }
+  assertMonthCloseCashFlowIdentity(close);
 }
 
 export function assertLedgerTies(state: SimState): void {
@@ -259,7 +342,7 @@ export function assertLedgerTies(state: SimState): void {
   if (bals.returnedGoodsInventory !== returnedGoodsUnits) {
     throw new Error("Returned goods inventory does not match QC buckets at standard");
   }
-  if (!state.finished) {
+  if (!state.monthClose?.variancesClosed) {
     return;
   }
   const assets =

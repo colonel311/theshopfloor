@@ -12,6 +12,7 @@ import { playbackTickCount } from "../sim/dayTimeline";
 import {
   buildSceneModel,
   computeDayEnd,
+  continueToNextMonth,
   createSim,
   floorTweaksAllowed,
   isPlayerInputAllowed,
@@ -406,7 +407,7 @@ export function mountGame(root: HTMLElement): void {
       paint();
       return;
     }
-    if (state.finished) {
+    if (state.monthClose) {
       phase = "month-complete";
       monthComplete.show(state);
       playing = false;
@@ -510,7 +511,7 @@ export function mountGame(root: HTMLElement): void {
   review.onContinue(() => {
     review.hide();
     const weeksDone = state.weekResults.length;
-    if (state.finished || weeksDone >= state.industry.calendar.weeksPerMonth) {
+    if (state.monthClose || weeksDone >= state.industry.calendar.weeksPerMonth) {
       phase = "month-complete";
       monthComplete.show(state);
       persistSave();
@@ -523,6 +524,18 @@ export function mountGame(root: HTMLElement): void {
       persistSave();
       paint();
     });
+  });
+
+  monthComplete.onContinue(() => {
+    monthComplete.hide();
+    state = continueToNextMonth(state);
+    phase = "week-plan";
+    playing = false;
+    playback.setPlaying(false);
+    review.hide();
+    popover.close();
+    persistSave();
+    paint();
   });
 
   monthComplete.onNewGame(() => {
@@ -717,7 +730,7 @@ export function mountGame(root: HTMLElement): void {
     const modalOpen = !weekPlanEvents.modalLayer.hidden;
     const weekBoardVisible = sceneModel.scene === "week" && !modalOpen;
     weekBoard.update(weekView, weekBoardVisible);
-    zoomProgressDebug.sync(displayState, sceneModel.scene, phase);
+    zoomProgressDebug?.sync(displayState, sceneModel.scene, phase);
     shell.canvas.hidden = false;
     shell.canvas.classList.remove("floor-hidden");
     shell.canvas.classList.toggle("floor-backdrop", sceneModel.scene === "week");

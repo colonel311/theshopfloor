@@ -54,8 +54,10 @@ describe("v0.5d save and seeds", () => {
       direct = advanceDay(direct);
       resumed = advanceDay(resumed);
     }
-    expect(direct.finished).toBe(true);
-    expect(resumed.finished).toBe(true);
+    expect(direct.monthClose).not.toBeNull();
+    expect(resumed.monthClose).not.toBeNull();
+    expect(direct.finished).toBe(false);
+    expect(resumed.finished).toBe(false);
     expectFullSimEqual(direct, resumed);
     expect(direct.monthClose?.pnl.variances.find((v) => v.id === "materialUsage")?.amountCents).toBe(
       resumed.monthClose?.pnl.variances.find((v) => v.id === "materialUsage")?.amountCents,

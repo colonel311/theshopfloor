@@ -510,7 +510,7 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
   ): void {
     planState = state;
     const show =
-      !state.finished && (phase === "week-plan" || phase === "playback");
+      !state.monthClose && (phase === "week-plan" || phase === "playback");
     const floorOnlyPlayback =
       phase === "playback" && (zoomScene === undefined || zoomScene === "day");
     if (floorOnlyPlayback) {

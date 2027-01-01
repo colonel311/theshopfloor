@@ -1,4 +1,12 @@
+import { monthScheduleKits } from "../data/monthDemand";
 import { miniaturesIndustry, type ActorId, type IndustryDef } from "../data/miniatures";
+import {
+  fiscalYearIndex,
+  isMonthReviewPending,
+  MONTH_PNL_HISTORY_LIMIT,
+} from "./calendar";
+import { isRunActive, resolveRunEndAfterClose } from "./runLifecycle";
+import { applyStorageHygieneAfterMonthClose } from "./storageHygiene";
 import { log, runWeeklyActors } from "./actors";
 import {
   inlinePackMoldLaborMultiplierFor,
@@ -85,6 +93,8 @@ import { moraleThroughputMultiplier } from "./moraleEffects";
 import { defaultZoomProgress, habitCount, resetPlaybackZoomForWeek } from "./zoomProgress";
 import {
   assertLedgerTies,
+  assertMonthCloseCashFlowIdentity,
+  assertPeriodCloseAccounts,
   bridgeFromLedger,
   cashFlowFromLedger,
   inventoryLedgerCents,
@@ -98,6 +108,8 @@ import type {
   Invoice,
   JournalLine,
   LedgerState,
+  ClosedMonthRecord,
+  OpeningSnapshot,
   PeriodActuals,
   ProductionLimiter,
   SimDayDiagnostic,
@@ -139,7 +151,7 @@ export function createSim(
     credit("equity", equity),
   ]);
 
-  const schedule = [...industry.monthScheduleKits];
+  const schedule = [...monthScheduleKits(seed, industry, 0)];
   const due = weekDue(schedule[0] ?? 0, 0);
   const openingInventory = inventoryLedgerCents(ledger);
 
@@ -179,7 +191,9 @@ export function createSim(
     inbound: [],
     actors: ACTORS.map((id) => ({ id, lastDecisionId: null })),
     log: [],
+    decisionLogSummaries: [],
     nextEvent: 1,
+    disableStorageCompaction: options.disableStorageCompaction ?? false,
     starvation: deriveStarvation(industry, industry.starting.cashCents),
     ledger,
     actuals: emptyActuals(),
@@ -195,6 +209,8 @@ export function createSim(
     },
     weekResults: [],
     monthClose: null,
+    monthPnlHistory: [],
+    runEnd: null,
     finished: false,
     playerOverridesMakeTarget: false,
     playerOverridesOvertime: false,
@@ -249,7 +265,7 @@ export function simulateMonth(
 }
 
 export function advanceDay(state: SimState): SimState {
-  if (state.finished) {
+  if (!isRunActive(state) || isMonthReviewPending(state)) {
     return state;
   }
   const hadOvertimeThisWeek = weeklyOvertimeMinutes(state) > 0;
@@ -285,6 +301,44 @@ export function advanceDay(state: SimState): SimState {
     next = applyDailyMoraleRecovery(next, habitCount(next.zoomProgress));
   }
   return startNextDay(next);
+}
+
+/** Leave month summary and start the next calendar month with carried balance sheet. */
+export function continueToNextMonth(state: SimState): SimState {
+  if (!isRunActive(state)) {
+    throw new Error("Run has ended");
+  }
+  if (!state.monthClose) {
+    throw new Error("No closed month to continue from");
+  }
+  const history = appendMonthHistory(state);
+  const nextMonthIndex = state.clock.monthIndex + 1;
+  const schedule = monthScheduleKits(state.seed, state.industry, nextMonthIndex);
+  const opening = periodOpeningFromState(state);
+  const base: SimState = {
+    ...state,
+    monthPnlHistory: history,
+    monthClose: null,
+    finished: false,
+    clock: {
+      monthIndex: nextMonthIndex,
+      weekIndex: 0,
+      dayIndex: 0,
+      dayNumber: state.clock.dayNumber + 1,
+    },
+    schedule,
+    weekResults: [],
+    actuals: emptyActuals(),
+    opening,
+    weekMade: 0,
+    weekShipped: 0,
+    weekScrapAtStart: 0,
+    playerOverridesMakeTarget: false,
+    dayDiagnostics: [],
+    lastDayTimeline: null,
+  };
+  const due = weekDue(schedule[0] ?? 0, base.backlog);
+  return startWeek({ ...base, weekDue: due });
 }
 
 export function planFor(strategy: StrategyId, dueKits: number, finishedKits: number): WeekPlan {
@@ -1146,7 +1200,15 @@ function closeMonth(state: SimState): SimState {
   const cashFlow = cashFlowFromLedger(next);
   const bridge = bridgeFromLedger(next, pnl);
   next = closeVariancesToCogs(next);
+  const retainedBeforeClose = signedJournalCents(
+    "retainedEarnings",
+    journalCentBalances(next.ledger).retainedEarnings,
+  );
   next = closeNominalToRetained(next);
+  const retainedPeriodClose = signedJournalCents(
+    "retainedEarnings",
+    journalCentBalances(next.ledger).retainedEarnings,
+  ) - retainedBeforeClose;
 
   const closed: SimState = {
     ...next,
@@ -1158,25 +1220,24 @@ function closeMonth(state: SimState): SimState {
       inventory: inventoryRollforwardFromLedger(next),
       variancesClosed: true,
     },
-    finished: true,
+    finished: false,
   };
   assertLedgerTies(closed);
-  if (
-    closed.monthClose &&
-    signedJournalCents("retainedEarnings", journalCentBalances(closed.ledger).retainedEarnings) !==
-      pnl.operatingProfitCents
-  ) {
+  assertPeriodCloseAccounts(closed.ledger);
+  if (closed.monthClose && retainedPeriodClose !== pnl.operatingProfitCents) {
     throw new Error(
       "Displayed profit does not equal retained earnings",
     );
   }
-  if (
-    closed.monthClose &&
-    closed.monthClose.bridge.cashFromOperationsCents !== closed.monthClose.cashFlow.changeCents
-  ) {
-    throw new Error("Profit-to-cash bridge does not match the change in cash");
+  if (closed.monthClose) {
+    assertMonthCloseCashFlowIdentity(closed.monthClose);
   }
-  return closed;
+  let finalized: SimState = { ...closed, runEnd: resolveRunEndAfterClose(closed) };
+  if (!finalized.disableStorageCompaction) {
+    finalized = applyStorageHygieneAfterMonthClose(finalized);
+    assertLedgerTies(finalized);
+  }
+  return finalized;
 }
 
 function shippedCogsUnits(ledger: SimState["ledger"]): number {
@@ -1505,6 +1566,40 @@ function dayTimelineContext(state: SimState): import("./dayTimeline").DayTimelin
 
 function lastCause(state: SimState, actor: ActorId): string | null {
   return state.actors.find((item) => item.id === actor)?.lastDecisionId ?? null;
+}
+
+function appendMonthHistory(state: SimState): readonly ClosedMonthRecord[] {
+  if (!state.monthClose) {
+    return state.monthPnlHistory;
+  }
+  const totalShippedKits = state.weekResults.reduce((sum, row) => sum + row.shippedKits, 0);
+  const totalDueKits = state.weekResults.reduce((sum, row) => sum + row.scheduleKits, 0);
+  const record: ClosedMonthRecord = {
+    monthIndex: state.clock.monthIndex,
+    fiscalYearIndex: fiscalYearIndex(state.clock.monthIndex),
+    totalShippedKits,
+    totalDueKits,
+    close: state.monthClose,
+  };
+  return [...state.monthPnlHistory, record].slice(-MONTH_PNL_HISTORY_LIMIT);
+}
+
+function periodOpeningFromState(state: SimState): OpeningSnapshot {
+  const receivablesCents = state.receivables.reduce(
+    (sum, invoice) => sum + invoice.remainingCents,
+    0,
+  );
+  const payablesCents = state.payables.reduce((sum, invoice) => sum + invoice.remainingCents, 0);
+  return {
+    cashCents: state.cashCents,
+    receivablesCents: asCents(receivablesCents),
+    payablesCents: asCents(payablesCents),
+    accruedPayrollUnits: state.accruedPayrollUnits,
+    inventoryCents: inventoryLedgerCents(state.ledger),
+    resinGrams: state.inventory.resinGrams,
+    wipKits: state.inventory.wipKits,
+    finishedKits: state.inventory.finishedKits,
+  };
 }
 
 function emptyActuals(): PeriodActuals {

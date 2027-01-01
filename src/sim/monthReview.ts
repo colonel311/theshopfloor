@@ -1,3 +1,7 @@
+import {
+  displayMonthNumber,
+  fiscalYearNumber,
+} from "./calendar";
 import type { SimState, WeekResult } from "./types";
 
 export interface MonthWeekPhysicalRow {
@@ -10,6 +14,8 @@ export interface MonthWeekPhysicalRow {
 
 /** Floor/weekly zoom month-end projection — no money fields. */
 export interface MonthEndPhysicalView {
+  readonly monthNumber: number;
+  readonly fiscalYearNumber: number;
   readonly weeks: readonly MonthWeekPhysicalRow[];
   readonly totalDueKits: number;
   readonly totalShippedKits: number;
@@ -26,6 +32,8 @@ export interface MonthEndPhysicalView {
 }
 
 export const MONTH_END_PHYSICAL_FIELD_KEYS = [
+  "monthNumber",
+  "fiscalYearNumber",
   "weeks",
   "totalDueKits",
   "totalShippedKits",
@@ -52,7 +60,7 @@ export function assertMonthEndPhysicalNoMoneyLeak(view: MonthEndPhysicalView): v
 }
 
 export function projectMonthEndPhysical(state: SimState): MonthEndPhysicalView | null {
-  if (!state.finished || !state.monthClose) {
+  if (!state.monthClose) {
     return null;
   }
   const weeks = state.weekResults.map((row) => weekRow(row));
@@ -60,6 +68,8 @@ export function projectMonthEndPhysical(state: SimState): MonthEndPhysicalView |
   const totalShippedKits = weeks.reduce((s, w) => s + w.shippedKits, 0);
   const monthMissKits = state.backlog;
   const view: MonthEndPhysicalView = {
+    monthNumber: displayMonthNumber(state.clock.monthIndex),
+    fiscalYearNumber: fiscalYearNumber(state.clock.monthIndex),
     weeks,
     totalDueKits,
     totalShippedKits,

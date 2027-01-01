@@ -233,7 +233,7 @@ describe("weekly overtime commitments", () => {
   it("default headless strategies unchanged for month 21", () => {
     for (const strategy of ["schedule-true", "greedy-build-ahead", "scrap-overtime"] as const) {
       const month = simulateMonth(21, strategy);
-      expect(month.finished).toBe(true);
+      expect(month.monthClose).not.toBeNull();
       expect(() => assertLedgerTies(month)).not.toThrow();
     }
     const schedule = simulateMonth(21, "schedule-true");

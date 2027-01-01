@@ -98,6 +98,7 @@ function formatMonth(strategy: StrategyId, month: ReturnType<typeof simulateMont
     `Supplier payments ${money(close.cashFlow.supplierPaymentsCents)}`,
     `Payroll ${money(close.cashFlow.payrollCents)}`,
     `Overhead ${money(close.cashFlow.overheadCents)}`,
+    `Other cash ${money(close.cashFlow.otherCents)}`,
     `Closing cash ${money(close.cashFlow.closingCashCents)}`,
     "",
     "Profit to cash",

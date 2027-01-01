@@ -29,7 +29,7 @@ function unlockedBoard(state: ReturnType<typeof createSim>) {
 
 function advanceToWeekStart(state: ReturnType<typeof createSim>) {
   let next = state;
-  while (next.clock.dayIndex !== 0 && !next.finished) {
+  while (next.clock.dayIndex !== 0 && !next.monthClose) {
     next = advanceDay(next);
   }
   return next;

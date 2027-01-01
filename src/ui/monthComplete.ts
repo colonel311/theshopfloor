@@ -5,6 +5,7 @@ export interface MonthEndReviewPanel {
   readonly root: HTMLElement;
   show(state: SimState): void;
   hide(): void;
+  onContinue(handler: () => void): void;
   onNewGame(handler: () => void): void;
 }
 
@@ -30,18 +31,27 @@ export function mountMonthEndReviewPanel(): MonthEndReviewPanel {
 
   const readiness = document.createElement("p");
 
+  const continueBtn = document.createElement("button");
+  continueBtn.type = "button";
+  continueBtn.className = "btn-primary";
+  continueBtn.textContent = "Next month";
+
   const newGame = document.createElement("button");
   newGame.type = "button";
-  newGame.className = "btn-primary";
+  newGame.className = "btn-secondary";
   newGame.textContent = "New seed";
 
-  card.append(headline, weeksList, summary, readiness, newGame);
+  card.append(headline, weeksList, summary, readiness, continueBtn, newGame);
   root.append(card);
 
+  let continueHandler: (() => void) | null = null;
   let newGameHandler: (() => void) | null = null;
+  continueBtn.addEventListener("click", () => continueHandler?.());
   newGame.addEventListener("click", () => newGameHandler?.());
 
   function render(view: MonthEndPhysicalView): void {
+    root.dataset.monthNumber = String(view.monthNumber);
+    root.dataset.fiscalYear = String(view.fiscalYearNumber);
     headline.textContent = view.monthScheduleMet
       ? "Month schedule met"
       : `Month missed by ${view.monthMissKits}`;
@@ -79,6 +89,8 @@ export function mountMonthEndReviewPanel(): MonthEndReviewPanel {
       const view = projectMonthEndPhysical(state);
       if (!view) {
         root.hidden = true;
+        delete root.dataset.monthNumber;
+        delete root.dataset.fiscalYear;
         return;
       }
       root.hidden = false;
@@ -86,6 +98,11 @@ export function mountMonthEndReviewPanel(): MonthEndReviewPanel {
     },
     hide() {
       root.hidden = true;
+      delete root.dataset.monthNumber;
+      delete root.dataset.fiscalYear;
+    },
+    onContinue(handler) {
+      continueHandler = handler;
     },
     onNewGame(handler) {
       newGameHandler = handler;

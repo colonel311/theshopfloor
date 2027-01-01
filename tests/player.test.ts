@@ -61,7 +61,8 @@ describe("player actions", () => {
   it("four weeks complete in headless month sim", () => {
     const state = simulateMonth(21, "schedule-true");
     expect(state.weekResults.length).toBe(4);
-    expect(state.finished).toBe(true);
+    expect(state.monthClose).not.toBeNull();
+    expect(state.finished).toBe(false);
   });
 });
 

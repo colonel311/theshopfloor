@@ -1,3 +1,4 @@
+import { isMonthReviewPending } from "./calendar";
 import { dailyPackCapacity } from "./events";
 import type { SimState, WeekPlan } from "./types";
 
@@ -67,7 +68,7 @@ export function isWeekPlanLocked(state: SimState): boolean {
 }
 
 export function assertWeekPlanEditable(state: SimState): void {
-  if (state.finished) {
+  if (isMonthReviewPending(state)) {
     return;
   }
   if (isWeekPlanLocked(state)) {

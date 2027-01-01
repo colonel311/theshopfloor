@@ -181,10 +181,20 @@ export interface ActorState {
 export interface DecisionEvent {
   readonly id: string;
   readonly day: number;
+  /** Set when trimming or persisting for monthly summaries. */
+  readonly monthIndex?: number;
   readonly actor: ActorId | "floor";
   readonly kind: string;
   readonly causeId: string | null;
   readonly detail: string;
+}
+
+/** Compact actor decision trail kept after event-log pruning (management reveal). */
+export interface MonthDecisionLogSummary {
+  readonly monthIndex: number;
+  readonly eventCount: number;
+  readonly kinds: readonly string[];
+  readonly actors: readonly string[];
 }
 
 export interface PeriodActuals {
@@ -267,6 +277,8 @@ export interface CashFlow {
   readonly supplierPaymentsCents: Cents;
   readonly payrollCents: Cents;
   readonly overheadCents: Cents;
+  /** Cash journals in the period not in collections, payables, payroll, or overhead memos. */
+  readonly otherCents: Cents;
   readonly closingCashCents: Cents;
   readonly changeCents: Cents;
 }
@@ -317,6 +329,18 @@ export interface MonthClose {
   readonly variancesClosed: boolean;
 }
 
+/** Locked snapshot appended to history on continue; not the live review object. */
+export type RunEndReason = "insolvent" | "sold" | "prestige";
+export type RunEnd = RunEndReason | null;
+
+export interface ClosedMonthRecord {
+  readonly monthIndex: number;
+  readonly fiscalYearIndex: number;
+  readonly totalShippedKits: number;
+  readonly totalDueKits: number;
+  readonly close: MonthClose;
+}
+
 export interface OpeningSnapshot {
   readonly cashCents: Cents;
   readonly receivablesCents: Cents;
@@ -362,13 +386,20 @@ export interface SimState {
   readonly inbound: readonly Delivery[];
   readonly actors: readonly ActorState[];
   readonly log: readonly DecisionEvent[];
+  readonly decisionLogSummaries: readonly MonthDecisionLogSummary[];
   readonly nextEvent: number;
+  /** Test harness only: skip ledger/log compaction at month close. */
+  readonly disableStorageCompaction?: boolean;
   readonly starvation: StarvationConstraints;
   readonly ledger: LedgerState;
   readonly actuals: PeriodActuals;
   readonly opening: OpeningSnapshot;
   readonly weekResults: readonly WeekResult[];
   readonly monthClose: MonthClose | null;
+  readonly monthPnlHistory: readonly ClosedMonthRecord[];
+  /** null while the run continues; v0.9c/v0.9d set insolvent | sold | prestige. */
+  readonly runEnd: RunEnd;
+  /** Legacy field; endless runs stay false. */
   readonly finished: boolean;
   readonly playerOverridesMakeTarget: boolean;
   readonly playerOverridesOvertime: boolean;

@@ -6,7 +6,7 @@ import type { Clock, SimState, ZoomProgressState } from "./types";
 import { emptyCrewAbsentToday } from "./absenteeism";
 import { defaultZoomProgress } from "./zoomProgress";
 
-export const SAVE_FORMAT_VERSION = 1 as const;
+export const SAVE_FORMAT_VERSION = 2 as const;
 
 export interface PersistedGameV1 {
   readonly version: typeof SAVE_FORMAT_VERSION;
@@ -80,9 +80,34 @@ function coerceZoomProgress(value: unknown, clock: Clock): ZoomProgressState {
 export function deserializeSimState(snapshot: PersistedSimV1): SimState {
   const { industryId, zoomProgress: rawZoom, ...rest } = snapshot as PersistedSimV1 & {
     zoomProgress?: unknown;
+    monthPnlHistory?: SimState["monthPnlHistory"];
+  };
+  const monthPnlHistory = Array.isArray(rest.monthPnlHistory) ? rest.monthPnlHistory : [];
+  const finished = false;
+  const runEnd =
+    rest.runEnd === "insolvent" || rest.runEnd === "sold" || rest.runEnd === "prestige"
+      ? rest.runEnd
+      : null;
+  const decisionLogSummaries = Array.isArray(rest.decisionLogSummaries)
+    ? rest.decisionLogSummaries
+    : [];
+  const clock: Clock = {
+    monthIndex:
+      typeof rest.clock.monthIndex === "number" && Number.isFinite(rest.clock.monthIndex)
+        ? rest.clock.monthIndex
+        : 0,
+    weekIndex: rest.clock.weekIndex,
+    dayIndex: rest.clock.dayIndex,
+    dayNumber: rest.clock.dayNumber,
   };
   return {
     ...rest,
+    clock,
+    monthPnlHistory,
+    decisionLogSummaries,
+    runEnd,
+    finished,
+    disableStorageCompaction: false,
     industry: industryForId(industryId),
     zoomProgress: coerceZoomProgress(rawZoom, rest.clock),
     crewAbsentToday: emptyCrewAbsentToday(),
@@ -212,13 +237,24 @@ function validatePersistedSimV1(sim: Record<string, unknown>): void {
     throw new Error("Save sim missing strategy");
   }
   requireBoolean(sim.finished, "Save sim missing finished");
+  if (
+    sim.runEnd !== undefined &&
+    sim.runEnd !== null &&
+    sim.runEnd !== "insolvent" &&
+    sim.runEnd !== "sold" &&
+    sim.runEnd !== "prestige"
+  ) {
+    throw new Error("Save sim invalid runEnd");
+  }
   if (!isRecord(sim.rng) || typeof sim.rng.state !== "number") {
     throw new Error("Save sim missing rng");
   }
   if (!isRecord(sim.clock)) {
     throw new Error("Save sim missing clock");
   }
-  requireNumber(sim.clock.monthIndex, "Save sim invalid clock");
+  if (sim.clock.monthIndex !== undefined) {
+    requireNumber(sim.clock.monthIndex, "Save sim invalid clock");
+  }
   requireNumber(sim.clock.weekIndex, "Save sim invalid clock");
   requireNumber(sim.clock.dayIndex, "Save sim invalid clock");
   requireNumber(sim.clock.dayNumber, "Save sim invalid clock");
@@ -229,6 +265,23 @@ function validatePersistedSimV1(sim: Record<string, unknown>): void {
     requireNumber(kits, "Save sim invalid schedule");
   }
   validateWeekResults(sim.weekResults);
+  if (sim.monthPnlHistory !== undefined) {
+    if (!Array.isArray(sim.monthPnlHistory)) {
+      throw new Error("Save sim invalid monthPnlHistory");
+    }
+    for (const row of sim.monthPnlHistory) {
+      if (!isRecord(row)) {
+        throw new Error("Save sim invalid monthPnlHistory row");
+      }
+      requireNumber(row.monthIndex, "Save sim invalid monthPnlHistory");
+      requireNumber(row.fiscalYearIndex, "Save sim invalid monthPnlHistory");
+      requireNumber(row.totalShippedKits, "Save sim invalid monthPnlHistory");
+      requireNumber(row.totalDueKits, "Save sim invalid monthPnlHistory");
+      if (!isRecord(row.close)) {
+        throw new Error("Save sim invalid monthPnlHistory close");
+      }
+    }
+  }
   if (!isRecord(sim.weekPlan)) {
     throw new Error("Save sim missing weekPlan");
   }
@@ -294,11 +347,33 @@ function validatePersistedSimV1(sim: Record<string, unknown>): void {
   }
 }
 
-export function validatePersistedGameV1(value: unknown): asserts value is PersistedGameV1 {
+type PersistedGameAnyVersion = PersistedGameV1 | (Omit<PersistedGameV1, "version"> & { version: 1 });
+
+function migrateSaveV1ToV2(blob: PersistedGameAnyVersion): PersistedGameV1 {
+  if (blob.version !== 1) {
+    return blob;
+  }
+  const sim = blob.sim as Record<string, unknown>;
+  return {
+    version: SAVE_FORMAT_VERSION,
+    savedAt: blob.savedAt,
+    seed: blob.seed,
+    phase: blob.phase,
+    msPerDay: blob.msPerDay,
+    sim: {
+      ...(sim as PersistedSimV1),
+      monthPnlHistory: Array.isArray(sim.monthPnlHistory) ? sim.monthPnlHistory : [],
+      runEnd: null,
+      finished: false,
+    },
+  };
+}
+
+export function validatePersistedGameV1(value: unknown): asserts value is PersistedGameAnyVersion {
   if (!isRecord(value)) {
     throw new Error("Save file is not an object");
   }
-  if (value.version !== SAVE_FORMAT_VERSION) {
+  if (value.version !== SAVE_FORMAT_VERSION && value.version !== 1) {
     throw new Error(`Unsupported save version ${String(value.version)}`);
   }
   if (typeof value.savedAt !== "number" || !Number.isFinite(value.savedAt)) {
@@ -322,7 +397,7 @@ export function validatePersistedGameV1(value: unknown): asserts value is Persis
 export function parsePersistedGame(raw: string): PersistedGameV1 {
   const parsed: unknown = JSON.parse(raw);
   validatePersistedGameV1(parsed);
-  return parsed;
+  return migrateSaveV1ToV2(parsed);
 }
 
 /** Round-trip through storage JSON for tests and integrity checks. */
