@@ -83,6 +83,7 @@ Applies to all DOM panels, menus, and reports.
 
 ## Delivery
 
+- Every PR opens with an In plain English section; see the template.
 - Verify every PR with Vitest, a production build, and live visual inspection.
 - Where the milestone gate requires it, check one phone frame and zero scrolling.
 - Do not merge. Stop for review.
