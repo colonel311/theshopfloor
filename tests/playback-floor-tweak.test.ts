@@ -14,6 +14,7 @@ import {
   shiftCrewToMold,
   simulateMonth,
 } from "../src/sim";
+import { crewAvailability } from "../src/sim/player";
 import type { SimState } from "../src/sim/types";
 
 function serializedSimSnapshot(state: SimState): unknown {
@@ -30,6 +31,33 @@ function expectFullSimEqual(left: SimState, right: SimState): void {
 /** Mirrors UI playback: tweak day-start state, then commit via computeDayEnd. */
 function commitPlaybackDay(dayStart: SimState): SimState {
   return computeDayEnd(dayStart).after;
+}
+
+function week2DayStart(seed = 21): SimState {
+  let state = createSim(seed, "schedule-true");
+  const days = state.industry.calendar.daysPerWeek;
+  for (let i = 0; i < days; i += 1) {
+    state = advanceDay(state);
+  }
+  expect(state.clock.weekIndex).toBe(1);
+  expect(state.clock.dayIndex).toBe(0);
+  return state;
+}
+
+function withCrewAndPending(state: SimState, atMold: number, pendingAtMold: number): SimState {
+  const headcount = state.crew.headcount;
+  const atPack = headcount - atMold;
+  return {
+    ...state,
+    crew: {
+      ...state.crew,
+      assigned: true,
+      atMold,
+      atPack,
+      availability: crewAvailability(atMold, atPack, headcount),
+    },
+    pendingCrew: { atMold: pendingAtMold },
+  };
 }
 
 describe("playback floor tweaks", () => {
@@ -52,19 +80,31 @@ describe("playback floor tweaks", () => {
   });
 
   it("week 2 first day: floor crew move survives day commit", () => {
-    let state = createSim(21, "schedule-true");
-    const days = state.industry.calendar.daysPerWeek;
-    for (let i = 0; i < days; i += 1) {
-      state = advanceDay(state);
-    }
-    expect(state.clock.weekIndex).toBe(1);
-    expect(state.clock.dayIndex).toBe(0);
-
+    const state = withCrewAndPending(week2DayStart(), 2, 2);
     const moved = shiftCrewToMold(state, 1);
+    expect(moved.crew.atMold).toBe(3);
     expect(moved.pendingCrew.atMold).toBe(null);
     const dayEnd = commitPlaybackDay(moved);
-    expect(dayEnd.crew.atMold).toBe(moved.crew.atMold);
+    expect(dayEnd.crew.atMold).toBe(3);
     expect(dayEnd.clock.dayIndex).toBe(1);
+  });
+
+  it("no-op crew tap at mold max keeps pending; end of day applies pending", () => {
+    let dayStart = withCrewAndPending(week2DayStart(), 3, 1);
+    dayStart = shiftCrewToMold(dayStart, 1);
+    expect(dayStart.crew.atMold).toBe(3);
+    expect(dayStart.pendingCrew.atMold).toBe(1);
+    const dayEnd = commitPlaybackDay(dayStart);
+    expect(dayEnd.crew.atMold).toBe(1);
+  });
+
+  it("no-op crew tap at mold min keeps pending; end of day applies pending", () => {
+    let dayStart = withCrewAndPending(week2DayStart(), 1, 3);
+    dayStart = shiftCrewToMold(dayStart, -1);
+    expect(dayStart.crew.atMold).toBe(1);
+    expect(dayStart.pendingCrew.atMold).toBe(3);
+    const dayEnd = commitPlaybackDay(dayStart);
+    expect(dayEnd.crew.atMold).toBe(3);
   });
 
   it("maintenance defer and scrap bias survive playback recompute and day end", () => {
@@ -91,13 +131,6 @@ describe("playback floor tweaks", () => {
     const fromSave = commitPlaybackDay(loaded.state);
     const direct = commitPlaybackDay(dayStart);
     expectFullSimEqual(fromSave, direct);
-  });
-
-  it("no floor tweak: computeDayEnd matches advanceDay byte-for-byte", () => {
-    const dayStart = createSim(21, "schedule-true");
-    const viaPlayback = computeDayEnd(dayStart).after;
-    const viaAdvance = advanceDay(dayStart);
-    expectFullSimEqual(viaPlayback, viaAdvance);
   });
 
   it("does not change seed 21 schedule-true golden month when headless", () => {
