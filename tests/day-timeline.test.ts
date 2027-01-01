@@ -175,6 +175,41 @@ describe("day timeline reasons", () => {
     expect(sums.moldedGood + sums.scrap).toBe(sums.moldStarts);
   });
 
+  it("pack-backlog hour ticks expose pack bottleneck", () => {
+    let state = createSim(21, "schedule-true");
+    state = setPendingCrewAtMold(state, 3);
+    state = commitPendingCrewAtRunWeek(state);
+    state = setPackagingResponse(state, "dedicated-pack");
+    state = {
+      ...state,
+      packaging: { ...state.packaging, arrived: true },
+      weekPlan: { ...state.weekPlan, makeTarget: "capacity" },
+      inventory: {
+        ...state.inventory,
+        wipKits: 200,
+        kits: {
+          ...state.inventory.kits,
+          trooper: {
+            ...(state.inventory.kits.trooper ?? {
+              wip: 0,
+              finished: 0,
+              moldScrap: 0,
+              qcScrap: 0,
+            }),
+            wip: 200,
+          },
+        },
+      },
+    };
+    const next = advanceDay(state);
+    const tl = next.lastDayTimeline!;
+    const backlog = tl.hours.filter((h) => h.status === "pack-backlog");
+    expect(backlog.length).toBeGreaterThan(0);
+    for (const h of backlog) {
+      expect(h.bottleneck).toBe("pack");
+    }
+  });
+
   it("marks pack-backlog under dedicated pack pressure", () => {
     let state = createSim(21, "schedule-true");
     state = setPendingCrewAtMold(state, 3);
@@ -237,6 +272,20 @@ describe("day timeline structural guard", () => {
     expect(index.includes("previewDayTimeline")).toBe(false);
     expect(index.includes("buildDayTimeline")).toBe(false);
   });
+
+  it("no ui or render source computes pack pile from wip and hour counts", () => {
+    const pilePattern = /wipKits\s*\+\s*cum\.(moldedGood|packed)|moldedGood\s*-\s*cum\.packed|cum\.moldedGood\s*-\s*cum\.packed/;
+    const hits = Object.entries(sources)
+      .filter(([path, text]) => {
+        const rel = relPath(path);
+        if (!rel.startsWith("src/ui/") && !rel.startsWith("src/render/")) {
+          return false;
+        }
+        return pilePattern.test(text);
+      })
+      .map(([path]) => relPath(path));
+    expect(hits).toEqual([]);
+  });
 });
 
 describe("day timeline perf vs main baseline", () => {
@@ -254,6 +303,98 @@ describe("day timeline perf vs main baseline", () => {
     const monthMs = performance.now() - t1;
     expect(advanceMs).toBeLessThan(MAIN_MEASURED_ADVANCE_MS_PER_CALL * PERF_SLACK);
     expect(monthMs).toBeLessThan(MAIN_MEASURED_MONTH_MS * PERF_SLACK);
+  });
+});
+
+describe("day timeline pack pile and crew", () => {
+  it("each hour packPileKits matches opening WIP plus molded minus packed", () => {
+    let state = createSim(7, "schedule-true");
+    state = setPendingCrewAtMold(state, 3);
+    state = commitPendingCrewAtRunWeek(state);
+    const daysPerMonth =
+      state.industry.calendar.weeksPerMonth * state.industry.calendar.daysPerWeek;
+    for (let d = 0; d < daysPerMonth; d += 1) {
+      if (state.finished) {
+        break;
+      }
+      if (state.clock.dayIndex === 0) {
+        state = setPendingCrewAtMold(state, 3);
+        state = commitPendingCrewAtRunWeek(state);
+      }
+      const openingWip = state.inventory.wipKits;
+      const { next, tl } = runDay(state);
+      let cumMolded = 0;
+      let cumPacked = 0;
+      for (const h of tl.hours) {
+        cumMolded += h.moldedGood;
+        cumPacked += h.packed;
+        const expected = Math.max(0, openingWip + cumMolded - cumPacked);
+        expect(h.packPileKits).toBeGreaterThanOrEqual(0);
+        expect(h.packPileKits).toBe(expected);
+      }
+      const last = tl.hours[tl.hours.length - 1]!;
+      expect(last.packPileKits).toBe(next.inventory.wipKits);
+      state = next;
+    }
+  });
+
+  it("dedicated-pack day with opening WIP carries pile through the day", () => {
+    let state = createSim(21, "schedule-true");
+    state = setPendingCrewAtMold(state, 3);
+    state = commitPendingCrewAtRunWeek(state);
+    state = setPackagingResponse(state, "dedicated-pack");
+    state = {
+      ...state,
+      packaging: { ...state.packaging, arrived: true },
+      weekPlan: { ...state.weekPlan, makeTarget: "capacity" },
+      inventory: {
+        ...state.inventory,
+        wipKits: 200,
+        kits: {
+          ...state.inventory.kits,
+          trooper: {
+            ...(state.inventory.kits.trooper ?? {
+              wip: 0,
+              finished: 0,
+              moldScrap: 0,
+              qcScrap: 0,
+            }),
+            wip: 200,
+          },
+        },
+      },
+    };
+    const { next, tl } = runDay(state);
+    const last = tl.hours[tl.hours.length - 1]!;
+    expect(last.packPileKits).toBe(next.inventory.wipKits);
+    const nextOpening = next.inventory.wipKits;
+    const day2 = runDay(next);
+    expect(day2.tl.hours[0]!.packPileKits).toBe(
+      Math.max(0, nextOpening + day2.tl.hours[0]!.moldedGood - day2.tl.hours[0]!.packed),
+    );
+  });
+
+  it("week 1 day 1 timeline shows crew committed at Run week", () => {
+    let state = createSim(21, "schedule-true", undefined, {
+      applyHeadlessStrategyCrew: false,
+    });
+    state = setPendingCrewAtMold(state, 3);
+    expect(state.crew.assigned).toBe(false);
+    expect(state.crew.atMold).toBe(0);
+    const next = advanceDay(state);
+    const tl = next.lastDayTimeline!;
+    expect(tl.crewAtMold).toBe(3);
+    expect(tl.crewAtPack).toBe(state.crew.headcount - 3);
+  });
+
+  it("golden month 21 schedule-true unchanged", () => {
+    const month = simulateMonth(21, "schedule-true");
+    expect(month.actuals.shippedKits).toBe(1800);
+    expect(month.monthClose?.pnl.operatingProfitCents).toBe(3_268_240);
+    expect(month.cashCents).toBe(2_376_000);
+    expect(month.monthClose?.pnl.variances.find((v) => v.id === "materialUsage")?.amountCents).toBe(
+      4720,
+    );
   });
 });
 

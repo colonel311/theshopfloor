@@ -1465,6 +1465,8 @@ function dayTimelineContext(state: SimState): import("./dayTimeline").DayTimelin
   const kit = kitById(state.industry, state.productionRun.kitId);
   return {
     crewAssigned: state.crew.assigned,
+    crewAtMold: state.crew.atMold,
+    crewAtPack: state.crew.atPack,
     packLaborEnforced: packLaborEnforced(state),
     packMinutesPerKit: packLaborMinutesPerKit(state, kit),
   };
