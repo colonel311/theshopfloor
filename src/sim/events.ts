@@ -41,6 +41,8 @@ export interface SimCreateOptions {
   readonly packagingResponseOverride?: PackagingResponseId;
   readonly secondKitResponseOverride?: SecondKitResponseId;
   readonly qualityReturnsResponseOverride?: import("../data/events").QualityReturnsResponseId;
+  /** Reference runs in tests: keep full journals and event log. */
+  readonly disableStorageCompaction?: boolean;
 }
 
 export function packagingResponseActive(state: SimState): boolean {

@@ -181,10 +181,20 @@ export interface ActorState {
 export interface DecisionEvent {
   readonly id: string;
   readonly day: number;
+  /** Set when trimming or persisting for monthly summaries. */
+  readonly monthIndex?: number;
   readonly actor: ActorId | "floor";
   readonly kind: string;
   readonly causeId: string | null;
   readonly detail: string;
+}
+
+/** Compact actor decision trail kept after event-log pruning (management reveal). */
+export interface MonthDecisionLogSummary {
+  readonly monthIndex: number;
+  readonly eventCount: number;
+  readonly kinds: readonly string[];
+  readonly actors: readonly string[];
 }
 
 export interface PeriodActuals {
@@ -374,7 +384,10 @@ export interface SimState {
   readonly inbound: readonly Delivery[];
   readonly actors: readonly ActorState[];
   readonly log: readonly DecisionEvent[];
+  readonly decisionLogSummaries: readonly MonthDecisionLogSummary[];
   readonly nextEvent: number;
+  /** Test harness only: skip ledger/log compaction at month close. */
+  readonly disableStorageCompaction?: boolean;
   readonly starvation: StarvationConstraints;
   readonly ledger: LedgerState;
   readonly actuals: PeriodActuals;

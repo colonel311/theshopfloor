@@ -510,17 +510,13 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
   ): void {
     planState = state;
     const show =
-<<<<<<< HEAD
-      !state.finished && (phase === "week-plan" || phase === "playback");
+      !state.monthClose && (phase === "week-plan" || phase === "playback");
     const floorOnlyPlayback =
       phase === "playback" && (zoomScene === undefined || zoomScene === "day");
     if (floorOnlyPlayback) {
       root.hidden = true;
       return;
     }
-=======
-      !state.monthClose && (phase === "week-plan" || phase === "playback");
->>>>>>> bcc830c (Endless month rollover with GAAP period carryforward)
     root.hidden = !show;
     if (!show) {
       return;

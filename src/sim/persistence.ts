@@ -88,11 +88,26 @@ export function deserializeSimState(snapshot: PersistedSimV1): SimState {
     rest.runEnd === "insolvent" || rest.runEnd === "sold" || rest.runEnd === "prestige"
       ? rest.runEnd
       : null;
+  const decisionLogSummaries = Array.isArray(rest.decisionLogSummaries)
+    ? rest.decisionLogSummaries
+    : [];
+  const clock: Clock = {
+    monthIndex:
+      typeof rest.clock.monthIndex === "number" && Number.isFinite(rest.clock.monthIndex)
+        ? rest.clock.monthIndex
+        : 0,
+    weekIndex: rest.clock.weekIndex,
+    dayIndex: rest.clock.dayIndex,
+    dayNumber: rest.clock.dayNumber,
+  };
   return {
     ...rest,
+    clock,
     monthPnlHistory,
+    decisionLogSummaries,
     runEnd,
     finished,
+    disableStorageCompaction: false,
     industry: industryForId(industryId),
     zoomProgress: coerceZoomProgress(rawZoom, rest.clock),
     crewAbsentToday: emptyCrewAbsentToday(),
@@ -237,7 +252,9 @@ function validatePersistedSimV1(sim: Record<string, unknown>): void {
   if (!isRecord(sim.clock)) {
     throw new Error("Save sim missing clock");
   }
-  requireNumber(sim.clock.monthIndex, "Save sim invalid clock");
+  if (sim.clock.monthIndex !== undefined) {
+    requireNumber(sim.clock.monthIndex, "Save sim invalid clock");
+  }
   requireNumber(sim.clock.weekIndex, "Save sim invalid clock");
   requireNumber(sim.clock.dayIndex, "Save sim invalid clock");
   requireNumber(sim.clock.dayNumber, "Save sim invalid clock");

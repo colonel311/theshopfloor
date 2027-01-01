@@ -289,7 +289,9 @@ Order in `closeMonth` (`src/sim/engine.ts`):
 4. **`closeVariancesToCogs`** — net all nine variance accounts into `cogs` (includes `outsourcePackVariance`).
 5. **`closeNominalToRetained`** — single journal closing revenue, sales returns, COGS, quality scrap loss, rent, other opex into `retainedEarnings`.
 
-**Rule:** Only one journal touches `retainedEarnings`: `"Close profit to retained earnings"`. Operating profit cents must equal signed retained earnings after close (`closeMonth` assert).
+**Rule:** Each month-end posts **one** journal to `retainedEarnings`: `"Close profit to retained earnings"`. The **period** increase in signed retained earnings cents must equal that month's `operatingProfitCents` (delta vs. RE immediately before the close journal — not cumulative RE on multi-month runs). See `closeMonth` in `src/sim/engine.ts`.
+
+**Save compaction (EX-006):** Journal detail older than the current month plus twelve prior closed months is replaced at month close with a single summarized opening entry; balances and trial balance are unchanged. No amounts are altered and equity is not plugged.
 
 ---
 
@@ -418,6 +420,7 @@ Patrick-approved departures from GAAP. Gaps in analysis are **not** exceptions u
 | **EX-003** | 2027-01-01 | Patrick | **ASC 330-10-30-7**: distinguish **normal** vs **abnormal** spoilage; abnormal charged to period expense. | Floor scrap debits `materialUsageVariance`, credits WIP at standard material (`engine.ts` ~606–610). | Single **material usage** variance on month review, not separate spoilage buckets. | **Planned fix:** same **Later: GAAP inventory valuation** pass as EX-002. |
 | **EX-004** | 2027-01-01 | Patrick | **ASC 330-10-30-12**: rework costs often **capitalized** to inventory at actual or standard rework rates. | Rework labor debits `laborEfficiencyVariance`; finished goods at **full standard card** without second Apply conversion (`qualityReturns.ts` ~257–265). | Gameplay speed; tests lock behavior. | **Accepted for now** (`permanent` until a rework costing milestone). |
 | **EX-005** | 2027-01-01 | Patrick | **ASC 606-10-55-22** to **55-29** (right of return); refund liability **606-10-32-10**; returns asset **606-10-55-27** — constrain revenue and accrue return asset **at sale** when return is expected. | Full revenue at ship; **Customer sales return** when goods arrive (`qualityReturns.ts`). | Hidden ledger until management zoom; plain entries first. | **Revisit with management zoom** (expected-returns mechanics). |
+| **EX-006** | 2027-01-01 | Patrick | Auditors expect a complete journal history. | After each month close, journals older than thirteen calendar months of detail compress to one balanced **Opening balances (summarized ledger)** entry; event log and settled AR/AP invoices are pruned for localStorage size. **No** amount or balance changes; **no** extra equity posting. Summarized months appear in `decisionLogSummaries`. | Long runs must fit browser storage. | **Permanent** game-storage simplification; audit trail beyond retention is summarized, not line-level. |
 
 ### Possible GAAP gaps for Patrick to decide
 

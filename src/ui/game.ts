@@ -730,7 +730,7 @@ export function mountGame(root: HTMLElement): void {
     const modalOpen = !weekPlanEvents.modalLayer.hidden;
     const weekBoardVisible = sceneModel.scene === "week" && !modalOpen;
     weekBoard.update(weekView, weekBoardVisible);
-    zoomProgressDebug.sync(displayState, sceneModel.scene, phase);
+    zoomProgressDebug?.sync(displayState, sceneModel.scene, phase);
     shell.canvas.hidden = false;
     shell.canvas.classList.remove("floor-hidden");
     shell.canvas.classList.toggle("floor-backdrop", sceneModel.scene === "week");

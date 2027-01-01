@@ -6,6 +6,7 @@ import {
   MONTH_PNL_HISTORY_LIMIT,
 } from "./calendar";
 import { isRunActive, resolveRunEndAfterClose } from "./runLifecycle";
+import { applyStorageHygieneAfterMonthClose } from "./storageHygiene";
 import { log, runWeeklyActors } from "./actors";
 import {
   inlinePackMoldLaborMultiplierFor,
@@ -189,7 +190,9 @@ export function createSim(
     inbound: [],
     actors: ACTORS.map((id) => ({ id, lastDecisionId: null })),
     log: [],
+    decisionLogSummaries: [],
     nextEvent: 1,
+    disableStorageCompaction: options.disableStorageCompaction ?? false,
     starvation: deriveStarvation(industry, industry.starting.cashCents),
     ledger,
     actuals: emptyActuals(),
@@ -1231,7 +1234,12 @@ function closeMonth(state: SimState): SimState {
   ) {
     throw new Error("Profit-to-cash bridge does not match the change in cash");
   }
-  return { ...closed, runEnd: resolveRunEndAfterClose(closed) };
+  let finalized: SimState = { ...closed, runEnd: resolveRunEndAfterClose(closed) };
+  if (!finalized.disableStorageCompaction) {
+    finalized = applyStorageHygieneAfterMonthClose(finalized);
+    assertLedgerTies(finalized);
+  }
+  return finalized;
 }
 
 function shippedCogsUnits(ledger: SimState["ledger"]): number {

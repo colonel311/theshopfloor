@@ -34,7 +34,7 @@ export const ACCOUNT_IDS: readonly AccountId[] = [
   "severanceExpense",
 ];
 
-const CREDIT_NORMAL: ReadonlySet<AccountId> = new Set([
+export const CREDIT_NORMAL: ReadonlySet<AccountId> = new Set([
   "payables",
   "accruedPayroll",
   "equity",
@@ -224,13 +224,13 @@ export function journalCentDrift(entry: JournalEntry): number {
   return debitCents - creditCents;
 }
 
-function assertCentBalanced(lines: readonly JournalLine[], memo: string): void {
+export function assertCentBalanced(lines: readonly JournalLine[], memo: string): void {
   if (journalCentDrift({ id: "", day: 0, memo, causeId: "", lines: [...lines] }) !== 0) {
     throw new Error(`Journal ${memo} is not cent-balanced`);
   }
 }
 
-function assertBalanced(lines: readonly JournalLine[], memo: string): void {
+export function assertBalanced(lines: readonly JournalLine[], memo: string): void {
   let debitUnits = 0;
   let creditUnits = 0;
   for (const line of lines) {
