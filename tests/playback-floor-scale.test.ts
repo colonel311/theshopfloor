@@ -24,10 +24,10 @@ describe("playback floor layout scale", () => {
     for (const [w, h] of phoneSizes) {
       const places = buildFloorPlaces(w, h, "playback-fill");
       const b = placesLayoutBounds(places);
-      expect(b.minX).toBeGreaterThanOrEqual(10);
-      expect(b.minY).toBeGreaterThanOrEqual(10);
-      expect(b.maxX).toBeLessThanOrEqual(w - 10);
-      expect(b.maxY).toBeLessThanOrEqual(h - 10);
+      expect(b.minX).toBeGreaterThanOrEqual(14);
+      expect(b.minY).toBeGreaterThanOrEqual(14);
+      expect(b.maxX).toBeLessThanOrEqual(w - 14);
+      expect(b.maxY).toBeLessThanOrEqual(h - 14);
     }
   });
 });

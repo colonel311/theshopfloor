@@ -69,6 +69,7 @@ function buildNormPlaces(
   const mold = px(NORM.mold.x, NORM.mold.y);
   const pack = px(NORM.pack.x, NORM.pack.y);
   const pressFrontY = mold.y + scale * 1.35 * 0.42;
+  const packBenchFrontY = pack.y + scale * 1.25 * 0.38;
 
   return {
     scale,
@@ -82,8 +83,8 @@ function buildNormPlaces(
       warehouse: { ...px(NORM.warehouse.x, NORM.warehouse.y), hitR: scale * 0.8 },
     },
     crewMold: { x: mold.x - scale * 0.55, y: pressFrontY },
-    crewPack: { x: pack.x + scale * 0.72, y: pack.y + scale * 0.2 },
-    packPile: { x: pack.x - scale * 0.92, y: pack.y + scale * 0.12 },
+    crewPack: { x: pack.x - scale * 0.42, y: packBenchFrontY },
+    packPile: { x: pack.x - scale * 0.95, y: pack.y + scale * 0.14 },
   };
 }
 
@@ -104,9 +105,9 @@ export function placesLayoutBounds(places: FloorPlaces): LayoutBounds {
   const tagH = 14;
   const crewGap = Math.max(15, Math.min(22, s * 0.26)) * 0.82;
   const crewSize = Math.max(15, Math.min(22, s * 0.26));
-  const pileSize = Math.max(9, s * 0.17);
-  const pileCols = 5;
-  const pileRows = 5;
+  const pileSize = Math.max(10, s * 0.19);
+  const pileCols = 8;
+  const pileRows = 3;
 
   const mold = places.stations.mold;
   const pack = places.stations.pack;
@@ -200,13 +201,18 @@ function buildPlaybackFillPlaces(width: number, height: number): FloorPlaces {
   const pad = PLAYBACK_CANVAS_PAD;
   const innerW = width - pad * 2;
   const innerH = height - pad * 2;
-  const baseScale = Math.min(innerW, innerH) * 0.135;
+  const baseScale = Math.min(innerW, innerH) * 0.15;
   let places = buildNormPlaces(pad, pad, innerW, innerH, baseScale);
 
   let bounds = placesLayoutBounds(places);
   let bw = Math.max(1, bounds.maxX - bounds.minX);
   let bh = Math.max(1, bounds.maxY - bounds.minY);
-  let fit = Math.min(innerW / bw, innerH / bh) * 0.98;
+  let fit = Math.min(innerW / bw, innerH / bh);
+  if (innerH > innerW * 1.02 && bh > 0) {
+    const heightFit = innerH / bh;
+    fit = Math.min(heightFit, innerW / bw);
+  }
+  fit *= 0.994;
   if (fit > 0.02) {
     places = uniformScalePlaces(places, fit, pad + innerW / 2, pad + innerH / 2);
     bounds = placesLayoutBounds(places);
@@ -214,9 +220,26 @@ function buildPlaybackFillPlaces(width: number, height: number): FloorPlaces {
     bh = bounds.maxY - bounds.minY;
   }
 
-  const dx = pad + (innerW - bw) / 2 - bounds.minX;
-  const dy = pad + (innerH - bh) / 2 - bounds.minY;
-  return translatePlaces(places, dx, dy);
+  let dx = pad + (innerW - bw) / 2 - bounds.minX;
+  let dy = pad + (innerH - bh) / 2 - bounds.minY;
+  places = translatePlaces(places, dx, dy);
+  bounds = placesLayoutBounds(places);
+  bw = bounds.maxX - bounds.minX;
+  bh = bounds.maxY - bounds.minY;
+  const margin = pad;
+  const maxW = width - margin * 2;
+  const maxH = height - margin * 2;
+  const safety = Math.min(1, maxW / bw, maxH / bh) * 0.998;
+  if (safety < 0.999) {
+    places = uniformScalePlaces(places, safety, width / 2, height / 2);
+    bounds = placesLayoutBounds(places);
+    bw = bounds.maxX - bounds.minX;
+    bh = bounds.maxY - bounds.minY;
+    dx = margin + (maxW - bw) / 2 - bounds.minX;
+    dy = margin + (maxH - bh) / 2 - bounds.minY;
+    places = translatePlaces(places, dx, dy);
+  }
+  return places;
 }
 
 /** Normalized layout: one snaking belt Resin → Mold → Pack → Ship, stations fill the canvas. */

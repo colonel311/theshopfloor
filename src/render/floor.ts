@@ -315,17 +315,21 @@ function drawWarehouseRack(ctx: CanvasRenderingContext2D, places: FloorPlaces, m
   }
 }
 
-function packPileVisualUnits(kits: number): number {
+/** Amber squares drawn for a pack pile (small 4–6, medium 10–12, large 18–24). */
+export function packPileVisualUnits(kits: number): number {
   if (kits <= 0) {
     return 0;
   }
-  if (kits <= 8) {
+  if (kits <= 10) {
     return 5;
   }
-  if (kits <= 30) {
-    return 12;
+  if (kits <= 40) {
+    return 11;
   }
-  return 18;
+  if (kits <= 90) {
+    return 16;
+  }
+  return 22;
 }
 
 function drawQueues(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: FloorRenderModel): void {
@@ -334,7 +338,7 @@ function drawQueues(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: F
   drawPile(ctx, mq.x + places.scale * 0.75, mq.y + places.scale * 0.2, model.moldQueue, places.scale * 0.18);
   if (model.packPileKits !== undefined) {
     const units = packPileVisualUnits(model.packPileKits);
-    const pileSize = Math.max(9, places.scale * 0.17);
+    const pileSize = Math.max(10, places.scale * 0.19);
     drawPileHeap(ctx, places.packPile.x, places.packPile.y, units, pileSize);
   } else {
     drawPile(ctx, pack.x + places.scale * 0.65, pack.y + places.scale * 0.15, model.packQueue, places.scale * 0.16);
@@ -359,12 +363,16 @@ function drawPileHeap(
   size: number,
 ): void {
   const n = Math.min(24, Math.max(0, Math.ceil(count)));
-  const cols = Math.max(2, Math.ceil(Math.sqrt(n)));
+  if (n === 0) {
+    return;
+  }
+  const rows = n <= 6 ? 2 : Math.min(3, Math.ceil(n / 6));
+  const cols = Math.ceil(n / rows);
   for (let i = 0; i < n; i += 1) {
-    const col = i % cols;
     const row = Math.floor(i / cols);
+    const col = i % cols;
     ctx.save();
-    ctx.translate(x + col * size * 0.52, y - row * size * 0.4);
+    ctx.translate(x + col * size * 0.48, y - row * size * 0.42);
     drawKitOnBelt(ctx, size);
     ctx.restore();
   }
@@ -457,7 +465,7 @@ function drawStationLights(
   places: FloorPlaces,
   model: FloorRenderModel,
 ): void {
-  const radius = 8;
+  const radius = 8 * (2 / 3);
   const status = model.hourStatus;
   const dim =
     status === "idle-target-met" || status === "crew-unassigned" || status === undefined;
