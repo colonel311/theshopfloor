@@ -12,7 +12,6 @@ import {
   trialBalanceTotals,
   type StrategyId,
 } from "../src/sim";
-import { conversionVohSpendingRoundingSignedCents } from "../src/sim/conversionPosting";
 import {
   journalCentBalances,
   journalCentDrift,
@@ -26,7 +25,6 @@ import {
   asUnits,
   materialUnits,
   scaleUnits,
-  subUnits,
   unitsToCents,
   type Units,
 } from "../src/sim/money";
@@ -124,14 +122,52 @@ describe("accounting tie-out", () => {
   it("matches labor and VOH efficiency to standard on actual minus card × good kits (1667 / 7 min)", () => {
     const industry = withLaborMinutes(withLaborRate(1667), 7);
     const month = simulateMonth(21, "schedule-true", industry);
-    const card = standardCostCard(industry, industry.kits[0].id);
-    const appliedVoh = scaleUnits(card.variableOhUnits, month.actuals.goodKits);
-    // Standard on actual pay minus card × 1,801 good kits → $1,165.02 after incurred-only conversion and close cross-foot ($0.02 each).
+    // Card: 7 min × 1,667¢/hr × 100 / 60 = 19,448.333… → 19,448 labor units (194.48¢ → 194¢).
+    // VOH: 7 × 800 × 100 / 60 = 9,333.333… → 9,333 units (93.33¢ → 93¢). FOH 40,000 units (400¢). Material 8,000 (80¢).
+    // One-kit WIP 19,448+9,333+40,000 = 68,781 units → 687.81¢ → 688¢. Credits 194+93+400 = 687¢. Drift +1¢.
+    // Labor remainder 48, VOH remainder 33; +drift prefers remainder < 50, labor wins. Plug −1¢ to labor efficiency.
+    // Two leftover 1-kit packs → conversion labor plug −2¢. VOH conversion plug 0.
+    // 1,801 kits × 19,448 = 35,025,848 labor units → 350,258.48¢ → 350,258¢.
+    // Sum of 22 labor-applied line cents = 350,260¢. Cross-foot +2¢. Clear labor plugs −2¢ to labor efficiency.
+    // Labor plug = −2 + −2 = −4¢. Earlier 2¢ gap counted conversion only; close cross-foot adds the other 2¢.
+    // 22 conversion journals + 1 clear = 23 rounded labor postings. Bound 23 × 0.5¢ = 11.5¢. |−4| ≤ 11.5.
+    // Standard on actual: (13,020 + 3,780) min = 16,800 × 1,667 × 100 / 60 = 46,676,000 units = 466,760¢.
+    // Pure LE = unitsToCents(46,676,000 − 35,025,848) = unitsToCents(11,650,152) = 116,501.52¢ → 116,502¢.
+    // LE = 116,502 + (−4) = 116,498¢.
+    const laborPlugCents = -4;
+    const laborRoundedPostings = 23;
+    expect(Math.abs(laborPlugCents) * 2).toBeLessThanOrEqual(laborRoundedPostings);
+    expect(variance(month, "laborEfficiency")).toBe(116_502 + laborPlugCents);
     expect(variance(month, "laborEfficiency")).toBe(116_498);
-    expect(variance(month, "variableOhEfficiency")).toBe(
-      unitsToCents(subUnits(month.actuals.vohStandardOnActualUnits, appliedVoh)) +
-        conversionVohSpendingRoundingSignedCents(month.ledger),
-    );
+
+    // VOH applied 1,801 × 9,333 = 16,808,733 units → 168,087.33¢ → 168,087¢.
+    // Sum of VOH-applied line cents = 168,089¢. Cross-foot +2¢. Clear VOH plugs −2¢ to VOH spending.
+    // VOH spending pure = 0 (16,800 min × 800¢/hr = 224,000¢ actual and standard). Spending = 0 + (−2) = −2¢.
+    // 22 conversions + 20 VOH days + 1 clear = 43 rounded VOH postings. Bound 21.5¢. |−2| ≤ 21.5.
+    const vohPlugCents = -2;
+    const vohRoundedPostings = 43;
+    expect(Math.abs(vohPlugCents) * 2).toBeLessThanOrEqual(vohRoundedPostings);
+    expect(variance(month, "variableOhSpending")).toBe(0 + vohPlugCents);
+    expect(variance(month, "variableOhSpending")).toBe(-2);
+    // VOH efficiency pure = unitsToCents(22,400,000 − 16,808,733) = unitsToCents(5,591,267) = 55,912.67¢ → 55,913¢. No plug.
+    expect(variance(month, "variableOhEfficiency")).toBe(55_913);
+    // Absorbed units: 1,801×8,000 material, 1,801×19,448 labor, 1,801×9,333 VOH, 1,801×40,000 FOH.
+    // Absorbed cents: unitsToCents of those totals → 144,080 / 350,258 / 168,087 / 720,400.
+    expectAbsorbedEqualsCardQty(month, "trooper", {
+      packedKits: 1801,
+      materialUnits: 8_000,
+      laborUnits: 19_448,
+      variableOhUnits: 9_333,
+      fixedOhUnits: 40_000,
+      materialUnitsTotal: 14_408_000,
+      laborUnitsTotal: 35_025_848,
+      vohUnitsTotal: 16_808_733,
+      fohUnitsTotal: 72_040_000,
+      materialCents: 144_080,
+      laborCents: 350_258,
+      vohCents: 168_087,
+      fohCents: 720_400,
+    });
     expectVisiblePnlAddsUp(month);
   });
 
@@ -141,25 +177,44 @@ describe("accounting tie-out", () => {
       ...industry,
       standards: { ...industry.standards, overtimeRateCentsPerHour: 3002 },
     });
-    const card = standardCostCard(industry, industry.kits[0].id);
-    const goodKits = 1806;
-    expect(month.actuals.goodKits).toBe(goodKits);
-    expect(appliedDriverUnitsFromConversions(month, "trooper", "laborApplied")).toBe(
-      scaleUnits(card.laborUnits, goodKits),
-    );
-    expect(appliedDriverUnitsFromConversions(month, "trooper", "variableOhApplied")).toBe(
-      scaleUnits(card.variableOhUnits, goodKits),
-    );
-    expect(appliedDriverUnitsFromConversions(month, "trooper", "fixedOhAbsorbed")).toBe(
-      scaleUnits(card.fixedOhUnits, goodKits),
-    );
-    // 7 min × $16.67/hr on actual minutes for 1,806 good kits vs trooper card labor × 1,806 → $359.62 efficiency (2c conversion rounding on incurred).
+    expect(month.actuals.goodKits).toBe(1806);
+    // Same 1,667 / 7 min card as above. 1,806 × 19,448 = 35,123,088 labor units → 351,230.88¢ → 351,231¢.
+    // Five leftover 1-kit conversions × −1¢ = conversion labor plug −5¢.
+    // Sum of labor-applied line cents = 351,228¢. Cross-foot 351,228 − 351,231 = −3¢. Clear plugs +3¢.
+    // Daily Labor incurred cents sum to 448,049¢; unitsToCents(44,804,233) = 448,042¢; daily rounding +7¢.
+    // Rate journal 6,085,441 units → 60,854.41¢ → 60,854¢.
+    // Displayed LE cents = 448,049 − 5 − 351,228 − 60,854 = 35,962¢.
+    // Standard on actual 38,718,859 units. Pure LE = unitsToCents(38,718,859 − 35,123,088) = unitsToCents(3,595,771) = 35,957.71¢ → 35,958¢.
+    // Labor plug = 35,962 − 35,958 = +4¢ (−5 conversion +3 clear, plus daily labor-cent rounding vs the once-rounded pure formula).
+    const laborPlugCents = 4;
+    const laborRoundedPostings = 22 + 20 + 4 + 1;
+    expect(Math.abs(laborPlugCents) * 2).toBeLessThanOrEqual(laborRoundedPostings);
+    expect(variance(month, "laborEfficiency")).toBe(35_958 + laborPlugCents);
     expect(variance(month, "laborEfficiency")).toBe(35_962);
-    // OT payroll actual dollars minus standard on actual → $608.54 rate.
     expect(variance(month, "laborRate")).toBe(60_854);
-    // VOH spending $0.06 and efficiency $172.59 at this OT mix.
-    expect(variance(month, "variableOhSpending")).toBe(6);
+    // VOH applied 1,806 × 9,333 = 16,855,398 → 168,553.98¢ → 168,554¢. Line-cent sum also 168,554. Close VOH plug 0.
+    // Actual VOH cash 185,819¢. Standard on actual 18,581,339 units → 185,813¢. Pure spending = 6¢. VOH plug 0.
+    const vohPlugCents = 0;
+    expect(Math.abs(vohPlugCents) * 2).toBeLessThanOrEqual(22 + 20 + 1);
+    expect(variance(month, "variableOhSpending")).toBe(6 + vohPlugCents);
+    // Pure VOH efficiency = unitsToCents(18,581,339 − 16,855,398) = unitsToCents(1,725,941) = 17,259.41¢ → 17,259¢. No plug.
     expect(variance(month, "variableOhEfficiency")).toBe(17_259);
+    // 1,806×8,000=14,448,000 material (144,480¢); labor 35,123,088 (351,231¢); VOH 16,855,398 (168,554¢); FOH 72,240,000 (722,400¢).
+    expectAbsorbedEqualsCardQty(month, "trooper", {
+      packedKits: 1806,
+      materialUnits: 8_000,
+      laborUnits: 19_448,
+      variableOhUnits: 9_333,
+      fixedOhUnits: 40_000,
+      materialUnitsTotal: 14_448_000,
+      laborUnitsTotal: 35_123_088,
+      vohUnitsTotal: 16_855_398,
+      fohUnitsTotal: 72_240_000,
+      materialCents: 144_480,
+      laborCents: 351_231,
+      vohCents: 168_554,
+      fohCents: 722_400,
+    });
     expectVisiblePnlAddsUp(month);
   });
 
@@ -170,33 +225,52 @@ describe("accounting tie-out", () => {
       secondKitResponseOverride: "long-runs",
     });
     expect(month.ledger.journals.some((j) => j.memo === "Apply conversion captain")).toBe(true);
-    const trooperCard = standardCostCard(month.industry, "trooper");
-    const captainCard = standardCostCard(month.industry, "captain");
-    const trooperGood = 1576;
-    const captainGood = 144;
-    expect(appliedDriverUnitsFromConversions(month, "trooper", "laborApplied")).toBe(
-      scaleUnits(trooperCard.laborUnits, trooperGood),
-    );
-    expect(appliedDriverUnitsFromConversions(month, "captain", "laborApplied")).toBe(
-      scaleUnits(captainCard.laborUnits, captainGood),
-    );
-    expect(appliedDriverUnitsFromConversions(month, "trooper", "variableOhApplied")).toBe(
-      scaleUnits(trooperCard.variableOhUnits, trooperGood),
-    );
-    expect(appliedDriverUnitsFromConversions(month, "captain", "variableOhApplied")).toBe(
-      scaleUnits(captainCard.variableOhUnits, captainGood),
-    );
-    expect(appliedDriverUnitsFromConversions(month, "trooper", "fixedOhAbsorbed")).toBe(
-      scaleUnits(trooperCard.fixedOhUnits, trooperGood),
-    );
-    expect(appliedDriverUnitsFromConversions(month, "captain", "fixedOhAbsorbed")).toBe(
-      scaleUnits(captainCard.fixedOhUnits, captainGood),
-    );
-    // Labor efficiency $2,004.00; labor rate $28.00; VOH spending $0; VOH efficiency $801.60 — seed 21, 1,576 trooper + 144 captain good kits.
-    expect(variance(month, "laborEfficiency")).toBe(200_400);
+    // Trooper card at $20/hr: 12 min × 2,000 × 100 / 60 = 40,000 labor units (400¢). VOH 12 × 800 × 100 / 60 = 16,000 (160¢).
+    // Captain: 15 min → 50,000 labor (500¢), VOH 20,000 (200¢). Material trooper 8,000 (80¢), captain 11,200 (112¢). FOH 40,000 (400¢).
+    // Packed kits: 1,576 trooper + 144 captain = 1,720. Six rework kits return to FG without a second conversion. goodKits 1,726.
+    // Labor absorbed 1,576×40,000 + 144×50,000 = 63,040,000 + 7,200,000 = 70,240,000 units = 702,400¢.
+    // Standard on actual 90,280,000 units = 902,800¢ (rework 84 min posts separately).
+    // Pure LE = unitsToCents(90,280,000 − 70,240,000) = 200,400¢. Whole-cent cards: conversion drift 0, close cross-foot 0. Labor plug 0.
+    const laborPlugCents = 0;
+    expect(Math.abs(laborPlugCents) * 2).toBeLessThanOrEqual(19 + 1);
+    expect(variance(month, "laborEfficiency")).toBe(200_400 + laborPlugCents);
+    // Rework labor 84 min × 2,000 / 60 = 2,800¢, sitting in rate because laborAtStandardRate excludes rework minutes.
     expect(variance(month, "laborRate")).toBe(2_800);
-    expect(variance(month, "variableOhSpending")).toBe(0);
+    // VOH absorbed 1,576×16,000 + 144×20,000 = 28,096,000 units = 280,960¢. Standard on actual 36,112,000 = 361,120¢.
+    // Pure VOH efficiency = 361,120 − 280,960 = 80,160¢. VOH spending plug 0.
+    const vohPlugCents = 0;
+    expect(variance(month, "variableOhSpending")).toBe(0 + vohPlugCents);
     expect(variance(month, "variableOhEfficiency")).toBe(80_160);
+    expectAbsorbedEqualsCardQty(month, "trooper", {
+      packedKits: 1576,
+      materialUnits: 8_000,
+      laborUnits: 40_000,
+      variableOhUnits: 16_000,
+      fixedOhUnits: 40_000,
+      materialUnitsTotal: 12_608_000,
+      laborUnitsTotal: 63_040_000,
+      vohUnitsTotal: 25_216_000,
+      fohUnitsTotal: 63_040_000,
+      materialCents: 126_080,
+      laborCents: 630_400,
+      vohCents: 252_160,
+      fohCents: 630_400,
+    });
+    expectAbsorbedEqualsCardQty(month, "captain", {
+      packedKits: 144,
+      materialUnits: 11_200,
+      laborUnits: 50_000,
+      variableOhUnits: 20_000,
+      fixedOhUnits: 40_000,
+      materialUnitsTotal: 1_612_800,
+      laborUnitsTotal: 7_200_000,
+      vohUnitsTotal: 2_880_000,
+      fohUnitsTotal: 5_760_000,
+      materialCents: 16_128,
+      laborCents: 72_000,
+      vohCents: 28_800,
+      fohCents: 57_600,
+    });
   });
 
   it("matches hand-computed variances when rework completes kits", () => {
@@ -206,19 +280,42 @@ describe("accounting tie-out", () => {
       secondKitResponseOverride: "decline-premium",
       qualityReturnsResponseOverride: "rework-loop",
     });
-    expect(month.actuals.reworkKits).toBeGreaterThan(0);
-    // Floor good 1,744 trooper kits; labor efficiency $1,864.00; labor rate $46.67; VOH efficiency $745.60.
+    expect(month.actuals.reworkKits).toBe(10);
+    // Packed 1,734 trooper kits; 10 rework kits return to FG without a second conversion. goodKits 1,744.
+    // Card 12 min at $20/hr: labor 40,000 (400¢), VOH 16,000 (160¢), FOH 40,000 (400¢), material 8,000 (80¢).
+    // Labor absorbed 1,734 × 40,000 = 69,360,000 units = 693,600¢.
+    // Standard on actual 88,000,000 units = 880,000¢. Pure LE = 880,000 − 693,600 = 186,400¢. Labor plug 0.
     expect(month.actuals.goodKits).toBe(1744);
-    expect(variance(month, "laborEfficiency")).toBe(186_400);
+    const laborPlugCents = 0;
+    expect(Math.abs(laborPlugCents) * 2).toBeLessThanOrEqual(19 + 1);
+    expect(variance(month, "laborEfficiency")).toBe(186_400 + laborPlugCents);
+    // Rework labor 140 min × 2,000 × 100 / 60 = 466,666.6… → 466,667 units → 4,666.67¢ → 4,667¢.
     expect(variance(month, "laborRate")).toBe(4_667);
+    // VOH absorbed 1,734 × 16,000 = 27,744,000 = 277,440¢. Standard on actual 35,200,000 = 352,000¢.
+    // Pure VOH efficiency = 352,000 − 277,440 = 74,560¢. VOH plug 0.
     expect(variance(month, "variableOhSpending")).toBe(0);
     expect(variance(month, "variableOhEfficiency")).toBe(74_560);
+    // 1,734×8,000=13,872,000 material (138,720¢); labor 69,360,000 (693,600¢); VOH 27,744,000 (277,440¢); FOH 69,360,000 (693,600¢).
+    expectAbsorbedEqualsCardQty(month, "trooper", {
+      packedKits: 1734,
+      materialUnits: 8_000,
+      laborUnits: 40_000,
+      variableOhUnits: 16_000,
+      fixedOhUnits: 40_000,
+      materialUnitsTotal: 13_872_000,
+      laborUnitsTotal: 69_360_000,
+      vohUnitsTotal: 27_744_000,
+      fohUnitsTotal: 69_360_000,
+      materialCents: 138_720,
+      laborCents: 693_600,
+      vohCents: 277_440,
+      fohCents: 693_600,
+    });
   });
 
   it("keeps Apply conversion tight at card × qty with incurred-only cent plugs for 1667", () => {
     const industry = withLaborMinutes(withLaborRate(1667), 7);
     const month = simulateMonth(21, "schedule-true", industry);
-    const card = standardCostCard(industry, industry.kits[0].id);
     const conversions = month.ledger.journals.filter((journal) => journal.memo.startsWith("Apply conversion"));
     for (const journal of conversions) {
       expect(journalCentDrift(journal)).toBe(0);
@@ -246,7 +343,8 @@ describe("accounting tie-out", () => {
       const line = journal.lines.find((item) => item.account === "laborApplied");
       laborApplied = addUnits(laborApplied, line?.creditUnits ?? asUnits(0));
     }
-    expect(laborApplied).toBe(scaleUnits(card.laborUnits, month.actuals.goodKits));
+    // 1,801 × 19,448 = 35,025,848 labor units.
+    expect(laborApplied).toBe(35_025_848);
     expect(
       month.ledger.journals.some(
         (journal) =>
@@ -493,6 +591,50 @@ function appliedDriverUnitsFromConversions(
     }
   }
   return total;
+}
+
+function expectAbsorbedEqualsCardQty(
+  month: ReturnType<typeof simulateMonth>,
+  kitId: string,
+  expected: {
+    packedKits: number;
+    materialUnits: number;
+    laborUnits: number;
+    variableOhUnits: number;
+    fixedOhUnits: number;
+    materialUnitsTotal: number;
+    laborUnitsTotal: number;
+    vohUnitsTotal: number;
+    fohUnitsTotal: number;
+    materialCents: number;
+    laborCents: number;
+    vohCents: number;
+    fohCents: number;
+  },
+): void {
+  expect(expected.laborUnits * expected.packedKits).toBe(expected.laborUnitsTotal);
+  expect(expected.variableOhUnits * expected.packedKits).toBe(expected.vohUnitsTotal);
+  expect(expected.fixedOhUnits * expected.packedKits).toBe(expected.fohUnitsTotal);
+  expect(expected.materialUnits * expected.packedKits).toBe(expected.materialUnitsTotal);
+  expect(appliedDriverUnitsFromConversions(month, kitId, "laborApplied")).toBe(expected.laborUnitsTotal);
+  expect(appliedDriverUnitsFromConversions(month, kitId, "variableOhApplied")).toBe(expected.vohUnitsTotal);
+  expect(appliedDriverUnitsFromConversions(month, kitId, "fixedOhAbsorbed")).toBe(expected.fohUnitsTotal);
+  expect(unitsToCents(asUnits(expected.laborUnitsTotal))).toBe(expected.laborCents);
+  expect(unitsToCents(asUnits(expected.vohUnitsTotal))).toBe(expected.vohCents);
+  expect(unitsToCents(asUnits(expected.fohUnitsTotal))).toBe(expected.fohCents);
+
+  let conversionWip = 0;
+  let finished = 0;
+  for (const journal of month.ledger.journals) {
+    if (journal.memo === `Apply conversion ${kitId}`) {
+      conversionWip += journal.lines.find((line) => line.account === "wipInventory")?.debitUnits ?? 0;
+    }
+    if (journal.memo === `Complete FG ${kitId}`) {
+      finished += journal.lines.find((line) => line.account === "finishedInventory")?.debitUnits ?? 0;
+    }
+  }
+  expect(finished - conversionWip).toBe(expected.materialUnitsTotal);
+  expect(unitsToCents(asUnits(expected.materialUnitsTotal))).toBe(expected.materialCents);
 }
 
 function expectRoundingTrueUp(

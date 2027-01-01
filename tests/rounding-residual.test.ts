@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { miniaturesIndustry } from "../src/data/miniatures";
 import { simulateMonth } from "../src/sim";
 import {
   assertRoundingResidualAccount,
@@ -36,32 +37,66 @@ function journalAllowsAppliedOverhead(memo: string): boolean {
   );
 }
 
-function assertClearJournalIncurredOnly(journals: readonly JournalEntry[], label: string): void {
+const CLEAR_LABOR_ACCOUNTS: readonly AccountId[] = ["laborApplied", "laborEfficiencyVariance"];
+const CLEAR_VOH_ACCOUNTS: readonly AccountId[] = [
+  "variableOhApplied",
+  "variableOhSpendingVariance",
+];
+const CLOSE_FOH_COMPUTED_ACCOUNTS: readonly AccountId[] = [
+  "fixedOhAbsorbed",
+  "fixedOhSpendingVariance",
+  "fixedOhVolumeVariance",
+  "fixedOhControl",
+];
+
+function assertClearAndFohCloseLines(journals: readonly JournalEntry[], label: string): void {
   for (const journal of journals) {
-    if (!journal.memo.startsWith("Clear ")) {
+    if (journal.memo === "Clear labor applied") {
+      // Plug and remainder legs stay on labor applied + labor efficiency only.
+      for (const line of journal.lines) {
+        expect(CLEAR_LABOR_ACCOUNTS, `${label} ${journal.memo} ${line.account}`).toContain(
+          line.account,
+        );
+      }
+      const plugAccounts = journal.lines
+        .filter((line) => line.account !== "laborApplied")
+        .map((line) => line.account);
+      for (const account of plugAccounts) {
+        expect(account, `${label} labor clear plug`).toBe("laborEfficiencyVariance");
+        expect(ROUNDING_RESIDUAL_ACCOUNTS, `${label} labor clear plug`).toContain(account);
+      }
       continue;
     }
-    for (const line of journal.lines) {
-      if (
-        line.account === "laborApplied" ||
-        line.account === "variableOhApplied" ||
-        line.account === "fixedOhAbsorbed" ||
-        line.account === "laborRateVariance" ||
-        line.account === "variableOhEfficiencyVariance" ||
-        line.account === "fixedOhSpendingVariance" ||
-        line.account === "fixedOhVolumeVariance"
-      ) {
-        continue;
+    if (journal.memo === "Clear variable overhead applied") {
+      for (const line of journal.lines) {
+        expect(CLEAR_VOH_ACCOUNTS, `${label} ${journal.memo} ${line.account}`).toContain(
+          line.account,
+        );
       }
-      if (
-        line.account === "laborEfficiencyVariance" ||
-        line.account === "variableOhSpendingVariance" ||
-        line.account === "fixedOhControl"
-      ) {
-        expect(ROUNDING_RESIDUAL_ACCOUNTS, `${label} ${journal.memo}`).toContain(line.account);
-        continue;
+      const plugAccounts = journal.lines
+        .filter((line) => line.account !== "variableOhApplied")
+        .map((line) => line.account);
+      for (const account of plugAccounts) {
+        expect(account, `${label} VOH clear plug`).toBe("variableOhSpendingVariance");
+        expect(ROUNDING_RESIDUAL_ACCOUNTS, `${label} VOH clear plug`).toContain(account);
       }
-      expect.fail(`${label} ${journal.memo} unexpected close line ${line.account}`);
+      continue;
+    }
+    if (journal.memo === "Close fixed overhead") {
+      for (const line of journal.lines) {
+        expect(CLOSE_FOH_COMPUTED_ACCOUNTS, `${label} ${journal.memo} ${line.account}`).toContain(
+          line.account,
+        );
+      }
+      // Computed spending/volume stay on their variance lines. A rounding plug may only add fixedOhControl.
+      const extra = journal.lines.filter(
+        (line) =>
+          line.account !== "fixedOhAbsorbed" &&
+          line.account !== "fixedOhSpendingVariance" &&
+          line.account !== "fixedOhVolumeVariance" &&
+          line.account !== "fixedOhControl",
+      );
+      expect(extra, `${label} FOH close extra`).toHaveLength(0);
     }
   }
 }
@@ -166,13 +201,30 @@ describe("rounding residual accounts", () => {
   it("keeps seed 21 and fuzz residuals on variance accounts only", () => {
     const golden = simulateMonth(21, "schedule-true");
     assertEveryJournalResidualRules(golden.ledger.journals, "seed 21");
-    assertClearJournalIncurredOnly(golden.ledger.journals, "seed 21");
+    assertClearAndFohCloseLines(golden.ledger.journals, "seed 21");
     assertPayrollAndVohRounding(golden.ledger.journals, "seed 21");
     assertRetainedEarningsCloseOnly(golden.ledger.journals, "seed 21");
+    const oddBase = structuredClone(miniaturesIndustry);
+    const oddRate = {
+      ...oddBase,
+      standards: { ...oddBase.standards, laborRateCentsPerHour: 1667 },
+      kits: [
+        {
+          ...oddBase.kits[0]!,
+          routing: oddBase.kits[0]!.routing.map((step, index) =>
+            index === 0 ? { ...step, laborMinutes: 7 } : { ...step, laborMinutes: 0 },
+          ),
+        },
+      ],
+    };
+    const oddMonth = simulateMonth(21, "schedule-true", oddRate);
+    assertEveryJournalResidualRules(oddMonth.ledger.journals, "1667/7");
+    assertClearAndFohCloseLines(oddMonth.ledger.journals, "1667/7");
+    assertPayrollAndVohRounding(oddMonth.ledger.journals, "1667/7");
     for (const seed of FUZZ_SEEDS) {
       const month = simulateFuzzMonth(seed);
       assertEveryJournalResidualRules(month.ledger.journals, `fuzz ${seed}`);
-      assertClearJournalIncurredOnly(month.ledger.journals, `fuzz ${seed}`);
+      assertClearAndFohCloseLines(month.ledger.journals, `fuzz ${seed}`);
       assertPayrollAndVohRounding(month.ledger.journals, `fuzz ${seed}`);
       assertRetainedEarningsCloseOnly(month.ledger.journals, `fuzz ${seed}`);
     }
