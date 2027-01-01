@@ -354,6 +354,8 @@ Ship as lettered slices **v0.5a → v0.5d** (one slice per PR).
 
 #### v0.5b — System/habit + shift lead + zoom-back price
 
+**Status:** Closed unmerged (#12), rebuilding in v0.6.
+
 **Slice acceptance gate:** Zoom-out progression and zoom-back cost are playable without money UI. Stop for review.
 
 #### v0.5c — Physical month-end
@@ -378,6 +380,21 @@ In scope:
 - [ ] Optional simple sound cues with mute; no audio dependency for comprehension
 
 **Acceptance gate:** A first-time player finishes month one without help and can explain why they made or lost money — after the reveal, not before.
+
+#### v0.6 execution slices
+
+Forge queue in dependency order (one PR per row). Detail gates for **v0.6a**–**v0.6e** below.
+
+| Slice | Goal | Kiln | Notes |
+|---|---|---|---|
+| Acceptance CI / invariants | Daily `assertLedgerTies`; cent-balanced journals; matrix + fuzz gates (landed **#20** on `main`). | No | Base for all v0.6 forge work. |
+| **Zoom-out & crew progression (rebuild)** | Earn daily→weekly zoom via system habits + shift-lead hire; zoom-in costs cash, morale, and idle minutes on the ledger, never equity. | Yes — `#zoom-progress-panel`, week board | Fresh from `main`; **#12** reference only; queued with rest of v0.6. **After** acceptance CI; **before** Kiln motion so DOM hooks exist. |
+| Kiln motion / outcome / day clock | Plan-sheet motion, week outcome row, day clock strip (**#18**). | Yes | Patrick visual pass; follows zoom-progress hooks. |
+| v0.6a — Parked ledger follow-ups | Close [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md) ledger rows. | No | |
+| v0.6b — Balance pass | Pace/changeover/scrap/schedule economics and starvation thresholds. | No | |
+| v0.6c — Visual polish | Floor readability and mobile portrait. | Yes | Includes automatic rule checks (week plan lock, OT blocks, supply lead time). |
+| v0.6d — Accessibility + optional sound | Colorblind-safe reds/greens; muteable cues. | No | |
+| v0.6e — README and demo link | v0.6 milestone gate. | No | |
 
 Lettered slices (one PR each):
 
