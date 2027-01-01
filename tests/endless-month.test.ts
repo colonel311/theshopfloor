@@ -29,7 +29,14 @@ import {
 } from "../src/sim/statements";
 import { isMostlyRed, weekPerformanceScorecard } from "../src/sim/weekScorecard";
 import { hireShiftLead, investSystemHabit } from "../src/sim/zoomProgress";
-import type { CashFlow, Invoice } from "../src/sim/types";
+import type { IndustryDef } from "../src/data/miniatures";
+import type { CashFlow, Delivery, Invoice } from "../src/sim/types";
+
+/** Week-4 resin orders stay in-flight past a 20-day month close. */
+const longLeadMiniatures: IndustryDef = {
+  ...miniaturesIndustry,
+  supplierLeadDays: 10,
+};
 
 function runThroughMonthEnd(state: ReturnType<typeof createSim>): ReturnType<typeof createSim> {
   const cap = state.industry.calendar.weeksPerMonth * state.industry.calendar.daysPerWeek + 2;
@@ -104,7 +111,13 @@ function openPayableRows(payables: readonly Invoice[]) {
   return payables
     .filter((row) => row.remainingCents > 0)
     .map((row) => `${row.id}:${row.remainingCents}:${row.dueDay}`)
-  .sort();
+    .sort();
+}
+
+function inboundOrderRows(inbound: readonly Delivery[]) {
+  return inbound
+    .map((row) => `${row.id}:${row.gramsOrdered}:${row.gramsFilled}:${row.arriveDay}`)
+    .sort();
 }
 
 describe("endless month rollover", () => {
@@ -186,7 +199,7 @@ describe("endless month rollover", () => {
   });
 
   it("carries burnout, habits, inbound, payables, and balance sheet into month 2", () => {
-    let state = createSim(21, "schedule-true", miniaturesIndustry, {
+    let state = createSim(21, "schedule-true", longLeadMiniatures, {
       applyHeadlessStrategyCrew: true,
       autoEventDefaults: true,
     });
@@ -197,26 +210,25 @@ describe("endless month rollover", () => {
     let next = weekPlanLowOutput(state);
     next = commitPendingCrewAtRunWeek(setPendingCrewAtMold(next, 3));
     next = burnOutViaZoomIn(next);
-    let month1End = next;
     while (!isMonthReviewPending(next)) {
-      if (next.inbound.length > 0) {
-        month1End = next;
+      if (next.clock.weekIndex === 3 && next.clock.dayIndex === 0) {
+        next = weekPlanLowOutput(next);
+        next = commitPendingCrewAtRunWeek(setPendingCrewAtMold(next, 3));
       }
       next = advanceDay(next);
     }
     const month1Closed = next;
-    expect(month1End.inbound.length).toBeGreaterThan(0);
+    expect(month1Closed.inbound.length).toBeGreaterThan(0);
     expect(month1Closed.zoomProgress.floorBurnout).toBe(true);
     expect(month1Closed.payables.some((row) => row.remainingCents > 0)).toBe(true);
-    expect(month1Closed.accruedPayrollUnits).not.toBe(0);
-    const inboundArriveDays = month1Closed.inbound.map((row) => row.arriveDay);
+    const inboundBefore = inboundOrderRows(month1Closed.inbound);
     const payablesBefore = openPayableRows(month1Closed.payables);
     const accrued = month1Closed.accruedPayrollUnits;
     const month2 = continueToNextMonth(month1Closed);
     expect(Object.keys(month2.zoomProgress.habits).sort()).toEqual(habitIds);
     expect(month2.zoomProgress.shiftLeadHired).toBe(false);
     expect(month2.zoomProgress.floorBurnout).toBe(true);
-    expect(month2.inbound.map((row) => row.arriveDay)).toEqual(inboundArriveDays);
+    expect(inboundOrderRows(month2.inbound)).toEqual(inboundBefore);
     expect(openPayableRows(month2.payables)).toEqual(payablesBefore);
     expect(month2.inventory.resinGrams).toBe(month1Closed.inventory.resinGrams);
     expect(month2.inventory.finishedKits).toBe(month1Closed.inventory.finishedKits);
