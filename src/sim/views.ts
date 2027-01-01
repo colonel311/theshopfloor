@@ -84,6 +84,8 @@ export function projectFloor(state: SimState, playback?: DayPlaybackSlice): Floo
     wipKits: Math.max(0, base.wipKits + cum.moldedGood - cum.packed),
     resinGrams: cum.resinGramsLeft,
     scrapKits: base.scrapKits + cum.scrap,
+    crewAtMold: playback.timeline.crewAtMold,
+    crewAtPack: playback.timeline.crewAtPack,
   };
 }
 

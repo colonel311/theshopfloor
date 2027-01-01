@@ -18,9 +18,14 @@ import { mountWeekPlanOutcome } from "./weekPlanForecast";
 
 export type WeekPlanSheetPhase = "week-plan" | "playback" | "week-review" | "month-complete";
 
+export interface WeekPlanPlaybackCrew {
+  readonly atMold: number;
+  readonly atPack: number;
+}
+
 export interface WeekPlanSheetMount {
   readonly root: HTMLElement;
-  sync(state: SimState, phase: WeekPlanSheetPhase): void;
+  sync(state: SimState, phase: WeekPlanSheetPhase, playbackCrew?: WeekPlanPlaybackCrew): void;
   onChange(listener: (next: SimState) => void): void;
 }
 
@@ -491,7 +496,11 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     lockedValue.textContent = text;
   }
 
-  function sync(state: SimState, phase: WeekPlanSheetPhase): void {
+  function sync(
+    state: SimState,
+    phase: WeekPlanSheetPhase,
+    playbackCrew?: WeekPlanPlaybackCrew,
+  ): void {
     planState = state;
     const show =
       !state.finished && (phase === "week-plan" || phase === "playback");
@@ -500,11 +509,11 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
       return;
     }
 
-    const locked = isWeekPlanLocked(state);
-    const interactive = phase === "week-plan" && !locked;
-    const showOutcome = phase === "week-plan" && !locked;
+    const locked = isWeekPlanLocked(state) || phase === "playback";
+    const interactive = phase === "week-plan" && !isWeekPlanLocked(state);
+    const showOutcome = phase === "week-plan" && !isWeekPlanLocked(state);
 
-    const playbackLocked = locked && phase === "playback";
+    const playbackLocked = phase === "playback";
     root.classList.toggle("is-playback-locked", playbackLocked);
     sheetCommitted.hidden = !locked;
     sheetCommitted.classList.toggle("sheet-committed-fade", locked);
@@ -584,8 +593,12 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
       lastOtText = otText;
     }
 
-    const mold = displayMoldCount(state, locked);
-    const crewComplete = crewAssignmentComplete(state);
+    const mold =
+      playbackCrew !== undefined
+        ? playbackCrew.atMold
+        : displayMoldCount(state, locked);
+    const crewComplete =
+      playbackCrew !== undefined ? true : crewAssignmentComplete(state);
     const headcount = state.crew.headcount;
 
     if (!crewComplete && !locked) {
@@ -595,7 +608,7 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     } else {
       crewReadout.classList.remove("is-unassigned");
       const moldN = mold ?? 0;
-      const packN = headcount - moldN;
+      const packN = playbackCrew !== undefined ? playbackCrew.atPack : headcount - moldN;
       if (lastMold === null) {
         crewMoldText.textContent = `Mold ${moldN}`;
         lastMold = moldN;
@@ -626,9 +639,11 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
       }
     }
 
+    const packCount =
+      playbackCrew !== undefined ? playbackCrew.atPack : headcount - (mold ?? 0);
     const crewLockedLabel =
       mold !== null && (crewComplete || locked)
-        ? `${mold} Mold, ${headcount - mold} Pack`
+        ? `${mold} Mold, ${packCount} Pack`
         : "—";
 
     setRowLocked(locked, makeRow.controlSlot, makeRow.lockedValue, makeLockedLabel(state));

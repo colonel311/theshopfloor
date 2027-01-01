@@ -1,4 +1,5 @@
 import { drawFlowKits } from "./flowKits";
+import type { HourTickStatus } from "../sim/dayTimeline";
 import type { FloorRenderModel } from "./model";
 import {
   buildFloorPlaces,
@@ -59,7 +60,8 @@ export function drawFloor(
   drawWarehouseRack(ctx, places, model);
   drawFlowKits(ctx, places, model, timeMs);
   drawQueues(ctx, places, model);
-  drawCrew(ctx, places, model);
+  drawCrew(ctx, places, model, timeMs);
+  drawStationLights(ctx, places, model);
   if (overtimeDim > 0) {
     ctx.save();
     ctx.fillStyle = `rgba(0, 0, 0, ${overtimeDim})`;
@@ -125,12 +127,12 @@ function drawBeltPath(
 }
 
 function drawKitOnBelt(ctx: CanvasRenderingContext2D, size: number): void {
-  ctx.fillStyle = MUTED;
-  ctx.fillRect(-size * 0.4, -size * 0.22, size * 0.8, size * 0.35);
-  ctx.fillStyle = PHOSPHOR;
-  ctx.fillRect(-size * 0.28, -size * 0.38, size * 0.56, size * 0.2);
+  const side = size * 0.62;
+  ctx.fillStyle = AMBER;
+  ctx.fillRect(-side / 2, -side / 2, side, side);
   ctx.strokeStyle = HAIR;
-  ctx.strokeRect(-size * 0.4, -size * 0.22, size * 0.8, size * 0.35);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(-side / 2, -side / 2, side, side);
 }
 
 function isoBlock(
@@ -311,11 +313,41 @@ function drawWarehouseRack(ctx: CanvasRenderingContext2D, places: FloorPlaces, m
   }
 }
 
+function packPileVisualUnits(kits: number): number {
+  if (kits <= 0) {
+    return 0;
+  }
+  if (kits <= 2) {
+    return 1;
+  }
+  if (kits <= 6) {
+    return 2;
+  }
+  if (kits <= 14) {
+    return 3;
+  }
+  if (kits <= 28) {
+    return 4;
+  }
+  return 5;
+}
+
 function drawQueues(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: FloorRenderModel): void {
   const pack = places.stations.pack;
   const mq = places.stations.mold;
   drawPile(ctx, mq.x + places.scale * 0.75, mq.y + places.scale * 0.2, model.moldQueue, places.scale * 0.18);
-  drawPile(ctx, pack.x + places.scale * 0.65, pack.y + places.scale * 0.15, model.packQueue, places.scale * 0.16);
+  if (model.packPileKits !== undefined) {
+    const units = packPileVisualUnits(model.packPileKits);
+    drawPile(
+      ctx,
+      pack.x - places.scale * 0.78,
+      pack.y + places.scale * 0.12,
+      units,
+      places.scale * 0.17,
+    );
+  } else {
+    drawPile(ctx, pack.x + places.scale * 0.65, pack.y + places.scale * 0.15, model.packQueue, places.scale * 0.16);
+  }
 }
 
 function drawPile(ctx: CanvasRenderingContext2D, x: number, y: number, count: number, size: number): void {
@@ -328,31 +360,147 @@ function drawPile(ctx: CanvasRenderingContext2D, x: number, y: number, count: nu
   }
 }
 
-function drawCrew(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: FloorRenderModel): void {
+function moldStationActive(status: HourTickStatus | undefined): boolean {
+  return status === "running" || status === "pack-backlog";
+}
+
+function packStationActive(status: HourTickStatus | undefined): boolean {
+  return status === "running" || status === "pack-backlog";
+}
+
+function drawCrew(
+  ctx: CanvasRenderingContext2D,
+  places: FloorPlaces,
+  model: FloorRenderModel,
+  timeMs: number,
+): void {
   const gap = places.scale * 0.28;
+  const moldActive = moldStationActive(model.hourStatus);
+  const packActive = packStationActive(model.hourStatus);
   for (let i = 0; i < model.crewAtMold; i += 1) {
     const ox = (i - (model.crewAtMold - 1) / 2) * gap * 0.65;
-    drawCrewSilhouette(ctx, places.crewMold.x + ox, places.crewMold.y, places.scale * 0.2);
+    drawCrewSilhouette(
+      ctx,
+      places.crewMold.x + ox,
+      places.crewMold.y,
+      places.scale * 0.22,
+      timeMs,
+      moldActive,
+      i,
+    );
   }
   for (let i = 0; i < model.crewAtPack; i += 1) {
     const ox = (i - (model.crewAtPack - 1) / 2) * gap * 0.65;
-    drawCrewSilhouette(ctx, places.crewPack.x + ox, places.crewPack.y, places.scale * 0.2);
+    drawCrewSilhouette(
+      ctx,
+      places.crewPack.x + ox,
+      places.crewPack.y,
+      places.scale * 0.22,
+      timeMs,
+      packActive,
+      i + 3,
+    );
   }
 }
 
-function drawCrewSilhouette(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+function drawCrewSilhouette(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  timeMs: number,
+  active: boolean,
+  index: number,
+): void {
+  const bob = active ? Math.sin((timeMs + index * 120) / 420) * 1.4 : 0;
+  const cy = y + bob;
+  const armSwing = active ? Math.sin((timeMs + index * 90) / 280) * size * 0.12 : 0;
+
   ctx.fillStyle = GREEN;
   ctx.beginPath();
-  ctx.ellipse(x, y + size * 0.42, size * 0.38, size * 0.24, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, cy + size * 0.42, size * 0.36, size * 0.22, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = SLATE;
-  ctx.fillRect(x - size * 0.32, y - size * 0.05, size * 0.64, size * 0.48);
-  ctx.fillStyle = PHOSPHOR;
+
+  ctx.fillStyle = GREEN;
+  ctx.globalAlpha = 0.85;
+  ctx.fillRect(x - size * 0.3, cy - size * 0.02, size * 0.6, size * 0.46);
+  ctx.globalAlpha = 1;
+
+  if (active) {
+    ctx.strokeStyle = DARK;
+    ctx.lineWidth = Math.max(2, size * 0.14);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x + size * 0.28, cy + size * 0.08);
+    ctx.lineTo(x + size * 0.42 + armSwing, cy + size * 0.24);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = GREEN;
   ctx.beginPath();
-  ctx.arc(x, y - size * 0.22, size * 0.24, 0, Math.PI * 2);
+  ctx.ellipse(x, cy - size * 0.22, size * 0.26, size * 0.2, 0, Math.PI, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = HAIR;
-  ctx.stroke();
+  ctx.fillRect(x - size * 0.26, cy - size * 0.22, size * 0.52, size * 0.1);
+}
+
+function drawStationLights(
+  ctx: CanvasRenderingContext2D,
+  places: FloorPlaces,
+  model: FloorRenderModel,
+): void {
+  const s = places.scale * 0.11;
+  const status = model.hourStatus;
+  const dim =
+    status === "idle-target-met" || status === "crew-unassigned" || status === undefined;
+  const bottleneck = model.bottleneck ?? null;
+
+  const specs: { id: "mold" | "pack" | "resin" | "ship"; x: number; y: number; running: boolean }[] =
+    [
+      {
+        id: "resin",
+        x: places.stations.resin.x + places.scale * 0.55,
+        y: places.stations.resin.y - places.scale * 0.25,
+        running: status === "running" || status === "pack-backlog",
+      },
+      {
+        id: "mold",
+        x: places.stations.mold.x + places.scale * 0.52,
+        y: places.stations.mold.y - places.scale * 0.62,
+        running: moldStationActive(status),
+      },
+      {
+        id: "pack",
+        x: places.stations.pack.x + places.scale * 0.48,
+        y: places.stations.pack.y - places.scale * 0.38,
+        running: packStationActive(status),
+      },
+      {
+        id: "ship",
+        x: places.stations.ship.x + places.scale * 0.52,
+        y: places.stations.ship.y - places.scale * 0.42,
+        running: status === "running",
+      },
+    ];
+
+  for (const spec of specs) {
+    const isBottleneck = bottleneck === spec.id;
+    let color = HAIR;
+    if (isBottleneck) {
+      color = RED;
+    } else if (spec.running) {
+      color = GREEN;
+    }
+    ctx.save();
+    ctx.globalAlpha = dim && !isBottleneck ? 0.22 : isBottleneck || spec.running ? 1 : 0.35;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(spec.x, spec.y, s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = DARK;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 interface TagSpec {
@@ -437,7 +585,10 @@ function drawTags(
   for (let i = 0; i < tags.length; i += 1) {
     const tag = tags[i]!;
     const box = boxes[i]!;
-    drawTagBox(ctx, tag.text, box, tag.align);
+    const isBottleneckTag =
+      (model.bottleneck === "mold" && tag.text === "Mold") ||
+      (model.bottleneck === "pack" && tag.text === "Pack");
+    drawTagBox(ctx, tag.text, box, tag.align, isBottleneckTag);
   }
 }
 
@@ -487,10 +638,11 @@ function drawTagBox(
   text: string,
   box: TagBox,
   align: CanvasTextAlign,
+  bottleneck = false,
 ): void {
   const padX = 6;
   ctx.fillStyle = BG;
-  ctx.strokeStyle = GREEN;
+  ctx.strokeStyle = bottleneck ? RED : GREEN;
   ctx.lineWidth = 1;
   roundRect(ctx, box.left, box.top, box.tw, box.th, 2);
   ctx.fill();

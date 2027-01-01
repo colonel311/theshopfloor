@@ -577,6 +577,38 @@ body {
   visibility: visible;
 }
 
+.schedule.schedule-playback {
+  gap: 4px;
+  padding: 2px 24px 4px;
+  transition:
+    gap var(--motion-panel) var(--ease-out),
+    padding var(--motion-panel) var(--ease-out);
+}
+
+.schedule.schedule-playback .schedule-weeks {
+  max-height: 0;
+  min-height: 0;
+  margin: 0;
+  opacity: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transition:
+    max-height var(--motion-panel) var(--ease-out),
+    opacity var(--motion-panel) var(--ease-out),
+    visibility var(--motion-panel) var(--ease-out);
+}
+
+.schedule.schedule-playback .plan-sheet-host {
+  min-height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schedule.schedule-playback,
+  .schedule.schedule-playback .schedule-weeks {
+    transition: none;
+  }
+}
+
 .pace-made.ahead {
   color: var(--ok);
 }

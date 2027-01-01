@@ -80,10 +80,10 @@ function drawKitStream(
 }
 
 function drawMiniKit(ctx: CanvasRenderingContext2D, size: number): void {
-  ctx.fillStyle = "#8AC49D";
-  ctx.fillRect(-size * 0.4, -size * 0.22, size * 0.8, size * 0.35);
-  ctx.fillStyle = "#E6FAEC";
-  ctx.fillRect(-size * 0.28, -size * 0.38, size * 0.56, size * 0.2);
+  const side = size * 0.62;
+  ctx.fillStyle = "#F5B33B";
+  ctx.fillRect(-side / 2, -side / 2, side, side);
   ctx.strokeStyle = "#1C3E2A";
-  ctx.strokeRect(-size * 0.4, -size * 0.22, size * 0.8, size * 0.35);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(-side / 2, -side / 2, side, side);
 }

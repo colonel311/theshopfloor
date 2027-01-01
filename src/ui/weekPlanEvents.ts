@@ -445,7 +445,7 @@ export function mountWeekPlanEvents(summaryHost: HTMLElement): WeekPlanEvents {
           if (still.length > 0) {
             openModal(still[0], true);
           } else {
-            closeModal();
+            closeModal(modalExitPending || exiting);
           }
         }
       } else {

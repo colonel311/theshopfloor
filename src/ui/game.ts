@@ -2,7 +2,11 @@ import { floorLayout } from "../data/floor";
 import { drawFloor } from "../render/floor";
 import { floorAnchorForTap, type FloorTarget } from "../render/hit";
 import { blendFloorModels } from "../render/blend";
-import { floorRenderModel, type FloorRenderModel } from "../render/model";
+import {
+  floorRenderModel,
+  type FloorRenderModel,
+  type FloorRenderTick,
+} from "../render/model";
 import { playbackTickCount } from "../sim/dayTimeline";
 import {
   buildSceneModel,
@@ -138,9 +142,17 @@ export function mountGame(root: HTMLElement): void {
   function setFloorTarget(
     view: ReturnType<typeof projectFloor>,
     now: number,
-    hourStatus?: HourTickStatus,
+    tick?: { status: HourTickStatus; packPileKits: number; bottleneck: FloorRenderTick["bottleneck"] },
   ): void {
-    const next = floorRenderModel(view, { hourStatus });
+    const next = floorRenderModel(view, {
+      tick: tick
+        ? {
+            hourStatus: tick.status,
+            packPileKits: tick.packPileKits,
+            bottleneck: tick.bottleneck,
+          }
+        : undefined,
+    });
     if (!displayModel) {
       displayModel = next;
       targetModel = next;
@@ -602,7 +614,7 @@ export function mountGame(root: HTMLElement): void {
     });
     dayClock.updateTickProgress(tickProgress);
     schedule.updatePlaybackMotion(view);
-    setFloorTarget(view, now, tick?.status);
+    setFloorTarget(view, now, tick);
     redrawCanvas(now);
   }
 
@@ -644,8 +656,12 @@ export function mountGame(root: HTMLElement): void {
     overtimeDimOn = Boolean(tick?.overtime);
     schedule.update(view, phase);
     starvation.sync(view);
+    const playbackCrew =
+      phase === "playback" && dayTimeline
+        ? { atMold: dayTimeline.crewAtMold, atPack: dayTimeline.crewAtPack }
+        : undefined;
     if (phase === "week-plan" || phase === "playback") {
-      weekPlanSheet.sync(displayState, phase);
+      weekPlanSheet.sync(displayState, phase, playbackCrew);
     }
     const weekPlan = phase === "week-plan";
     weekPlanEvents.sync(displayState, phase);
@@ -664,7 +680,7 @@ export function mountGame(root: HTMLElement): void {
     );
 
     const now = performance.now();
-    setFloorTarget(view, now, tick?.status);
+    setFloorTarget(view, now, tick);
     redrawCanvas(now);
 
     const showFloorChrome = phase === "playback";
@@ -689,6 +705,27 @@ export function mountGame(root: HTMLElement): void {
     finishDayPlayback();
   }
 
+  function modelBlendActive(now: number): boolean {
+    if (!displayModel || !targetModel) {
+      return false;
+    }
+    const blendMs = phase === "playback" ? msPerHour : MOTION_MS.bar;
+    if (now - modelBlendStart >= blendMs) {
+      return false;
+    }
+    return JSON.stringify(displayModel) !== JSON.stringify(targetModel);
+  }
+
+  function needsContinuousCanvas(now: number): boolean {
+    if (phase === "playback") {
+      return true;
+    }
+    if (shell.stage.dataset.zoomTransition === "active") {
+      return true;
+    }
+    return modelBlendActive(now);
+  }
+
   function loop(now: number): void {
     if (phase === "playback" && playing && dayTimeline) {
       if (lastTick === 0) {
@@ -707,7 +744,7 @@ export function mountGame(root: HTMLElement): void {
           ? 1
           : Math.min(1, accumulator / msPerHour);
       }
-    } else if (phase === "playback") {
+    } else if (needsContinuousCanvas(now)) {
       redrawCanvas(now);
     }
     requestAnimationFrame(loop);

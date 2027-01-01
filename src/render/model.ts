@@ -1,3 +1,4 @@
+import type { StationId } from "../data/floor";
 import type { HourTickStatus } from "../sim/dayTimeline";
 import type { FloorView } from "../sim/views";
 
@@ -17,14 +18,25 @@ export interface FloorRenderModel {
   readonly downtimeFlash: boolean;
   readonly moldBeltFactor: number;
   readonly resinForcedEmpty: boolean;
+  /** Hourly sim field during playback; omit on week plan / idle floor. */
+  readonly packPileKits?: number;
+  readonly bottleneck?: StationId | null;
+  readonly hourStatus?: HourTickStatus;
+}
+
+export interface FloorRenderTick {
+  readonly packPileKits: number;
+  readonly bottleneck: StationId | null;
+  readonly hourStatus: HourTickStatus;
 }
 
 export function floorRenderModel(
   view: FloorView,
-  opts?: { maxWarehouse?: number; hourStatus?: HourTickStatus },
+  opts?: { maxWarehouse?: number; hourStatus?: HourTickStatus; tick?: FloorRenderTick },
 ): FloorRenderModel {
   const maxWarehouse = opts?.maxWarehouse ?? 200;
-  const hourStatus = opts?.hourStatus;
+  const hourStatus = opts?.tick?.hourStatus ?? opts?.hourStatus;
+  const playback = opts?.tick !== undefined;
   const moldQueue = Math.min(8, Math.max(0, view.wipKits * 0.4 + (view.packPressure > 1 ? 2 : 0)));
   const packQueue = Math.min(12, Math.max(0, view.wipKits + view.packPressure * 3));
   const resinCap = 600_000;
@@ -40,7 +52,9 @@ export function floorRenderModel(
     moldQueue,
     packQueue,
     shipStack: Math.min(12, view.finishedKits),
-    scrapCount: Math.min(20, view.moldScrapKits + view.returnsQueue),
+    scrapCount: playback
+      ? Math.min(20, view.scrapKits)
+      : Math.min(20, view.moldScrapKits + view.returnsQueue),
     reworkCount: Math.min(16, view.reworkLoop),
     returnsCount: Math.min(16, view.returnsQueue),
     resinHopperFill: resinForcedEmpty ? 0 : Math.min(1, view.resinGrams / resinCap),
@@ -54,5 +68,8 @@ export function floorRenderModel(
       hourStatus === "maintenance",
     moldBeltFactor,
     resinForcedEmpty,
+    packPileKits: opts?.tick?.packPileKits,
+    bottleneck: opts?.tick?.bottleneck ?? null,
+    hourStatus,
   };
 }

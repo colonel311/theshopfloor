@@ -26,5 +26,11 @@ export function blendFloorModels(
     downtimeFlash: clamped >= 1 ? to.downtimeFlash : from.downtimeFlash,
     moldBeltFactor: lerp(from.moldBeltFactor, to.moldBeltFactor, clamped),
     resinForcedEmpty: clamped >= 1 ? to.resinForcedEmpty : from.resinForcedEmpty,
+    packPileKits:
+      to.packPileKits !== undefined
+        ? lerp(from.packPileKits ?? to.packPileKits, to.packPileKits, clamped)
+        : from.packPileKits,
+    bottleneck: clamped >= 1 ? to.bottleneck : from.bottleneck,
+    hourStatus: clamped >= 1 ? to.hourStatus : from.hourStatus,
   };
 }

@@ -145,7 +145,7 @@ export function mountScheduleStrip(): ScheduleStrip {
     update(view, phase) {
       root.classList.toggle("schedule-playback", phase === "playback");
       planActions.classList.toggle("plan-actions-dormant", phase !== "week-plan");
-      eventSummaryHost.hidden = phase !== "week-plan" && phase !== "playback";
+      eventSummaryHost.hidden = phase !== "week-plan";
       pace.classList.toggle("schedule-pace-visible", phase === "playback");
       const schedule = view.monthSchedule;
       const progress = view.dueKits > 0 ? Math.min(1, view.weekMade / view.dueKits) : 0;
