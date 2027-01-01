@@ -1,7 +1,10 @@
 import { miniaturesIndustry, type IndustryDef } from "../data/miniatures";
 import { asCents, asUnits } from "./money";
 import type { GamePhase } from "./scene";
-import type { SimState } from "./types";
+import { sanitizeHabitFlags } from "../data/systemHabits";
+import type { Clock, SimState, ZoomProgressState } from "./types";
+import { emptyCrewAbsentToday } from "./absenteeism";
+import { defaultZoomProgress } from "./zoomProgress";
 
 export const SAVE_FORMAT_VERSION = 1 as const;
 
@@ -40,11 +43,49 @@ export function serializeSimState(state: SimState): PersistedSimV1 {
   };
 }
 
+function coerceZoomProgress(value: unknown, clock: Clock): ZoomProgressState {
+  if (value && typeof value === "object") {
+    const row = value as Record<string, unknown>;
+    const rawHabits =
+      row.habits && typeof row.habits === "object"
+        ? (row.habits as ZoomProgressState["habits"])
+        : {};
+    const playbackScene = row.playbackScene === "week" ? "week" : "day";
+    const floorBurnout = row.floorBurnout === true;
+    const shiftLeadHired = row.shiftLeadHired === true;
+    let shiftLeadHiredMonthIndex: number | null = null;
+    let shiftLeadHiredDayNumber: number | null = null;
+    if (shiftLeadHired) {
+      shiftLeadHiredMonthIndex =
+        typeof row.shiftLeadHiredMonthIndex === "number"
+          ? row.shiftLeadHiredMonthIndex
+          : clock.monthIndex;
+      shiftLeadHiredDayNumber =
+        typeof row.shiftLeadHiredDayNumber === "number"
+          ? row.shiftLeadHiredDayNumber
+          : clock.dayNumber;
+    }
+    return {
+      shiftLeadHired,
+      shiftLeadHiredMonthIndex,
+      shiftLeadHiredDayNumber,
+      habits: sanitizeHabitFlags(rawHabits),
+      playbackScene,
+      floorBurnout,
+    };
+  }
+  return defaultZoomProgress();
+}
+
 export function deserializeSimState(snapshot: PersistedSimV1): SimState {
-  const { industryId, ...rest } = snapshot;
+  const { industryId, zoomProgress: rawZoom, ...rest } = snapshot as PersistedSimV1 & {
+    zoomProgress?: unknown;
+  };
   return {
     ...rest,
     industry: industryForId(industryId),
+    zoomProgress: coerceZoomProgress(rawZoom, rest.clock),
+    crewAbsentToday: emptyCrewAbsentToday(),
     lastDayTimeline: null,
     cashCents: asCents(rest.cashCents),
     opening: {

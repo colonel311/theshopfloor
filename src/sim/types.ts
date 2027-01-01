@@ -1,3 +1,4 @@
+import type { SystemHabitId } from "../data/systemHabits";
 import type {
   PackagingResponseId,
   QualityReturnsResponseId,
@@ -52,7 +53,8 @@ export type AccountId =
   | "laborApplied"
   | "variableOhApplied"
   | "rentExpense"
-  | "otherOperatingExpense";
+  | "otherOperatingExpense"
+  | "severanceExpense";
 
 export type VarianceId =
   | "materialPrice"
@@ -130,6 +132,20 @@ export interface InventoryQty {
   readonly wipKits: number;
   readonly finishedKits: number;
   readonly kits: KitInventory;
+}
+
+export type PlaybackZoomScene = "day" | "week";
+
+export interface ZoomProgressState {
+  readonly shiftLeadHired: boolean;
+  /** Game month index when the current shift lead was hired or rehired; null when no lead. */
+  readonly shiftLeadHiredMonthIndex: number | null;
+  /** Sim day number when the current shift lead was hired or rehired; null when no lead. */
+  readonly shiftLeadHiredDayNumber: number | null;
+  readonly habits: Readonly<Partial<Record<SystemHabitId, true>>>;
+  readonly playbackScene: PlaybackZoomScene;
+  /** Stuck on floor playback until a mostly-green performance week clears it. */
+  readonly floorBurnout: boolean;
 }
 
 export interface CrewState {
@@ -375,4 +391,6 @@ export interface SimState {
   readonly packagingResponseOverride: PackagingResponseId | null;
   readonly secondKitResponseOverride: SecondKitResponseId | null;
   readonly qualityReturnsResponseOverride: QualityReturnsResponseId | null;
+  readonly zoomProgress: ZoomProgressState;
+  readonly crewAbsentToday: import("./absenteeism").CrewAbsentToday;
 }

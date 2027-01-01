@@ -85,6 +85,51 @@ export {
   weekPlanInputsAllowed,
   zoomSceneForPhase,
 } from "./scene";
+export {
+  defaultZoomProgress,
+  hireShiftLead,
+  investSystemHabit,
+  habitCount,
+  projectZoomProgress,
+  boardSceneAllowed,
+  effectivePlaybackScene,
+  weeklyZoomUnlocked,
+  resetPlaybackZoomForWeek,
+  zoomInToFloor,
+  zoomOutToBoard,
+} from "./zoomProgress";
+export {
+  MORALE_EFFECTS,
+  ZOOM_PROGRESSION_COSTS,
+  applyDailyMoraleRecovery,
+  dailyMoraleRecoveryDelta,
+  moraleThroughputMultiplier,
+} from "./moraleEffects";
+export { postAbnormalIdleLaborMinutes } from "./abnormalIdleLabor";
+export {
+  ABSENTEEISM_TUNING,
+  emptyCrewAbsentToday,
+  presentCrewAtMold,
+  presentCrewAtPack,
+  rollCrewAbsenteeism,
+} from "./absenteeism";
+export {
+  WEEK_SCORECARD_TUNING,
+  isMostlyGreen,
+  isMostlyRed,
+  weekPerformanceScorecard,
+  weekScorecardFromWeekClose,
+} from "./weekScorecard";
+export {
+  gameDaysPerMonth,
+  SEVERANCE_BASE_WEEKS,
+  SEVERANCE_MAX_WEEKS,
+  severanceWeeksForTenure,
+  shiftLeadTenureMonths,
+  shiftLeadWeeklyPayCents,
+  zoomInSeveranceCents,
+} from "./zoomInPenalty";
+export type { PlaybackZoomScene, ZoomProgressState } from "./types";
 export type {
   GamePhase,
   PlayerInputId,

@@ -17,6 +17,8 @@ import { kitById } from "./costing";
 import { log } from "./actors";
 import { credit, debit, post } from "./ledger";
 import { asCents, centsToUnits } from "./money";
+import { presentCrewAtMold, presentCrewAtPack } from "./absenteeism";
+import { crewAvailability } from "./player";
 import { assertWeekPlanEditable } from "./weekPlan";
 import {
   defaultQualityReturnsResponse,
@@ -55,19 +57,41 @@ export function packLaborShare(state: SimState): number {
   if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
     return 1;
   }
-  return state.crew.atPack / Math.max(1, state.crew.headcount);
+  return presentCrewAtPack(state) / Math.max(1, state.crew.headcount);
+}
+
+function packLaborMinutesPoolNoAbsence(state: SimState): number {
+  const atMold = state.crew.atMold;
+  const atPack = state.crew.atPack;
+  const avail = crewAvailability(atMold, atPack, state.crew.headcount);
+  const dayMin = state.industry.calendar.regularMinutesPerDay * avail;
+  if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
+    return Math.floor(dayMin * state.crew.headcount);
+  }
+  return Math.floor(dayMin * Math.max(1, atPack));
 }
 
 export function packLaborMinutesPool(state: SimState): number {
   if (!state.crew.assigned) {
     return 0;
   }
-  const avail = state.crew.availability;
-  const dayMin = state.industry.calendar.regularMinutesPerDay * avail;
+  const atMold = state.crew.atMold;
+  const atPack = state.crew.atPack;
   if (packagingResponseActive(state) && state.packaging.response === "inline-pack") {
-    return Math.floor(dayMin * state.crew.headcount);
+    const assignedHands = atMold + atPack;
+    const presentHands = presentCrewAtMold(state) + presentCrewAtPack(state);
+    if (presentHands <= 0 || assignedHands <= 0) {
+      return 0;
+    }
+    const mainNoAbsence = packLaborMinutesPoolNoAbsence(state);
+    return Math.floor(mainNoAbsence * (presentHands / assignedHands));
   }
-  return Math.floor(dayMin * Math.max(1, state.crew.atPack));
+  const presentPack = presentCrewAtPack(state);
+  if (presentPack <= 0 || atPack <= 0) {
+    return 0;
+  }
+  const mainNoAbsence = packLaborMinutesPoolNoAbsence(state);
+  return Math.floor(mainNoAbsence * (presentPack / atPack));
 }
 
 export function packLaborMinutesPerKit(state: SimState, kit: KitDef): number {

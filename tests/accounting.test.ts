@@ -539,7 +539,12 @@ function journalNetCentsOnAccount(
   }, 0);
 }
 
-const OPEX_LEDGER_ACCOUNTS = ["rentExpense", "otherOperatingExpense", "qualityScrapLoss"] as const;
+const OPEX_LEDGER_ACCOUNTS = [
+  "rentExpense",
+  "otherOperatingExpense",
+  "severanceExpense",
+  "qualityScrapLoss",
+] as const;
 
 const VARIANCE_LEDGER_ACCOUNTS_EX_OUTSOURCE_PACK = [
   "materialPriceVariance",

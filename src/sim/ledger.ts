@@ -31,6 +31,7 @@ export const ACCOUNT_IDS: readonly AccountId[] = [
   "variableOhApplied",
   "rentExpense",
   "otherOperatingExpense",
+  "severanceExpense",
 ];
 
 const CREDIT_NORMAL: ReadonlySet<AccountId> = new Set([

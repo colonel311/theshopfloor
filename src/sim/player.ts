@@ -1,3 +1,4 @@
+import { presentCrewAtMold, presentCrewAtPack } from "./absenteeism";
 import type { PendingCrewPlan, PendingOvertimePlan, SimState, StrategyId, WeekPlan } from "./types";
 import { log } from "./actors";
 import { assertFloorTweaksAllowed } from "./scene";
@@ -112,7 +113,9 @@ export function effectiveCrewAvailability(state: SimState): number {
   if (!state.crew.assigned) {
     return 0;
   }
-  return state.crew.availability;
+  const atMold = presentCrewAtMold(state);
+  const atPack = presentCrewAtPack(state);
+  return crewAvailability(atMold, atPack, state.crew.headcount);
 }
 
 export function crewAvailability(atMold: number, atPack: number, headcount: number): number {

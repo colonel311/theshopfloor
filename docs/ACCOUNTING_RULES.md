@@ -50,7 +50,7 @@ Authoritative list: `ACCOUNT_IDS` in `src/sim/ledger.ts`.
 | Revenue & COGS | `revenue`, `salesReturns`, `cogs` |
 | Variances | `materialPriceVariance`, `materialUsageVariance`, `laborRateVariance`, `laborEfficiencyVariance`, `variableOhSpendingVariance`, `variableOhEfficiencyVariance`, `fixedOhSpendingVariance`, `fixedOhVolumeVariance`, `outsourcePackVariance` |
 | Overhead pools | `fixedOhControl`, `fixedOhAbsorbed`, `laborApplied`, `variableOhApplied` |
-| Operating expense | `rentExpense`, `otherOperatingExpense`, `qualityScrapLoss` |
+| Operating expense | `rentExpense`, `otherOperatingExpense`, `severanceExpense`, `qualityScrapLoss` |
 
 Opening WIP is not modeled (`createSim` throws if `starting.wipKits !== 0`).
 
@@ -253,6 +253,22 @@ When the player chooses **outsource-pack**, each good kit packed triggers `postO
 - **P&L (pre close-to-COGS snapshot):** `outsourcePackVariance` is a conversion variance (`VarianceId: outsourcePack` in `src/sim/statements.ts`); gross margin absorbs the fee; **not** `otherOperatingExpense`.
 - **Month-end:** `closeVariancesToCogs` nets `outsourcePackVariance` with the other variance accounts into `cogs`.
 - **Presentation:** operating profit for the same physical month is unchanged versus old OpEx treatment; gross margin is lower by the fee instead of operating expense higher.
+
+---
+
+## System habits, shift lead, zoom-in (v0.6)
+
+Week-start investments and mid-week zoom-in price cash on the ledger; floor/weekly UI never shows dollar amounts.
+
+| Event | Debit | Credit | Sim side effects |
+| --- | --- | --- | --- |
+| System habit (`investSystemHabit`) | `otherOperatingExpense` + abnormal idle (below) | `cash` / `accruedPayroll` | `crew.morale` down |
+| Shift lead hire | Same | Same | Abnormal idle for crew-hours |
+| Zoom in to floor (`zoomInToFloor`) | `severanceExpense` via `zoomInSeveranceCents`; abnormal idle | `cash` / `accruedPayroll` | Removes shift lead; morale −6; idle +45 min |
+
+**Abnormal idle (habit, hire, zoom-in):** `postAbnormalIdleLaborMinutes` — Dr `laborEfficiencyVariance`, Cr `accruedPayroll` at standard labor rate for minutes with no output. Counts in `actuals.laborMinutesIdle`. Sweeps to COGS at month-end with other LE variance; never equity or inventory.
+
+Cash OpEx is `0` when habit `cashCents` is `0`. Zoom-in severance uses `zoomInSeveranceCents(state)` (weeks = min(26, 2 + tenure months) × `shiftLeadWeeklyPayCents`). Never debit equity or inventory for these charges.
 
 ---
 
