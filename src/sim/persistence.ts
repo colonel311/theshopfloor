@@ -125,6 +125,134 @@ const GAME_PHASES: readonly GamePhase[] = [
   "month-complete",
 ];
 
+const STRATEGIES = new Set(["schedule-true", "greedy-build-ahead", "scrap-overtime"]);
+const RUN_ORDERS = new Set(["trooper-first", "captain-first", "alternate"]);
+
+function requireNumber(value: unknown, label: string): void {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(label);
+  }
+}
+
+function requireBoolean(value: unknown, label: string): void {
+  if (typeof value !== "boolean") {
+    throw new Error(label);
+  }
+}
+
+function validateWeekResults(value: unknown): void {
+  if (!Array.isArray(value)) {
+    throw new Error("Save sim missing weekResults");
+  }
+  for (const row of value) {
+    if (!isRecord(row)) {
+      throw new Error("Save sim invalid weekResults row");
+    }
+    requireNumber(row.weekIndex, "Save sim invalid weekResults");
+    requireNumber(row.scheduleKits, "Save sim invalid weekResults");
+    requireNumber(row.backlogIn, "Save sim invalid weekResults");
+    requireNumber(row.dueKits, "Save sim invalid weekResults");
+    requireNumber(row.madeKits, "Save sim invalid weekResults");
+    requireNumber(row.shippedKits, "Save sim invalid weekResults");
+    requireNumber(row.scrapKits, "Save sim invalid weekResults");
+    requireNumber(row.backlogOut, "Save sim invalid weekResults");
+    requireNumber(row.bankedKits, "Save sim invalid weekResults");
+  }
+}
+
+function validatePersistedSimV1(sim: Record<string, unknown>): void {
+  if (typeof sim.industryId !== "string" || sim.industryId.length === 0) {
+    throw new Error("Save missing industryId");
+  }
+  if (typeof sim.seed !== "number" || !Number.isFinite(sim.seed)) {
+    throw new Error("Save sim missing seed");
+  }
+  if (typeof sim.strategy !== "string" || !STRATEGIES.has(sim.strategy)) {
+    throw new Error("Save sim missing strategy");
+  }
+  requireBoolean(sim.finished, "Save sim missing finished");
+  if (!isRecord(sim.rng) || typeof sim.rng.state !== "number") {
+    throw new Error("Save sim missing rng");
+  }
+  if (!isRecord(sim.clock)) {
+    throw new Error("Save sim missing clock");
+  }
+  requireNumber(sim.clock.monthIndex, "Save sim invalid clock");
+  requireNumber(sim.clock.weekIndex, "Save sim invalid clock");
+  requireNumber(sim.clock.dayIndex, "Save sim invalid clock");
+  requireNumber(sim.clock.dayNumber, "Save sim invalid clock");
+  if (!Array.isArray(sim.schedule)) {
+    throw new Error("Save sim missing schedule");
+  }
+  for (const kits of sim.schedule) {
+    requireNumber(kits, "Save sim invalid schedule");
+  }
+  validateWeekResults(sim.weekResults);
+  if (!isRecord(sim.weekPlan)) {
+    throw new Error("Save sim missing weekPlan");
+  }
+  const makeTarget = sim.weekPlan.makeTarget;
+  if (
+    makeTarget !== "capacity" &&
+    (typeof makeTarget !== "number" || !Number.isFinite(makeTarget))
+  ) {
+    throw new Error("Save sim invalid weekPlan makeTarget");
+  }
+  requireNumber(sim.weekPlan.overtimeMinutes, "Save sim invalid weekPlan");
+  requireNumber(sim.weekPlan.pace, "Save sim invalid weekPlan");
+  requireNumber(sim.weekPlan.scrapBias, "Save sim invalid weekPlan");
+  requireNumber(sim.weekPlan.materialRefillGrams, "Save sim invalid weekPlan");
+  requireNumber(sim.weekPlan.batchKits, "Save sim invalid weekPlan");
+  if (typeof sim.weekPlan.runOrder !== "string" || !RUN_ORDERS.has(sim.weekPlan.runOrder)) {
+    throw new Error("Save sim invalid weekPlan runOrder");
+  }
+  if (!isRecord(sim.inventory)) {
+    throw new Error("Save sim missing inventory");
+  }
+  requireNumber(sim.inventory.resinGrams, "Save sim invalid inventory");
+  requireNumber(sim.inventory.wipKits, "Save sim invalid inventory");
+  requireNumber(sim.inventory.finishedKits, "Save sim invalid inventory");
+  if (!isRecord(sim.inventory.kits)) {
+    throw new Error("Save sim missing kit inventory");
+  }
+  if (!isRecord(sim.crew)) {
+    throw new Error("Save sim missing crew");
+  }
+  requireNumber(sim.crew.headcount, "Save sim invalid crew");
+  requireBoolean(sim.crew.assigned, "Save sim invalid crew");
+  requireNumber(sim.crew.atMold, "Save sim invalid crew");
+  requireNumber(sim.crew.atPack, "Save sim invalid crew");
+  requireNumber(sim.crew.morale, "Save sim invalid crew");
+  requireNumber(sim.crew.availability, "Save sim invalid crew");
+  if (!isRecord(sim.ledger) || !Array.isArray(sim.ledger.journals)) {
+    throw new Error("Save sim missing ledger journals");
+  }
+  for (const entry of sim.ledger.journals) {
+    if (!isRecord(entry) || !Array.isArray(entry.lines)) {
+      throw new Error("Save sim invalid ledger journal");
+    }
+    requireNumber(entry.day, "Save sim invalid ledger journal");
+    if (typeof entry.id !== "string" || typeof entry.memo !== "string") {
+      throw new Error("Save sim invalid ledger journal");
+    }
+  }
+  if (typeof sim.ledger.nextJournal !== "number") {
+    throw new Error("Save sim missing ledger nextJournal");
+  }
+  if (!isRecord(sim.actuals)) {
+    throw new Error("Save sim missing actuals");
+  }
+  requireNumber(sim.actuals.shippedKits, "Save sim invalid actuals");
+  requireNumber(sim.actuals.goodKits, "Save sim invalid actuals");
+  requireNumber(sim.actuals.scrapKits, "Save sim invalid actuals");
+  if (!Array.isArray(sim.log)) {
+    throw new Error("Save sim missing log");
+  }
+  if (!Array.isArray(sim.actors)) {
+    throw new Error("Save sim missing actors");
+  }
+}
+
 export function validatePersistedGameV1(value: unknown): asserts value is PersistedGameV1 {
   if (!isRecord(value)) {
     throw new Error("Save file is not an object");
@@ -147,28 +275,7 @@ export function validatePersistedGameV1(value: unknown): asserts value is Persis
   if (!isRecord(value.sim)) {
     throw new Error("Save missing sim");
   }
-  const sim = value.sim;
-  if (typeof sim.industryId !== "string" || sim.industryId.length === 0) {
-    throw new Error("Save missing industryId");
-  }
-  if (typeof sim.seed !== "number" || !Number.isFinite(sim.seed)) {
-    throw new Error("Save sim missing seed");
-  }
-  if (!isRecord(sim.rng) || typeof sim.rng.state !== "number") {
-    throw new Error("Save sim missing rng");
-  }
-  if (!isRecord(sim.clock)) {
-    throw new Error("Save sim missing clock");
-  }
-  if (!isRecord(sim.ledger) || !Array.isArray(sim.ledger.journals)) {
-    throw new Error("Save sim missing ledger journals");
-  }
-  if (typeof sim.ledger.nextJournal !== "number") {
-    throw new Error("Save sim missing ledger nextJournal");
-  }
-  if (!isRecord(sim.actuals)) {
-    throw new Error("Save sim missing actuals");
-  }
+  validatePersistedSimV1(value.sim);
 }
 
 export function parsePersistedGame(raw: string): PersistedGameV1 {

@@ -45,14 +45,15 @@ export function writeLocalSave(
   phase: GamePhase,
   msPerDay: number,
   state: SimState,
-): void {
+): boolean {
   try {
     const blob = serializeGame(seed, phase, msPerDay, state);
     const raw = JSON.stringify(blob);
     validatePersistedGameV1(JSON.parse(raw));
     localStorage.setItem(LOCAL_SAVE_KEY, raw);
+    return true;
   } catch {
-    // Quota, private mode, or validation failure — play continues without persisting.
+    return false;
   }
 }
 

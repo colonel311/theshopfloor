@@ -87,6 +87,11 @@ export function mountGame(root: HTMLElement): void {
   }
   frame.append(weekPlanEvents.modalLayer);
 
+  const saveFailedNotice = document.createElement("p");
+  saveFailedNotice.hidden = true;
+  saveFailedNotice.textContent = "Couldn't save — progress won't survive a reload";
+
+  shell.stage.insertBefore(saveFailedNotice, shell.canvas);
   shell.stage.insertBefore(header.root, shell.canvas);
   shell.stage.insertBefore(weekBoard.root, shell.canvas);
   schedule.planSheetHost.append(weekPlanSheet.root);
@@ -109,7 +114,8 @@ export function mountGame(root: HTMLElement): void {
     if (!bootstrapped) {
       return;
     }
-    writeLocalSave(seed, phase, msPerDay, simForSave());
+    const saved = writeLocalSave(seed, phase, msPerDay, simForSave());
+    saveFailedNotice.hidden = saved;
   }
 
   function apply(next: SimState): void {
@@ -152,6 +158,7 @@ export function mountGame(root: HTMLElement): void {
       return;
     }
     seed = loaded.seed;
+    writeShareSeedToLocation(seed);
     state = loaded.state;
     phase = loaded.phase;
     msPerDay = loaded.msPerDay;

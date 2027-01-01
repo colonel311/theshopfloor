@@ -54,6 +54,8 @@ describe("v0.5d save and seeds", () => {
       direct = advanceDay(direct);
       resumed = advanceDay(resumed);
     }
+    expect(direct.finished).toBe(true);
+    expect(resumed.finished).toBe(true);
     expectFullSimEqual(direct, resumed);
     expect(direct.monthClose?.pnl.variances.find((v) => v.id === "materialUsage")?.amountCents).toBe(
       resumed.monthClose?.pnl.variances.find((v) => v.id === "materialUsage")?.amountCents,
@@ -74,6 +76,47 @@ describe("v0.5d save and seeds", () => {
       }),
     ).toThrow();
     expect(() => parsePersistedGame("{not json")).toThrow();
+    expect(() =>
+      validatePersistedGameV1({
+        version: 1,
+        savedAt: 1,
+        seed: 1,
+        phase: "week-plan",
+        msPerDay: 650,
+        sim: {
+          industryId: "miniatures",
+          seed: 1,
+          strategy: "schedule-true",
+          finished: false,
+          rng: { seed: 1, state: 1 },
+          clock: { monthIndex: 0, weekIndex: 0, dayIndex: 0, dayNumber: 1 },
+          schedule: [500],
+          weekResults: "bad",
+          weekPlan: {
+            makeTarget: 500,
+            overtimeMinutes: 0,
+            pace: 1,
+            scrapBias: 0,
+            materialRefillGrams: 0,
+            batchKits: 1,
+            runOrder: "trooper-first",
+          },
+          inventory: { resinGrams: 0, wipKits: 0, finishedKits: 0, kits: {} },
+          crew: {
+            headcount: 4,
+            assigned: false,
+            atMold: 0,
+            atPack: 0,
+            morale: 100,
+            availability: 1,
+          },
+          ledger: { journals: [], nextJournal: 1 },
+          actuals: { shippedKits: 0, goodKits: 0, scrapKits: 0 },
+          log: [],
+          actors: [],
+        },
+      }),
+    ).toThrow(/weekResults/);
   });
 
   it("reproduces the golden month from the same seed", () => {
