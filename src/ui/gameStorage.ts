@@ -2,6 +2,7 @@ import {
   deserializeGame,
   parsePersistedGame,
   serializeGame,
+  validatePersistedGameV1,
   type PersistedGameV1,
 } from "../sim/persistence";
 import type { GamePhase } from "../sim/scene";
@@ -45,12 +46,22 @@ export function writeLocalSave(
   msPerDay: number,
   state: SimState,
 ): void {
-  const blob = serializeGame(seed, phase, msPerDay, state);
-  localStorage.setItem(LOCAL_SAVE_KEY, JSON.stringify(blob));
+  try {
+    const blob = serializeGame(seed, phase, msPerDay, state);
+    const raw = JSON.stringify(blob);
+    validatePersistedGameV1(JSON.parse(raw));
+    localStorage.setItem(LOCAL_SAVE_KEY, raw);
+  } catch {
+    // Quota, private mode, or validation failure — play continues without persisting.
+  }
 }
 
 export function clearLocalSave(): void {
-  localStorage.removeItem(LOCAL_SAVE_KEY);
+  try {
+    localStorage.removeItem(LOCAL_SAVE_KEY);
+  } catch {
+    // ignore
+  }
 }
 
 export function loadLocalSave(): {
@@ -59,11 +70,17 @@ export function loadLocalSave(): {
   msPerDay: number;
   state: SimState;
 } | null {
-  const blob = readLocalSave();
-  if (!blob) {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(LOCAL_SAVE_KEY);
+  } catch {
+    return null;
+  }
+  if (!raw) {
     return null;
   }
   try {
+    const blob = parsePersistedGame(raw);
     return deserializeGame(blob);
   } catch {
     clearLocalSave();

@@ -168,6 +168,7 @@ export function mountGame(root: HTMLElement): void {
     monthComplete.hide();
     popover.close();
     playback.setPlaying(false);
+    playback.setMsPerDay(msPerDay);
     if (phase === "week-review" && lastReview) {
       review.show(lastReview, state);
     } else if (phase === "month-complete") {
@@ -316,6 +317,8 @@ export function mountGame(root: HTMLElement): void {
   });
   playback.onSpeed((ms) => {
     msPerDay = ms;
+    playback.setMsPerDay(ms);
+    persistSave();
     if (ms <= 400) {
       skipToDayEnd();
     }
@@ -564,16 +567,17 @@ export function mountGame(root: HTMLElement): void {
   function bootstrap(): void {
     const shareSeed = readShareSeedFromLocation();
     const saved = loadLocalSave();
-    if (shareSeed !== null) {
-      if (saved) {
+    if (saved) {
+      const seedConflict = shareSeed !== null && shareSeed !== saved.seed;
+      if (seedConflict) {
         startPanel.show({ seed: shareSeed, canContinue: true });
         return;
       }
-      beginNewGame(shareSeed);
+      resumeSavedGame();
       return;
     }
-    if (saved) {
-      resumeSavedGame();
+    if (shareSeed !== null) {
+      beginNewGame(shareSeed);
       return;
     }
     startPanel.show({ seed: DEFAULT_START_SEED, canContinue: false });

@@ -114,14 +114,77 @@ export function deserializeGame(blob: PersistedGameV1): {
   };
 }
 
-export function parsePersistedGame(raw: string): PersistedGameV1 {
-  const parsed: unknown = JSON.parse(raw);
-  if (!parsed || typeof parsed !== "object") {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+const GAME_PHASES: readonly GamePhase[] = [
+  "week-plan",
+  "playback",
+  "week-review",
+  "month-complete",
+];
+
+export function validatePersistedGameV1(value: unknown): asserts value is PersistedGameV1 {
+  if (!isRecord(value)) {
     throw new Error("Save file is not an object");
   }
-  const record = parsed as Record<string, unknown>;
-  if (record.version !== SAVE_FORMAT_VERSION) {
-    throw new Error(`Unsupported save version ${String(record.version)}`);
+  if (value.version !== SAVE_FORMAT_VERSION) {
+    throw new Error(`Unsupported save version ${String(value.version)}`);
   }
-  return parsed as PersistedGameV1;
+  if (typeof value.savedAt !== "number" || !Number.isFinite(value.savedAt)) {
+    throw new Error("Save missing savedAt");
+  }
+  if (typeof value.seed !== "number" || !Number.isFinite(value.seed) || value.seed < 0) {
+    throw new Error("Save missing seed");
+  }
+  if (typeof value.msPerDay !== "number" || !Number.isFinite(value.msPerDay) || value.msPerDay <= 0) {
+    throw new Error("Save missing msPerDay");
+  }
+  if (!GAME_PHASES.includes(value.phase as GamePhase)) {
+    throw new Error("Save missing phase");
+  }
+  if (!isRecord(value.sim)) {
+    throw new Error("Save missing sim");
+  }
+  const sim = value.sim;
+  if (typeof sim.industryId !== "string" || sim.industryId.length === 0) {
+    throw new Error("Save missing industryId");
+  }
+  if (typeof sim.seed !== "number" || !Number.isFinite(sim.seed)) {
+    throw new Error("Save sim missing seed");
+  }
+  if (!isRecord(sim.rng) || typeof sim.rng.state !== "number") {
+    throw new Error("Save sim missing rng");
+  }
+  if (!isRecord(sim.clock)) {
+    throw new Error("Save sim missing clock");
+  }
+  if (!isRecord(sim.ledger) || !Array.isArray(sim.ledger.journals)) {
+    throw new Error("Save sim missing ledger journals");
+  }
+  if (typeof sim.ledger.nextJournal !== "number") {
+    throw new Error("Save sim missing ledger nextJournal");
+  }
+  if (!isRecord(sim.actuals)) {
+    throw new Error("Save sim missing actuals");
+  }
+}
+
+export function parsePersistedGame(raw: string): PersistedGameV1 {
+  const parsed: unknown = JSON.parse(raw);
+  validatePersistedGameV1(parsed);
+  return parsed;
+}
+
+/** Round-trip through storage JSON for tests and integrity checks. */
+export function persistGameThroughJson(
+  seed: number,
+  phase: GamePhase,
+  msPerDay: number,
+  state: SimState,
+): SimState {
+  const blob = serializeGame(seed, phase, msPerDay, state);
+  const parsed = parsePersistedGame(JSON.stringify(blob));
+  return deserializeGame(parsed).state;
 }

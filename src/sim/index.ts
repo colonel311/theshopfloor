@@ -133,7 +133,9 @@ export {
   deserializeSimState,
   industryForId,
   parsePersistedGame,
+  persistGameThroughJson,
   serializeGame,
   serializeSimState,
+  validatePersistedGameV1,
 } from "./persistence";
 export type { PersistedGameV1, PersistedSimV1 } from "./persistence";
