@@ -32,6 +32,8 @@ const DEFAULT_MODEL: FloorRenderModel = {
   crewAtMold: 2,
   crewAtPack: 2,
   downtimeFlash: false,
+  moldBeltFactor: 1,
+  resinForcedEmpty: false,
 };
 
 export function drawFloor(

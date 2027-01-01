@@ -3,6 +3,7 @@ import { drawFloor } from "../render/floor";
 import { floorAnchorForTap, type FloorTarget } from "../render/hit";
 import { blendFloorModels } from "../render/blend";
 import { floorRenderModel, type FloorRenderModel } from "../render/model";
+import { playbackTickCount } from "../sim/dayTimeline";
 import {
   advanceDay,
   buildSceneModel,
@@ -14,6 +15,7 @@ import {
   weekPlanInputsAllowed,
   zoomSceneForPhase,
 } from "../sim";
+import type { DayTimeline, HourTickStatus } from "../sim/dayTimeline";
 import {
   applyWeekPlan,
   commitPendingOvertimeAtRunWeek,
@@ -33,12 +35,13 @@ import { mountWeekReviewPanel } from "./review";
 import { mountScheduleStrip } from "./schedule";
 import { canRunWeek, runWeekGateReason } from "./weekPlanEventModel";
 import { mountWeekPlanEvents } from "./weekPlanEvents";
+import { mountDayClock } from "./dayClock";
 import { mountGameHeader } from "./header";
 import { mountShell } from "./shell";
 import { mountStarvationStrip } from "./starvationStrip";
 import { mountWeekBoardPlaceholder } from "./weekBoardPlaceholder";
 import { mountWeekPlanSheet } from "./weekPlanSheet";
-import { MOTION_MS } from "./motion";
+import { MOTION_MS, prefersReducedMotion } from "./motion";
 import { applyZoomSceneAttributes, runZoomTransition } from "./zoomTransition";
 
 type Phase = "week-plan" | "playback" | "week-review" | "month-complete";
@@ -51,9 +54,19 @@ export function mountGame(root: HTMLElement): void {
   let lastTick = 0;
   let accumulator = 0;
   let lastReview: WeekResult | null = null;
+  let dayTimeline: DayTimeline | null = null;
+  let stateBeforeDay: SimState | null = null;
+  let stateAfterDay: SimState | null = null;
+  let tickIndex = -1;
+  let tickProgress = 0;
+  let fastFilling = false;
+  let fastFillStart = 0;
+  let fastFillFromIndex = 0;
+  let overtimeDimOn = false;
 
   const shell = mountShell(root);
   const header = mountGameHeader();
+  const dayClock = mountDayClock();
   const schedule = mountScheduleStrip();
   const weekPlanEvents = mountWeekPlanEvents(schedule.eventSummaryHost);
   const review = mountWeekReviewPanel();
@@ -70,7 +83,13 @@ export function mountGame(root: HTMLElement): void {
   }
   frame.append(weekPlanEvents.modalLayer);
 
+  const overtimeDim = document.createElement("div");
+  overtimeDim.className = "playback-overtime-dim";
+  overtimeDim.setAttribute("aria-hidden", "true");
+
   shell.stage.insertBefore(header.root, shell.canvas);
+  shell.stage.insertBefore(dayClock.root, shell.canvas);
+  shell.stage.append(overtimeDim);
   shell.stage.insertBefore(weekBoard.root, shell.canvas);
   schedule.planSheetHost.append(weekPlanSheet.root);
   shell.stage.insertBefore(schedule.root, shell.canvas);
@@ -92,8 +111,12 @@ export function mountGame(root: HTMLElement): void {
     return 1 - (1 - t) ** 3;
   }
 
-  function setFloorTarget(view: ReturnType<typeof projectFloor>, now: number): void {
-    const next = floorRenderModel(view);
+  function setFloorTarget(
+    view: ReturnType<typeof projectFloor>,
+    now: number,
+    hourStatus?: HourTickStatus,
+  ): void {
+    const next = floorRenderModel(view, { hourStatus });
     if (!displayModel) {
       displayModel = next;
       targetModel = next;
@@ -149,11 +172,84 @@ export function mountGame(root: HTMLElement): void {
   weekPlanSheet.onChange(apply);
   weekPlanEvents.onChange(apply);
 
+  function finishDayPlayback(): void {
+    const after = stateAfterDay;
+    const before = stateBeforeDay;
+    if (!after || !before) {
+      return;
+    }
+    const resultsBefore = before.weekResults.length;
+    state = after;
+    dayTimeline = null;
+    stateBeforeDay = null;
+    stateAfterDay = null;
+    tickIndex = -1;
+    tickProgress = 0;
+    accumulator = 0;
+    fastFilling = false;
+    overtimeDimOn = false;
+    shell.stage.classList.remove("playback-overtime-active");
+
+    if (state.weekResults.length > resultsBefore) {
+      lastReview = state.weekResults[state.weekResults.length - 1] ?? null;
+      popover.close();
+      phase = "week-review";
+      playing = false;
+      playback.setPlaying(false);
+      if (lastReview) {
+        review.show(lastReview, state);
+      }
+      paint();
+      return;
+    }
+    if (state.finished) {
+      phase = "month-complete";
+      monthComplete.show(state);
+      playing = false;
+      playback.setPlaying(false);
+      paint();
+      return;
+    }
+    if (phase === "playback") {
+      beginPlaybackDay();
+    }
+    paint();
+  }
+
+  function beginPlaybackDay(): void {
+    stateBeforeDay = state;
+    const after = advanceDay(state);
+    stateAfterDay = after;
+    dayTimeline = after.lastDayTimeline;
+    tickIndex = 0;
+    tickProgress = 0;
+    accumulator = 0;
+    fastFilling = false;
+    overtimeDimOn = false;
+    shell.stage.classList.remove("playback-overtime-active");
+  }
+
+  function skipToDayEnd(): void {
+    if (!stateAfterDay || !dayTimeline) {
+      return;
+    }
+    if (msPerDay <= 400) {
+      fastFilling = true;
+      fastFillStart = performance.now();
+      fastFillFromIndex = Math.max(0, tickIndex);
+      playing = false;
+      playback.setPlaying(false);
+      syncChrome();
+      return;
+    }
+    finishDayPlayback();
+  }
+
   function startPlayback(): void {
     phase = "playback";
     playing = true;
     lastTick = 0;
-    accumulator = 0;
+    beginPlaybackDay();
     playback.setPlaying(true);
     paint();
   }
@@ -208,6 +304,9 @@ export function mountGame(root: HTMLElement): void {
   });
   playback.onSpeed((ms) => {
     msPerDay = ms;
+    if (ms <= 400) {
+      skipToDayEnd();
+    }
   });
 
   function actionsForTarget(target: FloorTarget | null, anchorX: number, anchorY: number): void {
@@ -268,57 +367,63 @@ export function mountGame(root: HTMLElement): void {
 
   popover.onPick((id) => {
     const scene = zoomSceneForPhase(phase);
-  try {
-    if (phase === "week-plan") {
-      if (id === "refill+50" && isPlayerInputAllowed(state, scene, "weekPlan.materialRefill")) {
-        apply(
-          applyWeekPlan(state, {
-            materialRefillGrams: state.weekPlan.materialRefillGrams + 50_000,
-          }),
-        );
-      } else if (id === "refill-50" && isPlayerInputAllowed(state, scene, "weekPlan.materialRefill")) {
-        apply(
-          applyWeekPlan(state, {
-            materialRefillGrams: Math.max(0, state.weekPlan.materialRefillGrams - 50_000),
-          }),
-        );
-      } else if (id === "make-up" && isPlayerInputAllowed(state, scene, "weekPlan.makeTarget")) {
-        const cur =
-          state.weekPlan.makeTarget === "capacity"
-            ? state.weekDue
-            : (state.weekPlan.makeTarget as number);
-        apply(applyWeekPlan(state, { makeTarget: cur + 25 }));
-      } else if (id === "make-down" && isPlayerInputAllowed(state, scene, "weekPlan.makeTarget")) {
-        const due = state.weekDue;
-        const next =
-          state.weekPlan.makeTarget === "capacity"
-            ? Math.round(due * 1.4)
-            : Math.max(0, (state.weekPlan.makeTarget as number) - 25);
-        apply(applyWeekPlan(state, { makeTarget: next }));
+    try {
+      if (phase === "week-plan") {
+        if (id === "refill+50" && isPlayerInputAllowed(state, scene, "weekPlan.materialRefill")) {
+          apply(
+            applyWeekPlan(state, {
+              materialRefillGrams: state.weekPlan.materialRefillGrams + 50_000,
+            }),
+          );
+        } else if (
+          id === "refill-50" &&
+          isPlayerInputAllowed(state, scene, "weekPlan.materialRefill")
+        ) {
+          apply(
+            applyWeekPlan(state, {
+              materialRefillGrams: Math.max(0, state.weekPlan.materialRefillGrams - 50_000),
+            }),
+          );
+        } else if (id === "make-up" && isPlayerInputAllowed(state, scene, "weekPlan.makeTarget")) {
+          const cur =
+            state.weekPlan.makeTarget === "capacity"
+              ? state.weekDue
+              : (state.weekPlan.makeTarget as number);
+          apply(applyWeekPlan(state, { makeTarget: cur + 25 }));
+        } else if (
+          id === "make-down" &&
+          isPlayerInputAllowed(state, scene, "weekPlan.makeTarget")
+        ) {
+          const due = state.weekDue;
+          const next =
+            state.weekPlan.makeTarget === "capacity"
+              ? Math.round(due * 1.4)
+              : Math.max(0, (state.weekPlan.makeTarget as number) - 25);
+          apply(applyWeekPlan(state, { makeTarget: next }));
+        }
+        return;
       }
-      return;
+      if (id === "pace-up" && isPlayerInputAllowed(state, "day", "floor.pace")) {
+        apply(setMachinePace(state, state.weekPlan.pace + 0.1));
+      } else if (id === "pace-down" && isPlayerInputAllowed(state, "day", "floor.pace")) {
+        apply(setMachinePace(state, state.weekPlan.pace - 0.1));
+      } else if (id === "maint" && isPlayerInputAllowed(state, "day", "floor.maintenance")) {
+        apply(setMaintenanceDefer(state, !state.playerMaintenanceDefer));
+      } else if (id === "crew-mold" && isPlayerInputAllowed(state, "day", "floor.crew")) {
+        apply(shiftCrewToMold(state, 1));
+      } else if (id === "crew-pack" && isPlayerInputAllowed(state, "day", "floor.crew")) {
+        apply(shiftCrewToMold(state, -1));
+      } else if (id === "more-rework" && isPlayerInputAllowed(state, "day", "floor.scrapBias")) {
+        apply(setScrapBias(state, state.weekPlan.scrapBias - 0.03));
+      } else if (id === "more-scrap" && isPlayerInputAllowed(state, "day", "floor.scrapBias")) {
+        apply(setScrapBias(state, state.weekPlan.scrapBias + 0.03));
+      }
+    } catch (err) {
+      if (err instanceof WeekPlanLockedError || err instanceof FloorTweakLockedError) {
+        return;
+      }
+      throw err;
     }
-    if (id === "pace-up" && isPlayerInputAllowed(state, "day", "floor.pace")) {
-      apply(setMachinePace(state, state.weekPlan.pace + 0.1));
-    } else if (id === "pace-down" && isPlayerInputAllowed(state, "day", "floor.pace")) {
-      apply(setMachinePace(state, state.weekPlan.pace - 0.1));
-    } else if (id === "maint" && isPlayerInputAllowed(state, "day", "floor.maintenance")) {
-      apply(setMaintenanceDefer(state, !state.playerMaintenanceDefer));
-    } else if (id === "crew-mold" && isPlayerInputAllowed(state, "day", "floor.crew")) {
-      apply(shiftCrewToMold(state, 1));
-    } else if (id === "crew-pack" && isPlayerInputAllowed(state, "day", "floor.crew")) {
-      apply(shiftCrewToMold(state, -1));
-    } else if (id === "more-rework" && isPlayerInputAllowed(state, "day", "floor.scrapBias")) {
-      apply(setScrapBias(state, state.weekPlan.scrapBias - 0.03));
-    } else if (id === "more-scrap" && isPlayerInputAllowed(state, "day", "floor.scrapBias")) {
-      apply(setScrapBias(state, state.weekPlan.scrapBias + 0.03));
-    }
-  } catch (err) {
-    if (err instanceof WeekPlanLockedError || err instanceof FloorTweakLockedError) {
-      return;
-    }
-    throw err;
-  }
   });
 
   function onCanvasTap(clientX: number, clientY: number): void {
@@ -343,19 +448,52 @@ export function mountGame(root: HTMLElement): void {
     onCanvasTap(ev.clientX, ev.clientY);
   });
 
+  function syncChrome(): void {
+    paint();
+  }
+
   function paint(): void {
-    const sceneModel = buildSceneModel(state, phase);
+    const displayState =
+      phase === "playback" && stateBeforeDay ? stateBeforeDay : state;
+    const sceneModel = buildSceneModel(displayState, phase);
     applyZoomSceneAttributes(shell.stage, sceneModel.scene, sceneModel.transition);
-    const view = projectFloor(state);
-    const weekView = projectWeekBoard(state, sceneModel.scene);
-    header.update(view, phase);
+    const tick = dayTimeline?.hours[tickIndex];
+    const playbackSlice =
+      phase === "playback" && dayTimeline && stateBeforeDay && tickIndex >= 0
+        ? {
+            timeline: dayTimeline,
+            throughTickIndex: tickIndex,
+            tickProgress,
+            startResinGrams: stateBeforeDay.inventory.resinGrams,
+            hourStatus: tick?.status,
+          }
+        : undefined;
+    const view = projectFloor(displayState, playbackSlice);
+    const weekView = projectWeekBoard(displayState, sceneModel.scene);
+    header.update(view, phase, phase === "playback" ? view.weekMade : undefined);
+    dayClock.sync(
+      playbackSlice && tick
+        ? {
+            timeline: dayTimeline!,
+            tickIndex,
+            tickProgress,
+            dayLabel: displayState.clock.dayIndex >= 0 ? view.dayLabel : view.dayLabel,
+          }
+        : null,
+    );
+
+    const otActive = Boolean(tick?.overtime);
+    if (otActive !== overtimeDimOn) {
+      overtimeDimOn = otActive;
+      shell.stage.classList.toggle("playback-overtime-active", otActive);
+    }
     schedule.update(view, phase);
     starvation.sync(view);
     if (phase === "week-plan" || phase === "playback") {
-      weekPlanSheet.sync(state, phase);
+      weekPlanSheet.sync(displayState, phase);
     }
     const weekPlan = phase === "week-plan";
-    weekPlanEvents.sync(state, phase);
+    weekPlanEvents.sync(displayState, phase);
     const runBlocked = !canRunWeek(state);
     schedule.setRunWeekGate(runBlocked, runWeekGateReason(state));
 
@@ -371,7 +509,7 @@ export function mountGame(root: HTMLElement): void {
     );
 
     const now = performance.now();
-    setFloorTarget(view, now);
+    setFloorTarget(view, now, tick?.status);
     redrawCanvas(now);
 
     const showFloorChrome = phase === "playback";
@@ -381,38 +519,53 @@ export function mountGame(root: HTMLElement): void {
     monthComplete.root.hidden = phase !== "month-complete";
   }
 
-  function stepDay(): void {
-    const resultsBefore = state.weekResults.length;
-    state = advanceDay(state);
-    if (state.weekResults.length > resultsBefore) {
-      lastReview = state.weekResults[state.weekResults.length - 1] ?? null;
-      popover.close();
-      phase = "week-review";
-      playing = false;
-      playback.setPlaying(false);
-      if (lastReview) {
-        review.show(lastReview, state);
-      }
+  function advancePlaybackHour(): void {
+    if (!dayTimeline || !stateAfterDay) {
+      return;
     }
-    if (state.finished && phase !== "week-review") {
-      phase = "month-complete";
-      monthComplete.show(state);
-      playing = false;
-      playback.setPlaying(false);
+    const max = playbackTickCount(dayTimeline) - 1;
+    if (tickIndex < max) {
+      tickIndex += 1;
+      tickProgress = 0;
+      syncChrome();
+      return;
     }
-    paint();
+    tickProgress = 1;
+    finishDayPlayback();
   }
 
   function loop(now: number): void {
-    if (phase === "playback" && playing) {
+    if (phase === "playback" && fastFilling && dayTimeline) {
+      const max = playbackTickCount(dayTimeline) - 1;
+      const t = Math.min(1, (now - fastFillStart) / MOTION_MS.fastFill);
+      const index = fastFillFromIndex + (max - fastFillFromIndex) * t;
+      tickIndex = Math.min(max, Math.floor(index));
+      tickProgress = prefersReducedMotion() ? 1 : index - tickIndex;
+      syncChrome();
+      if (t >= 1) {
+        tickIndex = max;
+        tickProgress = 1;
+        fastFilling = false;
+        finishDayPlayback();
+      }
+    } else if (phase === "playback" && playing && dayTimeline) {
       if (lastTick === 0) {
         lastTick = now;
       }
       accumulator += now - lastTick;
       lastTick = now;
-      if (accumulator >= msPerDay) {
-        accumulator -= msPerDay;
-        stepDay();
+      const ticks = playbackTickCount(dayTimeline);
+      const msPerHour = msPerDay / ticks;
+      tickProgress = prefersReducedMotion()
+        ? 1
+        : Math.min(1, accumulator / msPerHour);
+      syncChrome();
+      while (accumulator >= msPerHour && phase === "playback" && playing) {
+        accumulator -= msPerHour;
+        advancePlaybackHour();
+        tickProgress = prefersReducedMotion()
+          ? 1
+          : Math.min(1, accumulator / msPerHour);
       }
     }
     redrawCanvas(now);

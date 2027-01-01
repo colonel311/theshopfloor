@@ -24,5 +24,7 @@ export function blendFloorModels(
     crewAtMold: Math.round(lerp(from.crewAtMold, to.crewAtMold, clamped)),
     crewAtPack: Math.round(lerp(from.crewAtPack, to.crewAtPack, clamped)),
     downtimeFlash: clamped >= 1 ? to.downtimeFlash : from.downtimeFlash,
+    moldBeltFactor: lerp(from.moldBeltFactor, to.moldBeltFactor, clamped),
+    resinForcedEmpty: clamped >= 1 ? to.resinForcedEmpty : from.resinForcedEmpty,
   };
 }

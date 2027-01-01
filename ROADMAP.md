@@ -651,6 +651,7 @@ Not scheduled. Revisit only through a design decision in the log.
 | 2026-12-25 | People granularity: your team and one level lower, relative to tier |
 | 2026-12-25 | Advisors/corporate politics parked for later builds; politics scales with tier |
 | 2026-12-25 | Working title: **The Shop Floor** — *Embrace the reds* |
+| 2026-12-31 | Playability step 4: eight-tick day timeline decomposition inside `produceDay` (slowdown reasons, playback counters); not a full hourly simulation — golden month unchanged |
 | 2026-12-25 | First build target: playable first month (v0.5), via PRs 1–5 with review stops |
 | 2026-12-25 | Mobile game: mobile-first portrait, one-handed thumb play, desktop secondary; one fixed frame, zero scrolling |
 | 2026-12-25 | Visual management: player knows what to do by looking; minimal words; pace shown by motion + pace marker; no clipping |
@@ -677,4 +678,5 @@ Not scheduled. Revisit only through a design decision in the log.
 | 2026-12-29 | **Playability step 2 — pack labor + packaging:** Pack labor enforced from day 1; `PendingCrewPlan` crew draft at Run week; event responses locked after run; packaging/schedule tuned in data for week-3 winnability. See `docs/DECISIONS.md`. |
 | 2026-12-29 | **Crew starts unassigned:** `CrewState.assigned` false until first Run-week commit; `PendingCrewPlan.atMold` is `null` until staged; unassigned crew do not work. Week 2+ carries committed split as draft. No auto crew staging on packaging pick. Headless week-1 strategy assigns 3/1 for golden month. See `docs/DECISIONS.md`. |
 | 2026-12-29 | **Playability step 3 — week-plan forecast:** `forecastWeek` projects staged plan vs week due on a sim copy (expected scrap, no RNG); week-plan strip shows shipped forecast before Run week. See `docs/DECISIONS.md`. |
+| 2026-12-31 | **Playability step 4 — hourly clock:** `DayTimeline` / `HourTick` decomposition inside `produceDay`; eight playback ticks per day; slowdown reason statuses; not a full hourly sim (golden month unchanged). See `docs/DECISIONS.md`. |
 | 2026-12-28 | **Quality returns (v0.4c):** Returns queue and rework loop tracked per kit (`returns` / `rework` buckets); floor `scrapBias` shifts rework vs scrap routing once the crisis response is chosen (mold scrap rate unchanged). Tuning in `src/data/events.ts`: `qualityReturnRateFromShip` 0.035, response rework shares 0.78 / 0.22 / 0.55, return-rate multipliers 1.0 / 1.12 / 0.82, `qualityReworkMinutesPerKit` 14, `qualityReworkCapacityPerDay` 36. |

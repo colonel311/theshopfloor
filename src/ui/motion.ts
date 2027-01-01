@@ -9,6 +9,8 @@ export const MOTION_MS = {
   bar: 280,
   forecast: 250,
   count: 600,
+  overtoneDim: 400,
+  fastFill: 150,
 } as const;
 
 export const EASE_OUT = "cubic-bezier(0.2, 0.8, 0.2, 1)";

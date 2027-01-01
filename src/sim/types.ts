@@ -315,6 +315,8 @@ export interface LedgerState {
   readonly nextJournal: number;
 }
 
+export type { DayTimeline, HourTick, HourTickStatus } from "./dayTimeline";
+
 export interface SimState {
   readonly industry: IndustryDef;
   readonly seed: number;
@@ -322,6 +324,8 @@ export interface SimState {
   readonly rng: RngState;
   /** Populated during expected-mode weeks (forecast path). */
   readonly dayDiagnostics: readonly SimDayDiagnostic[];
+  /** Last completed production day decomposition (no ledger). */
+  readonly lastDayTimeline: import("./dayTimeline").DayTimeline | null;
   readonly clock: Clock;
   readonly strategy: StrategyId;
   readonly weekPlan: WeekPlan;

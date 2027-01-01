@@ -3,7 +3,11 @@ import { MOTION_MS, readLeadingInt, tweenNumber, type TweenHandle } from "./moti
 
 export interface GameHeader {
   readonly root: HTMLElement;
-  update(view: FloorView, phase: "week-plan" | "playback" | "week-review" | "month-complete"): void;
+  update(
+    view: FloorView,
+    phase: "week-plan" | "playback" | "week-review" | "month-complete",
+    weekMadeTarget?: number,
+  ): void;
 }
 
 export function mountGameHeader(): GameHeader {
@@ -24,9 +28,10 @@ export function mountGameHeader(): GameHeader {
 
   return {
     root,
-    update(view, phase) {
+    update(view, phase, weekMadeTarget) {
       const weekNum = view.weekIndex + 1;
       weekLine.textContent = `Week ${weekNum} of 4`;
+      const kitsTarget = weekMadeTarget ?? view.weekMade;
       if (phase === "playback") {
         kitsLine.classList.remove("header-kits-dormant");
         const due = view.dueKits;
@@ -34,21 +39,21 @@ export function mountGameHeader(): GameHeader {
           const parsed = readLeadingInt(kitsLine.textContent ?? "");
           lastMade = parsed ?? 0;
         }
-        if (view.weekMade !== lastMade) {
+        if (kitsTarget !== lastMade) {
           const from = lastMade;
           if (madeTween) {
-            madeTween.retarget(view.weekMade, MOTION_MS.count);
+            madeTween.retarget(kitsTarget, MOTION_MS.count);
           } else {
-            madeTween = tweenNumber(from, view.weekMade, MOTION_MS.count, (n) => {
+            madeTween = tweenNumber(from, kitsTarget, MOTION_MS.count, (n) => {
               kitsLine.textContent = `${Math.round(n)} of ${due} kits`;
             }, () => {
-              kitsLine.textContent = `${view.weekMade} of ${due} kits`;
+              kitsLine.textContent = `${kitsTarget} of ${due} kits`;
               madeTween = null;
             });
           }
-          lastMade = view.weekMade;
+          lastMade = kitsTarget;
         } else if (lastDue !== view.dueKits) {
-          kitsLine.textContent = `${view.weekMade} of ${view.dueKits} kits`;
+          kitsLine.textContent = `${kitsTarget} of ${view.dueKits} kits`;
         }
         lastDue = view.dueKits;
       } else if (phase === "week-plan") {
