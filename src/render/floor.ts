@@ -5,6 +5,7 @@ import {
   buildFloorPlaces,
   pathLength,
   pointOnPath,
+  type FloorLayoutMode,
   type FloorPlaces,
 } from "./places";
 
@@ -45,12 +46,13 @@ export function drawFloor(
   timeMs: number,
   model: FloorRenderModel = DEFAULT_MODEL,
   overtimeDim = 0,
+  layoutMode: FloorLayoutMode = "default",
 ): void {
   ctx.clearRect(0, 0, width, height);
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, width, height);
 
-  const places = buildFloorPlaces(width, height);
+  const places = buildFloorPlaces(width, height, layoutMode);
   drawBeltPath(ctx, places, timeMs, model);
   drawResinHopper(ctx, places, model);
   drawMoldPress(ctx, places, model);
@@ -317,19 +319,16 @@ function packPileVisualUnits(kits: number): number {
   if (kits <= 0) {
     return 0;
   }
-  if (kits <= 2) {
-    return 1;
-  }
-  if (kits <= 6) {
+  if (kits <= 3) {
     return 2;
   }
-  if (kits <= 14) {
-    return 3;
-  }
-  if (kits <= 28) {
+  if (kits <= 10) {
     return 4;
   }
-  return 5;
+  if (kits <= 24) {
+    return 6;
+  }
+  return 8;
 }
 
 function drawQueues(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: FloorRenderModel): void {
@@ -338,12 +337,13 @@ function drawQueues(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: F
   drawPile(ctx, mq.x + places.scale * 0.75, mq.y + places.scale * 0.2, model.moldQueue, places.scale * 0.18);
   if (model.packPileKits !== undefined) {
     const units = packPileVisualUnits(model.packPileKits);
+    const pileSize = Math.max(10, places.scale * 0.2);
     drawPile(
       ctx,
-      pack.x - places.scale * 0.78,
-      pack.y + places.scale * 0.12,
+      pack.x - places.scale * 1.05,
+      pack.y + places.scale * 0.18,
       units,
-      places.scale * 0.17,
+      pileSize,
     );
   } else {
     drawPile(ctx, pack.x + places.scale * 0.65, pack.y + places.scale * 0.15, model.packQueue, places.scale * 0.16);
@@ -374,28 +374,29 @@ function drawCrew(
   model: FloorRenderModel,
   timeMs: number,
 ): void {
-  const gap = places.scale * 0.28;
+  const crewSize = Math.max(15, Math.min(22, places.scale * 0.26));
+  const gap = crewSize * 0.82;
   const moldActive = moldStationActive(model.hourStatus);
   const packActive = packStationActive(model.hourStatus);
   for (let i = 0; i < model.crewAtMold; i += 1) {
-    const ox = (i - (model.crewAtMold - 1) / 2) * gap * 0.65;
+    const ox = (i - (model.crewAtMold - 1) / 2) * gap;
     drawCrewSilhouette(
       ctx,
       places.crewMold.x + ox,
       places.crewMold.y,
-      places.scale * 0.22,
+      crewSize,
       timeMs,
       moldActive,
       i,
     );
   }
   for (let i = 0; i < model.crewAtPack; i += 1) {
-    const ox = (i - (model.crewAtPack - 1) / 2) * gap * 0.65;
+    const ox = (i - (model.crewAtPack - 1) / 2) * gap;
     drawCrewSilhouette(
       ctx,
       places.crewPack.x + ox,
       places.crewPack.y,
-      places.scale * 0.22,
+      crewSize,
       timeMs,
       packActive,
       i + 3,
@@ -412,7 +413,7 @@ function drawCrewSilhouette(
   active: boolean,
   index: number,
 ): void {
-  const bob = active ? Math.sin((timeMs + index * 120) / 420) * 1.4 : 0;
+  const bob = active ? Math.sin((timeMs + index * 120) / 420) * 2.2 : 0;
   const cy = y + bob;
   const armSwing = active ? Math.sin((timeMs + index * 90) / 280) * size * 0.12 : 0;
 
@@ -448,7 +449,7 @@ function drawStationLights(
   places: FloorPlaces,
   model: FloorRenderModel,
 ): void {
-  const s = places.scale * 0.11;
+  const radius = Math.max(6, Math.min(8, places.scale * 0.085));
   const status = model.hourStatus;
   const dim =
     status === "idle-target-met" || status === "crew-unassigned" || status === undefined;
@@ -458,26 +459,26 @@ function drawStationLights(
     [
       {
         id: "resin",
-        x: places.stations.resin.x + places.scale * 0.55,
-        y: places.stations.resin.y - places.scale * 0.25,
+        x: places.stations.resin.x + places.scale * 0.45,
+        y: places.stations.resin.y - places.scale * 0.05,
         running: status === "running" || status === "pack-backlog",
       },
       {
         id: "mold",
-        x: places.stations.mold.x + places.scale * 0.52,
-        y: places.stations.mold.y - places.scale * 0.62,
+        x: places.stations.mold.x,
+        y: places.stations.mold.y - places.scale * 0.48,
         running: moldStationActive(status),
       },
       {
         id: "pack",
-        x: places.stations.pack.x + places.scale * 0.48,
-        y: places.stations.pack.y - places.scale * 0.38,
+        x: places.stations.pack.x,
+        y: places.stations.pack.y - places.scale * 0.32,
         running: packStationActive(status),
       },
       {
         id: "ship",
-        x: places.stations.ship.x + places.scale * 0.52,
-        y: places.stations.ship.y - places.scale * 0.42,
+        x: places.stations.ship.x,
+        y: places.stations.ship.y - places.scale * 0.36,
         running: status === "running",
       },
     ];
@@ -491,14 +492,17 @@ function drawStationLights(
       color = GREEN;
     }
     ctx.save();
-    ctx.globalAlpha = dim && !isBottleneck ? 0.22 : isBottleneck || spec.running ? 1 : 0.35;
+    ctx.globalAlpha =
+      isBottleneck || spec.running ? 1 : dim ? 0.2 : 0.4;
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(spec.x, spec.y, s, 0, Math.PI * 2);
+    ctx.arc(spec.x, spec.y, radius, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = DARK;
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    if (isBottleneck) {
+      ctx.strokeStyle = RED;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
     ctx.restore();
   }
 }
@@ -566,7 +570,7 @@ function drawTags(
       align: "left",
     });
   }
-  const fontSize = Math.max(12, s * 0.2);
+  const fontSize = Math.min(13, Math.max(11, s * 0.15));
   const gap = 8;
   const boxes = tags.map((tag) => measureTagBox(ctx, tag, fontSize, width, height));
   for (let i = 0; i < boxes.length; i += 1) {
@@ -647,7 +651,7 @@ function drawTagBox(
   roundRect(ctx, box.left, box.top, box.tw, box.th, 2);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = PHOSPHOR;
+  ctx.fillStyle = bottleneck ? RED : PHOSPHOR;
   const textY = box.top + box.th / 2;
   if (align === "left") {
     ctx.textAlign = "left";

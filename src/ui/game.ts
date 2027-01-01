@@ -1,6 +1,7 @@
 import { floorLayout } from "../data/floor";
 import { drawFloor } from "../render/floor";
 import { floorAnchorForTap, type FloorTarget } from "../render/hit";
+import type { FloorLayoutMode } from "../render/places";
 import { blendFloorModels } from "../render/blend";
 import {
   floorRenderModel,
@@ -131,6 +132,12 @@ export function mountGame(root: HTMLElement): void {
   }
   const ctx: CanvasRenderingContext2D = context;
 
+  schedule.attachPaceUnderClock(dayClock.root);
+
+  function floorLayoutMode(): FloorLayoutMode {
+    return phase === "playback" ? "playback-fill" : "default";
+  }
+
   let displayModel: FloorRenderModel | null = null;
   let targetModel: FloorRenderModel | null = null;
   let modelBlendStart = 0;
@@ -197,7 +204,7 @@ export function mountGame(root: HTMLElement): void {
     ctx.restore();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const dim = overtimeDimOn ? 0.25 : 0;
-    drawFloor(ctx, floorLayout, w, h, now, blendedModel(now), dim);
+    drawFloor(ctx, floorLayout, w, h, now, blendedModel(now), dim, floorLayoutMode());
   }
 
   function simForSave(): SimState {
@@ -578,6 +585,7 @@ export function mountGame(root: HTMLElement): void {
       rect.height,
       x,
       y,
+      floorLayoutMode(),
     );
     const canvasRect = shell.canvas.getBoundingClientRect();
     const stageRect = shell.stage.getBoundingClientRect();
@@ -663,6 +671,7 @@ export function mountGame(root: HTMLElement): void {
     if (phase === "week-plan" || phase === "playback") {
       weekPlanSheet.sync(displayState, phase, playbackCrew);
     }
+    shell.stage.classList.toggle("stage-playback", phase === "playback");
     const weekPlan = phase === "week-plan";
     weekPlanEvents.sync(displayState, phase);
     const runBlocked = !canRunWeek(state);

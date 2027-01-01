@@ -504,22 +504,25 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     planState = state;
     const show =
       !state.finished && (phase === "week-plan" || phase === "playback");
+    if (phase === "playback") {
+      root.hidden = true;
+      return;
+    }
     root.hidden = !show;
     if (!show) {
       return;
     }
 
-    const locked = isWeekPlanLocked(state) || phase === "playback";
+    const locked = isWeekPlanLocked(state);
     const interactive = phase === "week-plan" && !isWeekPlanLocked(state);
     const showOutcome = phase === "week-plan" && !isWeekPlanLocked(state);
 
-    const playbackLocked = phase === "playback";
-    root.classList.toggle("is-playback-locked", playbackLocked);
+    root.classList.toggle("is-playback-locked", locked);
     sheetCommitted.hidden = !locked;
     sheetCommitted.classList.toggle("sheet-committed-fade", locked);
-    decisions.hidden = playbackLocked;
-    committedCompact.hidden = !playbackLocked;
-    stockStrip.classList.toggle("is-playback-collapsed", playbackLocked);
+    decisions.hidden = locked;
+    committedCompact.hidden = true;
+    stockStrip.classList.toggle("is-playback-collapsed", false);
 
     const needGrams = resinNeedGrams(state);
     const onHandGrams = state.inventory.resinGrams;
@@ -650,13 +653,6 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     setRowLocked(locked, resinRow.controlSlot, resinRow.lockedValue, `${orderKg} kg`);
     setRowLocked(locked, otRow.controlSlot, otRow.lockedValue, overtimeDisplay(state));
     setRowLocked(locked, crewRow.controlSlot, crewRow.lockedValue, crewLockedLabel);
-
-    if (playbackLocked) {
-      compactMake.value.textContent = makeLockedLabel(state);
-      compactResin.value.textContent = `${orderKg} kg`;
-      compactOt.value.textContent = overtimeDisplay(state);
-      compactCrew.value.textContent = crewLockedLabel;
-    }
 
     if (interactive) {
       const displayKits = makeDisplayKits(state);

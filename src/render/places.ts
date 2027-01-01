@@ -24,16 +24,37 @@ export interface FloorPlaces {
   readonly crewPack: Point;
 }
 
+export type FloorLayoutMode = "default" | "playback-fill";
+
+const LAYOUT_X0 = 0.12;
+const LAYOUT_X1 = 0.88;
+const LAYOUT_Y0 = 0.1;
+const LAYOUT_Y1 = 0.82;
+
 /** Normalized layout: one snaking belt Resin → Mold → Pack → Ship, stations fill the canvas. */
-export function buildFloorPlaces(width: number, height: number): FloorPlaces {
-  const pad = Math.min(width, height) * 0.04;
+export function buildFloorPlaces(
+  width: number,
+  height: number,
+  mode: FloorLayoutMode = "default",
+): FloorPlaces {
+  const fill = mode === "playback-fill";
+  const pad = Math.min(width, height) * (fill ? 0.02 : 0.04);
   const innerW = width - pad * 2;
   const innerH = height - pad * 2;
-  const px = (nx: number, ny: number): Point => ({
-    x: pad + nx * innerW,
-    y: pad + ny * innerH,
-  });
-  const scale = Math.min(width, height) * 0.11;
+  const px = (nx: number, ny: number): Point => {
+    if (fill) {
+      const tx = (nx - LAYOUT_X0) / (LAYOUT_X1 - LAYOUT_X0);
+      const ty = (ny - LAYOUT_Y0) / (LAYOUT_Y1 - LAYOUT_Y0);
+      return {
+        x: pad + (0.05 + tx * 0.9) * innerW,
+        y: pad + (0.03 + ty * 0.94) * innerH,
+      };
+    }
+    return { x: pad + nx * innerW, y: pad + ny * innerH };
+  };
+  const scale = fill
+    ? Math.min(innerW / 4.6, innerH / 6.4) * 0.96
+    : Math.min(width, height) * 0.11;
 
   const resin = px(0.2, 0.1);
   const mold = px(0.46, 0.26);
@@ -56,6 +77,9 @@ export function buildFloorPlaces(width: number, height: number): FloorPlaces {
     px(0.44, 0.76),
   ];
 
+  const crewMold = { x: mold.x - scale * 0.82, y: mold.y + scale * 0.42 };
+  const crewPack = { x: pack.x - scale * 0.95, y: pack.y + scale * 0.32 };
+
   return {
     scale,
     belt,
@@ -67,8 +91,8 @@ export function buildFloorPlaces(width: number, height: number): FloorPlaces {
       scrap: { ...scrap, hitR: scale * 0.65 },
       warehouse: { ...warehouse, hitR: scale * 0.8 },
     },
-    crewMold: px(0.32, 0.3),
-    crewPack: px(0.5, 0.52),
+    crewMold,
+    crewPack,
   };
 }
 
