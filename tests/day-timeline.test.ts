@@ -81,7 +81,7 @@ describe("day timeline invariants", () => {
         const daysPerMonth =
           state.industry.calendar.weeksPerMonth * state.industry.calendar.daysPerWeek;
         for (let d = 0; d < daysPerMonth; d += 1) {
-          if (state.finished) {
+          if (state.monthClose) {
             break;
           }
           if (state.clock.dayIndex === 0) {
@@ -314,7 +314,7 @@ describe("day timeline pack pile and crew", () => {
     const daysPerMonth =
       state.industry.calendar.weeksPerMonth * state.industry.calendar.daysPerWeek;
     for (let d = 0; d < daysPerMonth; d += 1) {
-      if (state.finished) {
+      if (state.monthClose) {
         break;
       }
       if (state.clock.dayIndex === 0) {

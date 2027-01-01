@@ -200,6 +200,32 @@ export function assertWeekCloseCashIdentity(state: SimState): void {
 }
 
 /** Month-to-date profit-to-cash bridge must match ledger cash change at month close. */
+const INCOME_STATEMENT_ACCOUNTS: readonly AccountId[] = [
+  "revenue",
+  "salesReturns",
+  "cogs",
+  "qualityScrapLoss",
+  "rentExpense",
+  "otherOperatingExpense",
+  "severanceExpense",
+];
+
+/** After month-end close, nominals and variances must be zero on the ledger. */
+export function assertPeriodCloseAccounts(ledger: LedgerState): void {
+  const bals = balances(ledger);
+  const cents = journalCentBalances(ledger);
+  for (const item of VARIANCE_ACCOUNTS) {
+    if (bals[item.account] !== asUnits(0) || (cents[item.account] ?? 0) !== 0) {
+      throw new Error(`Variance account ${item.account} is not closed`);
+    }
+  }
+  for (const account of INCOME_STATEMENT_ACCOUNTS) {
+    if (bals[account] !== asUnits(0) || (cents[account] ?? 0) !== 0) {
+      throw new Error(`Income statement account ${account} is not closed`);
+    }
+  }
+}
+
 export function assertBridgeTies(state: SimState): void {
   const close = state.monthClose;
   if (!close) {
@@ -259,7 +285,7 @@ export function assertLedgerTies(state: SimState): void {
   if (bals.returnedGoodsInventory !== returnedGoodsUnits) {
     throw new Error("Returned goods inventory does not match QC buckets at standard");
   }
-  if (!state.finished) {
+  if (!state.monthClose?.variancesClosed) {
     return;
   }
   const assets =

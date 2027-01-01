@@ -3,6 +3,7 @@ export {
   createSim,
   simulateMonth,
   advanceDay,
+  continueToNextMonth,
   planFor,
   dailyOvertimeMinutes,
   dailyCapacity,

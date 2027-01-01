@@ -114,7 +114,7 @@ function assertJournalsCentBalanced(state: SimState): void {
 }
 
 function expectFinished(state: SimState): void {
-  if (!state.finished || !state.monthClose) {
+  if (!state.monthClose) {
     throw new Error("Month did not close");
   }
 }

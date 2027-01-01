@@ -1,0 +1,82 @@
+# Calendar and month rollover
+
+Simulation time for The Shop Floor. Kiln reads display month from these fields; this doc is the data contract.
+
+## Clock (`SimState.clock`)
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `monthIndex` | `number` | 0-based calendar month in the current run. Month 1 play = `0`. |
+| `weekIndex` | `number` | 0-based week inside the month (`0` … `weeksPerMonth - 1`). |
+| `dayIndex` | `number` | 0-based day inside the week. |
+| `dayNumber` | `number` | 1-based days since run start (never resets on rollover). |
+
+Fiscal year is **derived**, not stored:
+
+```text
+fiscalYearIndex(monthIndex) = floor(monthIndex / 12)   // 0-based FY
+fiscalYearNumber(monthIndex) = fiscalYearIndex + 1    // display
+displayMonthNumber(monthIndex) = monthIndex + 1
+```
+
+## Month loop
+
+1. Four weeks per month (`industry.calendar.weeksPerMonth`).
+2. Last day of week 4: `closeMonth` runs (GAAP period close in `docs/ACCOUNTING_RULES.md`).
+3. `monthClose` holds the locked P&L / cash-flow snapshot for review. The run does **not** end.
+4. Player continues with `continueToNextMonth` (UI: **Next month**). That appends history, clears `monthClose`, bumps `monthIndex`, rebuilds demand schedule, resets period `actuals` and `weekResults`, updates `opening` from balance sheet, and calls `startWeek`.
+
+`advanceDay` is a no-op while `monthClose !== null` (month summary showing).
+
+There is no game-over flag on month end. `finished` stays `false` for endless play.
+
+## Demand schedule (`src/data/monthDemand.ts`)
+
+| Input | Output |
+|-------|--------|
+| `seed`, `monthIndex`, `industry.monthScheduleKits` (week template) | `readonly number[4]` weekly kit demand for that month |
+
+Rules:
+
+- `monthIndex === 0` returns `industry.monthScheduleKits` unchanged (golden month 21).
+- Later months: gentle ramp over `RAMP_MONTHS`, then plateau multiplier; per-week jitter is deterministic from `seed` and `monthIndex`.
+
+## Carryover on `continueToNextMonth`
+
+**Keeps:** cash, receivables, payables, accruals, inventory (physical + ledger), crew assignment and morale, `zoomProgress` (habits, shift lead, hire month/day for tenure), machine wear, backlog, packaging/second-kit/quality responses, pending `inbound` deliveries, overtime commits spanning weeks.
+
+**Resets per period:** `actuals`, `weekResults`, `monthClose`, week counters; new `schedule` from demand table; `opening` snapshot from closing BS.
+
+## Closed month history (`SimState.monthPnlHistory`)
+
+```typescript
+interface ClosedMonthRecord {
+  readonly monthIndex: number;
+  readonly fiscalYearIndex: number;
+  readonly totalShippedKits: number;
+  readonly totalDueKits: number;
+  readonly close: MonthClose;
+}
+```
+
+At most **13** records (rolling). Older entries drop off. Saves persist the list.
+
+## Saves
+
+- Format version **2** adds `monthPnlHistory`.
+- Version **1** saves load with `monthPnlHistory: []` and `finished: false` so a completed first month can roll into month 2 with no data loss.
+
+## Kiln hooks (`MonthEndPhysicalView`)
+
+| Field | Meaning |
+|-------|---------|
+| `monthNumber` | `monthIndex + 1` |
+| `fiscalYearNumber` | derived FY label |
+| `monthScheduleMet` | physical schedule gate |
+| (existing fields) | weeks, shipped, backlog, scrap, crew, resin |
+
+DOM: `month-end-panel` with `data-month-number` and `data-fiscal-year` on the root when rendered.
+
+## Fiscal year-end (every 12 closed months)
+
+Same posting path as month-end: variances to COGS, nominals to retained earnings. After close when `(monthIndex + 1) % 12 === 0`, income-statement accounts must net to zero (trial balance on nominals).

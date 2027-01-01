@@ -317,6 +317,15 @@ export interface MonthClose {
   readonly variancesClosed: boolean;
 }
 
+/** Locked snapshot appended to history on continue; not the live review object. */
+export interface ClosedMonthRecord {
+  readonly monthIndex: number;
+  readonly fiscalYearIndex: number;
+  readonly totalShippedKits: number;
+  readonly totalDueKits: number;
+  readonly close: MonthClose;
+}
+
 export interface OpeningSnapshot {
   readonly cashCents: Cents;
   readonly receivablesCents: Cents;
@@ -369,6 +378,8 @@ export interface SimState {
   readonly opening: OpeningSnapshot;
   readonly weekResults: readonly WeekResult[];
   readonly monthClose: MonthClose | null;
+  readonly monthPnlHistory: readonly ClosedMonthRecord[];
+  /** Legacy field; endless runs stay false. */
   readonly finished: boolean;
   readonly playerOverridesMakeTarget: boolean;
   readonly playerOverridesOvertime: boolean;

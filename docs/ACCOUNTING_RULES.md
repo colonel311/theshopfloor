@@ -274,6 +274,8 @@ Cash OpEx is `0` when habit `cashCents` is `0`. Zoom-in severance uses `zoomInSe
 
 ## Month-end close
 
+Calendar and carryover between months: [docs/CALENDAR.md](CALENDAR.md). Each close locks a P&L snapshot; the balance sheet and ledger journals carry forward. Runs continue past month 1.
+
 Order in `closeMonth` (`src/sim/engine.ts`):
 
 1. **Pay rent** — `rentExpense` / `cash`.

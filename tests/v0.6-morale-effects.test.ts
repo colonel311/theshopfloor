@@ -62,7 +62,7 @@ describe("v0.6 morale and abnormal idle", () => {
       let next = start;
       const days =
         next.industry.calendar.weeksPerMonth * next.industry.calendar.daysPerWeek;
-      for (let d = 0; d < days && !next.finished; d += 1) {
+      for (let d = 0; d < days && !next.monthClose; d += 1) {
         next = advanceDay(next);
       }
       return next;

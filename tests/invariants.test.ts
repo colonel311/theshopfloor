@@ -49,7 +49,7 @@ function simulateMonthWithDailyTies(
     }
     state = advanceDay(state);
     assertLedgerTiesOnDay(state, label);
-    if (state.finished) {
+    if (state.monthClose) {
       assertBridgeTies(state);
     }
   }

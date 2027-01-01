@@ -1,3 +1,4 @@
+import { isMonthReviewPending } from "./calendar";
 import {
   HABITS_REQUIRED_FOR_WEEKLY_ZOOM,
   SHIFT_LEAD_HIRE,
@@ -76,7 +77,7 @@ export function projectZoomProgress(state: SimState) {
 }
 
 function assertCanInvest(state: SimState): void {
-  if (state.finished || state.clock.dayIndex > 0) {
+  if (isMonthReviewPending(state) || state.clock.dayIndex > 0) {
     throw new Error("Invest only at week start before the floor runs");
   }
   if (state.starvation.systemsBlocked) {
