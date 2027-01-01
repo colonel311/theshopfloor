@@ -1,6 +1,19 @@
 # Design decisions (forge call log)
 
-Short entries for builder-scope decisions not yet folded into ROADMAP.
+Short entries for builder-scope decisions not yet folded into ROADMAP. Ledger posting detail lives in [ACCOUNTING_RULES.md](./ACCOUNTING_RULES.md).
+
+## GAAP gameplay exceptions EX-002–EX-005 (2027-01-01, Patrick)
+
+Jan 1, 2027 ~10:27 AM ET: Patrick **aligned to recommendations** on `docs/ACCOUNTING_RULES.md` GAAP review. Promoted four items from “possible gaps” to **Exceptions to GAAP (for gameplay)**:
+
+- **EX-002:** Pure standard inventory; all variances (incl. PPV) close to COGS — planned fix: ROADMAP later GAAP inventory valuation.
+- **EX-003:** Floor scrap through material usage variance — same later pass.
+- **EX-004:** Rework labor expensed, not re-absorbed — accepted for now.
+- **EX-005:** Returns on arrival, no ASC 606 expected-returns at sale — revisit with management zoom.
+
+**Outsource pack fee** (OpEx vs conversion cost): still **not** an exception; **Decided 2027-01-01** — engine fix tracked in a **separate PR**.
+
+**EX-001** (Dec 31 rounding residuals) unchanged.
 
 ## v0.5b closed; zoom-out moves to v0.6 (2026-12-31)
 

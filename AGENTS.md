@@ -1,6 +1,6 @@
 # Builder rules
 
-Read [ROADMAP.md](ROADMAP.md) before any change. It is the design source of truth.
+Read [ROADMAP.md](ROADMAP.md) before any change. It is the design source of truth. For ledger posting, read [docs/ACCOUNTING_RULES.md](docs/ACCOUNTING_RULES.md) and update it in the same PR when posting rules change.
 
 ## One PR at a time
 

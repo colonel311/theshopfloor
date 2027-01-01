@@ -7,6 +7,7 @@ A mobile-first factory simulation/management game built on lean manufacturing an
 A player who knows none of the terminology can succeed. A player who does know it gets the itch scratched.
 
 **Status:** Vision revised 2026-12-25 after playtesting the first-month demo; latest and greatest as of that date, including the persistent-system architecture. Design below supersedes the earlier roadmap where they conflict.
+**Posting rules:** [docs/ACCOUNTING_RULES.md](docs/ACCOUNTING_RULES.md) is the ledger source of truth; change it in the same PR as any posting change.
 **First playable target:** one complete first month at floor/weekly zoom — four weekly build schedules, one external factor, no financial reveal — in a single phone frame, no scrolling.
 
 ---
