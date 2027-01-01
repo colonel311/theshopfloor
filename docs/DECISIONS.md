@@ -79,7 +79,7 @@ Customer demand stays `monthScheduleKits` `[400, 450, 500, 450]`. Packaging thro
 
 **P&L:** Fee appears in month variances as `outsourcePack`; gross margin absorbs it; operating expense excludes it. Operating profit for the same physical month matches treating the fee as operating expense, but gross margin is lower by the fee.
 
-Posting: PR #33. `docs/ACCOUNTING_RULES.md` text follows PR #32 on main.
+Full posting rules: [docs/ACCOUNTING_RULES.md](./ACCOUNTING_RULES.md) (outsourced retail packaging fee section).
 
 ## Inline-pack slow-burn cost (2026-12-29)
 
