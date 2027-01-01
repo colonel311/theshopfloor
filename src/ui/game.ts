@@ -249,13 +249,15 @@ export function mountGame(root: HTMLElement): void {
     const base = phase === "playback" && stateBeforeDay ? stateBeforeDay : state;
     const next = mutate(base);
     if (phase === "playback" && stateBeforeDay) {
+      const priorTick = tickIndex;
       stateBeforeDay = next;
       state = next;
       const { after, timeline } = computeDayEnd(next);
       stateAfterDay = after;
       dayTimeline = timeline;
-      tickIndex = -1;
-      accumulator = 0;
+      if (timeline && priorTick >= 0) {
+        tickIndex = Math.min(priorTick, playbackTickCount(timeline) - 1);
+      }
       weekPlanSheet.sync(state, phase);
       paint();
       persistSave();

@@ -323,6 +323,8 @@ export function shiftCrewToMold(state: SimState, delta: number): SimState {
       atPack,
       availability: crewAvailability(atMold, atPack, state.crew.headcount),
     },
+    // Floor crew moves apply immediately; don't let day-0 pending commit undo them.
+    pendingCrew: emptyPendingCrewPlan(),
   };
 }
 
