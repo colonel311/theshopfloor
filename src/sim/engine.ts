@@ -42,6 +42,7 @@ import {
   emptyLedger,
   centPreservingLegs,
   journalCentBalances,
+  journalCentDrift,
   post,
   signedJournalCents,
 } from "./ledger";
@@ -86,7 +87,9 @@ import {
 } from "./statements";
 import { buildDayTimeline, type ProduceDayTimelineInputs } from "./dayTimeline";
 import type {
+  AccountId,
   Invoice,
+  JournalLine,
   PeriodActuals,
   ProductionLimiter,
   SimDayDiagnostic,
@@ -667,12 +670,13 @@ function produceDay(state: SimState): SimState {
     const packedVoh = scaleUnits(packCard.variableOhUnits, cap);
     const packedFoh = scaleUnits(packCard.fixedOhUnits, cap);
     const packedTotal = scaleUnits(packCard.totalUnits, cap);
-    ledger = post(ledger, day, `Apply conversion ${packKit.id}`, "complete", [
-      debit("wipInventory", addUnits(addUnits(packedLabor, packedVoh), packedFoh)),
-      credit("laborApplied", packedLabor),
-      credit("variableOhApplied", packedVoh),
-      credit("fixedOhAbsorbed", packedFoh),
-    ]);
+    ledger = post(
+      ledger,
+      day,
+      `Apply conversion ${packKit.id}`,
+      "complete",
+      conversionJournalLines(packedLabor, packedVoh, packedFoh),
+    );
     ledger = post(ledger, day, `Complete FG ${packKit.id}`, "complete", [
       debit("finishedInventory", packedTotal),
       credit("wipInventory", packedTotal),
@@ -910,11 +914,13 @@ function shipDay(state: SimState): SimState {
   }
 
   const revenueUnits = centsToUnits(revenue);
+  const priorCogsUnits = shippedCogsUnits(state.ledger);
+  const cogsCents = unitsToCents(asUnits(priorCogsUnits + cogs)) - unitsToCents(asUnits(priorCogsUnits));
   let ledger = post(state.ledger, day, "Ship and sell", "ship", [
     debit("receivables", revenueUnits),
     credit("revenue", revenueUnits),
-    debit("cogs", cogs),
-    credit("finishedInventory", cogs),
+    ...centPreservingLegs("cogs", cogs, cogsCents),
+    ...centPreservingLegs("finishedInventory", -cogs, -cogsCents),
   ]);
 
   const invoice: Invoice = {
@@ -1153,12 +1159,133 @@ function closeMonth(state: SimState): SimState {
   return closed;
 }
 
+const CONVERSION_RESIDUAL: readonly {
+  applied: AccountId;
+  variance: AccountId;
+}[] = [
+  { applied: "laborApplied", variance: "laborEfficiencyVariance" },
+  { applied: "variableOhApplied", variance: "variableOhSpendingVariance" },
+  { applied: "fixedOhAbsorbed", variance: "fixedOhVolumeVariance" },
+];
+
+function conversionJournalLines(packedLabor: Units, packedVoh: Units, packedFoh: Units): JournalLine[] {
+  const lines: JournalLine[] = [
+    debit("wipInventory", addUnits(addUnits(packedLabor, packedVoh), packedFoh)),
+    credit("laborApplied", packedLabor),
+    credit("variableOhApplied", packedVoh),
+    credit("fixedOhAbsorbed", packedFoh),
+  ];
+  return bookConversionRoundingResidual(lines);
+}
+
+function bookConversionRoundingResidual(lines: JournalLine[]): JournalLine[] {
+  const drift = conversionCentDrift(lines);
+  if (drift === 0) {
+    return lines;
+  }
+  for (const candidate of conversionResidualCandidates(lines, drift)) {
+    const moved = moveAppliedUnitsToVariance(lines, candidate.applied, candidate.variance);
+    if (moved) {
+      return moved;
+    }
+  }
+  throw new Error(`Apply conversion cent drift ${drift} has no variance residual`);
+}
+
+function conversionResidualCandidates(
+  lines: readonly JournalLine[],
+  drift: number,
+): Array<{ applied: AccountId; variance: AccountId; remainder: number }> {
+  const scored = CONVERSION_RESIDUAL.flatMap((spec) => {
+    const line = lines.find((item) => item.account === spec.applied);
+    const units = line?.creditUnits ?? 0;
+    const remainder = units % 100;
+    if (units < 2 || remainder === 0) {
+      return [];
+    }
+    return [{ ...spec, remainder }];
+  });
+  const preferred = scored.filter((item) => (drift > 0 ? item.remainder < 50 : item.remainder >= 50));
+  const pool = preferred.length > 0 ? preferred : scored;
+  return [...pool].sort((left, right) => right.remainder - left.remainder);
+}
+
+function moveAppliedUnitsToVariance(
+  lines: readonly JournalLine[],
+  applied: AccountId,
+  variance: AccountId,
+): JournalLine[] | null {
+  const index = lines.findIndex((line) => line.account === applied);
+  if (index < 0) {
+    return null;
+  }
+  const appliedUnits = lines[index]!.creditUnits;
+  const limit = Math.min(appliedUnits - 1, 99);
+  let fallback: JournalLine[] | null = null;
+  for (let moved = 1; moved <= limit; moved += 1) {
+    const trial = lines.map((line, lineIndex) =>
+      lineIndex === index ? credit(applied, asUnits(appliedUnits - moved)) : line,
+    );
+    trial.push(credit(variance, asUnits(moved)));
+    if (conversionCentDrift(trial) !== 0) {
+      continue;
+    }
+    if (unitsToCents(asUnits(moved)) === 1) {
+      return trial;
+    }
+    if (!fallback) {
+      fallback = trial;
+    }
+  }
+  return fallback;
+}
+
+function conversionCentDrift(lines: readonly JournalLine[]): number {
+  return journalCentDrift({ id: "", day: 0, memo: "", causeId: "", lines: [...lines] });
+}
+
+function shippedCogsUnits(ledger: SimState["ledger"]): number {
+  let units = 0;
+  for (const journal of ledger.journals) {
+    if (journal.memo !== "Ship and sell") {
+      continue;
+    }
+    for (const line of journal.lines) {
+      if (line.account === "cogs") {
+        units += line.debitUnits - line.creditUnits;
+      }
+    }
+  }
+  return units;
+}
+
+function conversionResidualUnits(state: SimState, account: AccountId): Units {
+  let units = 0;
+  for (const journal of state.ledger.journals) {
+    if (!journal.memo.startsWith("Apply conversion")) {
+      continue;
+    }
+    for (const line of journal.lines) {
+      if (line.account === account) {
+        units += line.debitUnits - line.creditUnits;
+      }
+    }
+  }
+  return asUnits(units);
+}
+
 function postCloseAdjustments(state: SimState): SimState {
   const bals = balances(state.ledger);
   const appliedLabor = negateUnits(bals.laborApplied);
   const appliedVoh = negateUnits(bals.variableOhApplied);
-  const actualLabor = bals.laborEfficiencyVariance;
-  const actualVoh = bals.variableOhSpendingVariance;
+  const actualLabor = subUnits(
+    bals.laborEfficiencyVariance,
+    conversionResidualUnits(state, "laborEfficiencyVariance"),
+  );
+  const actualVoh = subUnits(
+    bals.variableOhSpendingVariance,
+    conversionResidualUnits(state, "variableOhSpendingVariance"),
+  );
   const laborRate = subUnits(actualLabor, state.actuals.laborAtStandardRateUnits);
   const vohSpend = subUnits(actualVoh, state.actuals.vohStandardOnActualUnits);
 
@@ -1182,7 +1309,7 @@ function postCloseAdjustments(state: SimState): SimState {
     debit("laborRateVariance", laborRate),
     credit("laborEfficiencyVariance", laborRate),
   ]);
-  const vohAfterClear = subUnits(actualVoh, appliedVoh);
+  const vohAfterClear = balances(ledger).variableOhSpendingVariance;
   const vohSplit = subUnits(vohAfterClear, vohSpend);
   ledger = post(ledger, day, "Split variable overhead variances", "close", [
     debit("variableOhEfficiencyVariance", vohSplit),

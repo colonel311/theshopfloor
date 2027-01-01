@@ -59,15 +59,13 @@ export function post(
     return ledger;
   }
   assertBalanced(cleaned, memo);
-  const centered = centBalanceLines(cleaned, memo);
-  assertBalanced(centered, memo);
-  assertCentBalanced(centered, memo);
+  assertCentBalanced(cleaned, memo);
   const entry: JournalEntry = {
     id: `j${ledger.nextJournal}`,
     day,
     memo,
     causeId,
-    lines: centered,
+    lines: cleaned,
   };
   return {
     journals: [...ledger.journals, entry],
@@ -132,108 +130,6 @@ export function journalImbalance(entry: JournalEntry): Units {
     creditUnits += line.creditUnits;
   }
   return asUnits(debitUnits - creditUnits);
-}
-
-const SPLIT_ACCOUNT_ORDER: readonly AccountId[] = [
-  "materialUsageVariance",
-  "materialPriceVariance",
-  "laborEfficiencyVariance",
-  "laborRateVariance",
-  "variableOhSpendingVariance",
-  "variableOhEfficiencyVariance",
-  "fixedOhSpendingVariance",
-  "fixedOhVolumeVariance",
-  "cogs",
-  "laborApplied",
-  "variableOhApplied",
-  "fixedOhAbsorbed",
-  "qualityScrapLoss",
-  "rentExpense",
-  "otherOperatingExpense",
-  "revenue",
-  "salesReturns",
-  "retainedEarnings",
-  "equity",
-  "accruedPayroll",
-  "fixedOhControl",
-];
-
-function lineUnits(line: JournalLine): Units {
-  return line.debitUnits > 0 ? line.debitUnits : line.creditUnits;
-}
-
-function splitLine(line: JournalLine, piece: Units): JournalLine[] {
-  const total = lineUnits(line);
-  const rest = asUnits(total - piece);
-  if (line.debitUnits > 0) {
-    return [debit(line.account, piece), debit(line.account, rest)];
-  }
-  return [credit(line.account, piece), credit(line.account, rest)];
-}
-
-function replaceLine(lines: readonly JournalLine[], index: number, replacement: readonly JournalLine[]): JournalLine[] {
-  return [...lines.slice(0, index), ...replacement, ...lines.slice(index + 1)];
-}
-
-/**
- * Keep unit totals. Split one line so rounded line cents balance.
- * Prefer variance accounts so leftover rounding stays on the variance that owns it.
- */
-function centBalanceLines(lines: readonly JournalLine[], memo: string): JournalLine[] {
-  let current = [...lines];
-  for (let guard = 0; guard < 4; guard += 1) {
-    const drift = journalCentDrift({ id: "", day: 0, memo, causeId: "", lines: current });
-    if (drift === 0) {
-      return current;
-    }
-    const next = splitOnceToFixDrift(current, drift);
-    if (!next) {
-      throw new Error(`Journal ${memo} cent drift ${drift} cannot be split-balanced`);
-    }
-    current = next;
-  }
-  throw new Error(`Journal ${memo} still cent-unbalanced after splits`);
-}
-
-function splitOnceToFixDrift(lines: readonly JournalLine[], drift: number): JournalLine[] | null {
-  const order = [...lines.keys()].sort((left, right) => {
-    const leftRank = SPLIT_ACCOUNT_ORDER.indexOf(lines[left]!.account);
-    const rightRank = SPLIT_ACCOUNT_ORDER.indexOf(lines[right]!.account);
-    if (leftRank < 0 && rightRank < 0) {
-      return 0;
-    }
-    if (leftRank < 0) {
-      return 1;
-    }
-    if (rightRank < 0) {
-      return -1;
-    }
-    return leftRank - rightRank;
-  });
-  for (const index of order) {
-    const line = lines[index]!;
-    if (!SPLIT_ACCOUNT_ORDER.includes(line.account)) {
-      continue;
-    }
-    const units = lineUnits(line);
-    if (units < 2) {
-      continue;
-    }
-    const limit = Math.min(units - 1, 200);
-    for (let piece = 1; piece <= limit; piece += 1) {
-      for (const candidate of [piece, units - piece]) {
-        if (candidate <= 0 || candidate >= units) {
-          continue;
-        }
-        const trial = replaceLine(lines, index, splitLine(line, asUnits(candidate)));
-        if (journalCentDrift({ id: "", day: 0, memo: "", causeId: "", lines: trial }) === 0) {
-          return trial;
-        }
-      }
-    }
-  }
-  void drift;
-  return null;
 }
 
 const ZERO_CENT_UNIT_LIMIT = 49;

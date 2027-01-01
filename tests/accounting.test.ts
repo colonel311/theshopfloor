@@ -128,6 +128,7 @@ describe("accounting tie-out", () => {
       }
     }
     expect(variance(month, "laborEfficiency")).toBe(laborEfficiencyCents);
+    expect(variance(month, "laborEfficiency")).toBe(unitsToCents(subUnits(standardOnActual, applied)));
     expect(laborEfficiencyCents).not.toBe(unitsToCents(subUnits(standardOnActual, exact)));
     expectVisiblePnlAddsUp(month);
   });
@@ -395,6 +396,8 @@ function expectVisiblePnlAddsUp(month: ReturnType<typeof simulateMonth>): void {
   if (!pnl) {
     return;
   }
+  const card = standardCostCard(month.industry, month.industry.kits[0].id);
+  expect(pnl.cogsStandardCents).toBe(unitsToCents(scaleUnits(card.totalUnits, month.actuals.shippedKits)));
   const visibleVariances = pnl.variances.reduce((sum, line) => sum + line.amountCents, 0);
   expect(pnl.revenueCents - pnl.cogsStandardCents - visibleVariances).toBe(pnl.grossMarginCents);
   expect(pnl.grossMarginCents - pnl.operatingExpenseCents).toBe(pnl.operatingProfitCents);
