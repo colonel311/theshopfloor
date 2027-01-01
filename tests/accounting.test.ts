@@ -94,6 +94,7 @@ describe("accounting tie-out", () => {
       { id: "variableOhEfficiency", amountCents: 95_840 },
       { id: "fixedOhSpending", amountCents: 0 },
       { id: "fixedOhVolume", amountCents: 79_600 },
+      { id: "outsourcePack", amountCents: 0 },
     ]);
     expect(close.inventory.closingInventoryCents).toBe(71_130);
     expect(close.bridge.cashFromOperationsCents).toBe(376_000);
@@ -422,6 +423,71 @@ describe("accounting tie-out", () => {
     expectVisiblePnlAddsUp(example);
   });
 
+  it("places outsource pack fees on conversion variance with ledger-tied P&L", () => {
+    const month = simulateMonth(21, "schedule-true", undefined, {
+      autoEventDefaults: true,
+      packagingResponseOverride: "outsource-pack",
+    });
+    const pnl = month.monthClose?.pnl;
+    expect(pnl).toBeDefined();
+    if (!pnl) {
+      return;
+    }
+    const packLines = packagingJournalLines(month);
+    expect(packLines.length).toBeGreaterThan(0);
+
+    const feeCents = journalNetCentsOnAccount(packLines, "outsourcePackVariance");
+    expect(feeCents).toBeGreaterThan(0);
+    expect(journalNetCentsOnAccount(packLines, "otherOperatingExpense")).toBe(0);
+    for (const line of packLines) {
+      expect(INVENTORY_ACCOUNTS_FOR_PACK_FEE).not.toContain(line.account);
+      expect(["rentExpense", "otherOperatingExpense", "qualityScrapLoss"]).not.toContain(line.account);
+    }
+
+    expect(variance(month, "outsourcePack")).toBe(feeCents);
+    expect(month.actuals.packagingFeeCents).toBe(feeCents);
+
+    const nonCloseLines = nonClosingJournalLines(month);
+    const opexLines = nonClosingLinesExcludingPackFeeJournals(month);
+    const ledgerOpexCents = ledgerOperatingExpenseCents(opexLines);
+    const packJournalIdSet = packagingJournalIds(month);
+    const otherOpexJournalIds = new Set(
+      month.ledger.journals
+        .filter(
+          (journal) =>
+            !isPnlClosingJournal(journal) &&
+            journal.lines.some((line) => line.account === "otherOperatingExpense"),
+        )
+        .map((journal) => journal.id),
+    );
+    for (const id of packJournalIdSet) {
+      expect(otherOpexJournalIds.has(id)).toBe(false);
+    }
+    expect(pnl.operatingExpenseCents).toBe(ledgerOpexCents);
+
+    const otherVarianceCentsFromLedger = ledgerOtherVarianceCents(nonCloseLines);
+    const otherVarianceCentsFromPnl = pnl.variances
+      .filter((line) => line.id !== "outsourcePack")
+      .reduce((sum, line) => sum + line.amountCents, 0);
+    expect(otherVarianceCentsFromLedger).toBe(otherVarianceCentsFromPnl);
+
+    const revenueCents = ledgerRevenueNetCents(nonCloseLines);
+    const cogsStandardCents = ledgerSignedCentsOnLines(nonCloseLines, "cogs");
+    expect(pnl.revenueCents).toBe(revenueCents);
+    expect(pnl.cogsStandardCents).toBe(cogsStandardCents);
+    expect(pnl.grossMarginCents).toBe(
+      revenueCents - cogsStandardCents - otherVarianceCentsFromLedger - feeCents,
+    );
+    expect(pnl.operatingProfitCents).toBe(
+      revenueCents - cogsStandardCents - otherVarianceCentsFromLedger - feeCents - ledgerOpexCents,
+    );
+    expect(unitsToCents(signedBalance("retainedEarnings", balances(month.ledger).retainedEarnings))).toBe(
+      pnl.operatingProfitCents,
+    );
+
+    assertTiedOut(month, "seed 21 outsource-pack");
+  });
+
   it("adds up the P&L lines that the debug readout shows", () => {
     const seeds = [1, 11, 21, 42] as const;
     const prices = [400, 333, 401, 1] as const;
@@ -445,6 +511,108 @@ describe("accounting tie-out", () => {
     );
   });
 });
+
+const OUTSOURCE_PACK_FEE_MEMO = "Outsourced retail packaging";
+
+const INVENTORY_ACCOUNTS_FOR_PACK_FEE = [
+  "rawInventory",
+  "wipInventory",
+  "finishedInventory",
+  "returnedGoodsInventory",
+] as const satisfies readonly AccountId[];
+
+function packagingJournalLines(month: ReturnType<typeof simulateMonth>) {
+  return month.ledger.journals
+    .filter((journal) => journal.memo === OUTSOURCE_PACK_FEE_MEMO)
+    .flatMap((journal) => journal.lines);
+}
+
+function journalNetCentsOnAccount(
+  lines: readonly { readonly account: AccountId; readonly debitUnits: Units; readonly creditUnits: Units }[],
+  account: AccountId,
+): number {
+  return lines.reduce((sum, line) => {
+    if (line.account !== account) {
+      return sum;
+    }
+    return sum + unitsToCents(line.debitUnits) - unitsToCents(line.creditUnits);
+  }, 0);
+}
+
+const OPEX_LEDGER_ACCOUNTS = ["rentExpense", "otherOperatingExpense", "qualityScrapLoss"] as const;
+
+const VARIANCE_LEDGER_ACCOUNTS_EX_OUTSOURCE_PACK = [
+  "materialPriceVariance",
+  "materialUsageVariance",
+  "laborRateVariance",
+  "laborEfficiencyVariance",
+  "variableOhSpendingVariance",
+  "variableOhEfficiencyVariance",
+  "fixedOhSpendingVariance",
+  "fixedOhVolumeVariance",
+] as const satisfies readonly AccountId[];
+
+/** Journals posted after `pnlFromLedger` in `closeMonth`; omit them from pre-close P&L ledger sums. */
+function isPnlClosingJournal(journal: { readonly memo: string }): boolean {
+  return (
+    journal.memo === "Close variances to COGS" || journal.memo === "Close profit to retained earnings"
+  );
+}
+
+function ledgerSignedCentsOnLines(
+  lines: readonly { readonly account: AccountId; readonly debitUnits: Units; readonly creditUnits: Units }[],
+  account: AccountId,
+): number {
+  return signedJournalCents(account, journalNetCentsOnAccount(lines, account));
+}
+
+function nonClosingJournalLines(month: ReturnType<typeof simulateMonth>) {
+  return month.ledger.journals
+    .filter((journal) => !isPnlClosingJournal(journal))
+    .flatMap((journal) => journal.lines);
+}
+
+function packagingJournalIds(month: ReturnType<typeof simulateMonth>): Set<string> {
+  return new Set(
+    month.ledger.journals
+      .filter((journal) => journal.memo === OUTSOURCE_PACK_FEE_MEMO)
+      .map((journal) => journal.id),
+  );
+}
+
+function nonClosingLinesExcludingPackFeeJournals(month: ReturnType<typeof simulateMonth>) {
+  return month.ledger.journals
+    .filter(
+      (journal) => !isPnlClosingJournal(journal) && journal.memo !== OUTSOURCE_PACK_FEE_MEMO,
+    )
+    .flatMap((journal) => journal.lines);
+}
+
+function ledgerOperatingExpenseCents(
+  lines: readonly { readonly account: AccountId; readonly debitUnits: Units; readonly creditUnits: Units }[],
+): number {
+  return OPEX_LEDGER_ACCOUNTS.reduce(
+    (sum, account) => sum + ledgerSignedCentsOnLines(lines, account),
+    0,
+  );
+}
+
+function ledgerOtherVarianceCents(
+  lines: readonly { readonly account: AccountId; readonly debitUnits: Units; readonly creditUnits: Units }[],
+): number {
+  return VARIANCE_LEDGER_ACCOUNTS_EX_OUTSOURCE_PACK.reduce(
+    (sum, account) => sum + ledgerSignedCentsOnLines(lines, account),
+    0,
+  );
+}
+
+function ledgerRevenueNetCents(
+  lines: readonly { readonly account: AccountId; readonly debitUnits: Units; readonly creditUnits: Units }[],
+): number {
+  return (
+    ledgerSignedCentsOnLines(lines, "revenue") - ledgerSignedCentsOnLines(lines, "salesReturns")
+  );
+}
 
 function assertTiedOut(month: ReturnType<typeof simulateMonth>, label: string): void {
   const close = month.monthClose;

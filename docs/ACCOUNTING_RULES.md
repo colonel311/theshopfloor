@@ -48,7 +48,7 @@ Authoritative list: `ACCOUNT_IDS` in `src/sim/ledger.ts`.
 | Liabilities | `payables`, `accruedPayroll` |
 | Equity | `equity`, `retainedEarnings` |
 | Revenue & COGS | `revenue`, `salesReturns`, `cogs` |
-| Variances | `materialPriceVariance`, `materialUsageVariance`, `laborRateVariance`, `laborEfficiencyVariance`, `variableOhSpendingVariance`, `variableOhEfficiencyVariance`, `fixedOhSpendingVariance`, `fixedOhVolumeVariance` |
+| Variances | `materialPriceVariance`, `materialUsageVariance`, `laborRateVariance`, `laborEfficiencyVariance`, `variableOhSpendingVariance`, `variableOhEfficiencyVariance`, `fixedOhSpendingVariance`, `fixedOhVolumeVariance`, `outsourcePackVariance` |
 | Overhead pools | `fixedOhControl`, `fixedOhAbsorbed`, `laborApplied`, `variableOhApplied` |
 | Operating expense | `rentExpense`, `otherOperatingExpense`, `qualityScrapLoss` |
 
@@ -240,7 +240,19 @@ Rework kits re-enter finished goods **without** a second Apply conversion (`expe
 
 **Collect receivables:** Debit `cash`, credit `receivables`.
 
-Outsource pack fee: debit `otherOperatingExpense`, credit `payables` (`src/sim/events.ts` `postOutsourcePackFee`).
+### Outsourced retail packaging fee (EX-002)
+
+When the player chooses **outsource-pack**, each good kit packed triggers `postOutsourcePackFee` (`src/sim/events.ts`). LOCKED: `docs/DECISIONS.md` (2027-01-01).
+
+| Debit | Credit |
+| --- | --- |
+| `outsourcePackVariance` | `payables` |
+
+- Amount: `kits × outsourcePackFeeCentsPerKit` (see `src/data/events.ts`), whole cents; payable due date follows supplier terms like material AP.
+- **Inventory:** fees are **not** capitalized into WIP or finished goods (pure standard carrying value — **EX-002**).
+- **P&L (pre close-to-COGS snapshot):** `outsourcePackVariance` is a conversion variance (`VarianceId: outsourcePack` in `src/sim/statements.ts`); gross margin absorbs the fee; **not** `otherOperatingExpense`.
+- **Month-end:** `closeVariancesToCogs` nets `outsourcePackVariance` with the other variance accounts into `cogs`.
+- **Presentation:** operating profit for the same physical month is unchanged versus old OpEx treatment; gross margin is lower by the fee instead of operating expense higher.
 
 ---
 
@@ -256,7 +268,7 @@ Order in `closeMonth` (`src/sim/engine.ts`):
    - Split VOH spending vs efficiency
    - Close fixed overhead (spending, volume, clear control)
 3. **`pnlFromLedger`** — manufacturing P&L while variances are still open (`src/sim/statements.ts`).
-4. **`closeVariancesToCogs`** — net all eight variance accounts into `cogs`.
+4. **`closeVariancesToCogs`** — net all nine variance accounts into `cogs` (includes `outsourcePackVariance`).
 5. **`closeNominalToRetained`** — single journal closing revenue, sales returns, COGS, quality scrap loss, rent, other opex into `retainedEarnings`.
 
 **Rule:** Only one journal touches `retainedEarnings`: `"Close profit to retained earnings"`. Operating profit cents must equal signed retained earnings after close (`closeMonth` assert).
@@ -360,6 +372,7 @@ export const ROUNDING_RESIDUAL_ACCOUNTS: readonly AccountId[] = [
 |-----------|----------------|-----------------|
 | Ship: revenue at sell price; COGS and FG at standard; variances already in P&L/close | **Aligned** | Revenue on transfer of control (**ASC 606-10-25-30** et seq.); COGS at standard with variances closed — common manufacturing presentation. |
 | COGS at standard **pure** on shipment (`centPreservingLegs`) | **Aligned** | Separates standard COGS from variance lines — consistent with standard-cost income statement presentation. |
+| Outsource retail pack fee → `outsourcePackVariance`, close to COGS | **Partial** | Third-party conversion may be inventory cost or period expense under **ASC 330-10-30-1** depending on facts; game treats fee as **period conversion variance** not inventorialized — consistent with **EX-002** (pure standard inventory). LOCKED 2027-01-01. |
 | Customer return: `salesReturns`, AR reduction, `returnedGoodsInventory` at standard, COGS credit | **ACCEPTED DEVIATION** | Right of return: **ASC 606-10-55-22** to **55-29**; refund liability **606-10-32-10**; returns asset **606-10-55-27**. Game posts on arrival, not at sale — **EX-005**. |
 | Scrap returned kits: `qualityScrapLoss` vs returned goods inventory | **Partial** | Distinction between **revenue deduction** vs **inventory impairment** / scrap expense; game uses `qualityScrapLoss` — reasonable teaching simplification. |
 
@@ -383,7 +396,7 @@ Patrick-approved departures from GAAP. Gaps in analysis are **not** exceptions u
 | ID | Date decided | Decided by | What GAAP expects | What the game does instead | Why (gameplay) | Planned fix |
 |----|--------------|------------|-------------------|----------------------------|----------------|-------------|
 | **EX-001** | 2026-12-31 | Patrick | **ASC 330-10-30-12**: variances allocated so inventory and COGS approximate actual; **immaterial** differences may be expensed rather than inventorialized. Applied overhead at standard reconciles to units capitalized. | **Rounding residuals** (conversion/clear/payroll cent plugs) post only to `ROUNDING_RESIDUAL_ACCOUNTS`; absorption stays **standard × qty**; leftover **whole cents** hit period variance, not equity, RE, inventory, or applied/absorbed lines. (Separate `round` true-ups adjust raw/WIP **material** to standard — see standard cost section.) | Keep absorption identity **card × qty** for teaching and test determinism; whole-cent plugs are **immaterial** vs inventory balances. | **Planned fix:** [ROADMAP.md](../ROADMAP.md) **Later: GAAP inventory valuation** — optional proration of rounding to inventory if Patrick wants stricter GAAP presentation. |
-| **EX-002** | 2027-01-01 | Patrick | **ASC 330-10-30-12**: **significant** variances on ending inventory and purchase price variances should be **capitalized** so inventory and COGS approximate actual. | Inventory at **pure standard** (plus `round` material true-ups); **all** variances including **PPV** close to **COGS** at month-end (`closeVariancesToCOGS`). | Teaching simplification; clean rollforward and one variance close line on month review. | **Planned fix:** [ROADMAP.md](../ROADMAP.md) **Later: GAAP inventory valuation** (same pass as EX-001). |
+| **EX-002** | 2027-01-01 | Patrick | **ASC 330-10-30-12**: **significant** variances on ending inventory and purchase price variances should be **capitalized** so inventory and COGS approximate actual. | Inventory at **pure standard** (plus `round` material true-ups); **all** variances including **PPV** close to **COGS** at month-end (`closeVariancesToCogs`). | Teaching simplification; clean rollforward and one variance close line on month review. | **Planned fix:** [ROADMAP.md](../ROADMAP.md) **Later: GAAP inventory valuation** (same pass as EX-001). |
 | **EX-003** | 2027-01-01 | Patrick | **ASC 330-10-30-7**: distinguish **normal** vs **abnormal** spoilage; abnormal charged to period expense. | Floor scrap debits `materialUsageVariance`, credits WIP at standard material (`engine.ts` ~606–610). | Single **material usage** variance on month review, not separate spoilage buckets. | **Planned fix:** same **Later: GAAP inventory valuation** pass as EX-002. |
 | **EX-004** | 2027-01-01 | Patrick | **ASC 330-10-30-12**: rework costs often **capitalized** to inventory at actual or standard rework rates. | Rework labor debits `laborEfficiencyVariance`; finished goods at **full standard card** without second Apply conversion (`qualityReturns.ts` ~257–265). | Gameplay speed; tests lock behavior. | **Accepted for now** (`permanent` until a rework costing milestone). |
 | **EX-005** | 2027-01-01 | Patrick | **ASC 606-10-55-22** to **55-29** (right of return); refund liability **606-10-32-10**; returns asset **606-10-55-27** — constrain revenue and accrue return asset **at sale** when return is expected. | Full revenue at ship; **Customer sales return** when goods arrive (`qualityReturns.ts`). | Hidden ledger until management zoom; plain entries first. | **Revisit with management zoom** (expected-returns mechanics). |
@@ -392,9 +405,7 @@ Patrick-approved departures from GAAP. Gaps in analysis are **not** exceptions u
 
 Each row is **not** an approved exception. Promote to **Exceptions** after Patrick records a decision, or close the gap with a code fix.
 
-| Topic | What GAAP expects | What the game does | Notes |
-|-------|-------------------|--------------------|-------|
-| **Outsource pack fee classification** | Third-party conversion may be **inventory cost** (outside processing) or period expense depending on facts (**ASC 330-10-30-1**). | Flat fee debits `otherOperatingExpense`, credits `payables` (`events.ts` ~141–164). | **Decided 2027-01-01:** fix **in progress** (separate PR). |
+*(None pending.)*
 
 ---
 
@@ -506,7 +517,6 @@ These follow from code and tests but are **not** LOCKED in `docs/DECISIONS.md`. 
 | Ship COGS / FG relief via `centPreservingLegs` when unit sum cents ≠ sum of rounded lines | `src/sim/engine.ts` `shipDay` |
 | Inventory true-ups (`causeId` `round`) pair raw/WIP **material** with price or usage variance — not conversion cent plugs | `engine.ts` `trueUpRawInventory` ~1397–1414; WIP material ~633–636, ~689–692 |
 | P&L snapshot taken **before** variances close to COGS (`pnlFromLedger` then `closeVariancesToCogs`) | `src/sim/engine.ts` `closeMonth` |
-| `otherOperatingExpense` used for outsource pack fees | `src/sim/events.ts` ~141–164 |
 
 ---
 

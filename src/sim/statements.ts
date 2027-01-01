@@ -37,6 +37,7 @@ const VARIANCE_ACCOUNTS: readonly { id: VarianceId; account: AccountId }[] = [
   { id: "variableOhEfficiency", account: "variableOhEfficiencyVariance" },
   { id: "fixedOhSpending", account: "fixedOhSpendingVariance" },
   { id: "fixedOhVolume", account: "fixedOhVolumeVariance" },
+  { id: "outsourcePack", account: "outsourcePackVariance" },
 ];
 
 function accountCents(ledger: LedgerState, account: AccountId): Cents {
