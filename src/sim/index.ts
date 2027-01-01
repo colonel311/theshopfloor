@@ -97,6 +97,7 @@ export {
   weeklyZoomUnlocked,
   rollingAverageUnlockSatisfied,
   deriveBoardEarnedAtTierZero,
+  grandfatherBoardEarned,
   applyWeekCloseZoomProgress,
   resetPlaybackZoomForWeek,
   zoomInToFloor,

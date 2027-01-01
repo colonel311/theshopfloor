@@ -8,7 +8,7 @@ Short entries for builder-scope decisions not yet folded into ROADMAP. Ledger po
 
 ## v0.6 rolling scorecard unlock + kaizen targets (2027-01-01, Patrick)
 
-**Decided:** Week board access uses **`boardEarned`**: rolling gate on week close only (`applyWeekCloseZoomProgress`). Store bounded `recentWeekMetrics` (`scheduleRatio`, `scrapRate`). Defaults: **N = 6** closed weeks, **4** of those weeks must each beat current-tier targets, plus full-window averages (`SCORECARD_PROGRESSION_TUNING`). **`weeklyZoomUnlocked`** = `boardEarned` && shift lead && 2 habits; burnout unchanged. Earn bumps **tier once**; stricter bar applies to next earn after zoom-in (`boardEarned` cleared, tier kept). Rolling schedule ratio uses **made/due** capped at **120%** overdrive unless forge ships cap is on. Burnout scorecard stays main week-close rules. See `docs/ZOOM_PROGRESSION.md`.
+**Decided:** Week board access uses **`boardEarned`**: rolling gate on week close only (`applyWeekCloseZoomProgress`). Store bounded `recentWeekMetrics` (`scheduleRatio`, `scrapRate`). Defaults: **N = 6** closed weeks, **4** of those weeks must each beat current-tier targets, plus full-window averages (`SCORECARD_PROGRESSION_TUNING`). **`weeklyZoomUnlocked`** = `boardEarned` && shift lead && 2 habits; burnout unchanged. Earn bumps **tier once**; stricter bar applies to next earn after zoom-in (`boardEarned` cleared, tier kept). Rolling schedule ratio uses **made/due** capped at **120%** overdrive unless forge ships cap is on. Saves missing `boardEarned` **grandfather**: lead + 2 habits → `boardEarned` true at tier 0 (no six-week history). Burnout scorecard stays main week-close rules. See `docs/ZOOM_PROGRESSION.md`.
 
 ## v0.6 zoom morale, idle labor, habit recovery (2027-01-01, Patrick)
 

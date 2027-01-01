@@ -6,7 +6,7 @@ import { sanitizeHabitFlags } from "../data/systemHabits";
 import type { Clock, SimState, ZoomProgressState } from "./types";
 import type { WeekMetricSample } from "./weekScorecardMetrics";
 import { emptyCrewAbsentToday } from "./absenteeism";
-import { defaultZoomProgress, deriveBoardEarnedAtTierZero } from "./zoomProgress";
+import { defaultZoomProgress, grandfatherBoardEarned } from "./zoomProgress";
 
 export const SAVE_FORMAT_VERSION = 2 as const;
 
@@ -108,8 +108,12 @@ function coerceZoomProgress(value: unknown, clock: Clock): ZoomProgressState {
         ? true
         : row.boardEarned === false
           ? false
-          : deriveBoardEarnedAtTierZero(partial);
-    return { ...partial, boardEarned };
+          : grandfatherBoardEarned(partial);
+    return {
+      ...partial,
+      boardEarned,
+      scorecardTier: row.boardEarned === undefined ? 0 : partial.scorecardTier,
+    };
   }
   return defaultZoomProgress();
 }

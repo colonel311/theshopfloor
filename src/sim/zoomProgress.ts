@@ -260,6 +260,7 @@ export function zoomInToFloor(state: SimState): SimState {
       shiftLeadHiredDayNumber: null,
       playbackScene: "day",
       boardEarned: false,
+      recentWeekMetrics: [],
       floorBurnout: next.zoomProgress.floorBurnout || burnout,
     },
     crew: { ...next.crew, morale },
@@ -294,6 +295,14 @@ export function resetPlaybackZoomForWeek(state: SimState): SimState {
 
 function lastHrCause(state: SimState): string | null {
   return state.actors.find((item) => item.id === "hr")?.lastDecisionId ?? null;
+}
+
+/** Older saves missing `boardEarned`: keep week board when lead + habits already met (tier 0). */
+export function grandfatherBoardEarned(progress: ZoomProgressState): boolean {
+  return (
+    progress.shiftLeadHired &&
+    habitCount(progress) >= HABITS_REQUIRED_FOR_WEEKLY_ZOOM
+  );
 }
 
 export { rollingAverageUnlockSatisfied, deriveBoardEarnedAtTierZero } from "./weekScorecardMetrics";
