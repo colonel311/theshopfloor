@@ -144,6 +144,8 @@ export interface ZoomProgressState {
   readonly shiftLeadHiredDayNumber: number | null;
   readonly habits: Readonly<Partial<Record<SystemHabitId, true>>>;
   readonly playbackScene: PlaybackZoomScene;
+  /** Stuck on floor playback until a mostly-green performance week clears it. */
+  readonly floorBurnout: boolean;
 }
 
 export interface CrewState {
@@ -390,4 +392,5 @@ export interface SimState {
   readonly secondKitResponseOverride: SecondKitResponseId | null;
   readonly qualityReturnsResponseOverride: QualityReturnsResponseId | null;
   readonly zoomProgress: ZoomProgressState;
+  readonly crewAbsentToday: import("./absenteeism").CrewAbsentToday;
 }

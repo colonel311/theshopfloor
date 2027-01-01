@@ -27,6 +27,7 @@ interface ZoomProgressState {
   shiftLeadHiredDayNumber: number | null;
   habits: Partial<Record<SystemHabitId, true>>;
   playbackScene: PlaybackZoomScene;
+  floorBurnout: boolean;
 }
 ```
 
@@ -40,7 +41,7 @@ Progression is **investments + hire**, not per-operator skill XP:
 |----------------------|-------------------------|------------------------|
 | `investSystemHabit(id)` | Cash OpEx when `cashCents` > 0; abnormal idle → LE variance; morale −`moraleCost` | Throughput via morale only |
 | `hireShiftLead()` | Same | Same |
-| `zoomInToFloor()` | `zoomInSeveranceCents(state)` → severance expense; removes lead; abnormal idle; morale −6 | Pace/morale; board locked until rehire |
+| `zoomInToFloor()` | Severance; removes lead; mostly-red week → `floorBurnout` (blocks zoom out); abnormal idle; morale −6 | Pace/morale; board locked until rehire |
 
 **Morale:** `moraleThroughputMultiplier` (max **−5%** kits at morale 0). Daily recovery **+2** toward 100, **+0.5** per habit when below baseline (`applyDailyMoraleRecovery` each day).
 

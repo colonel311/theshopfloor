@@ -12,7 +12,9 @@ Short entries for builder-scope decisions not yet folded into ROADMAP. Ledger po
 
 **Decided:** Zoom-in = career step back — pays shift-lead **severance**, removes the lead, player must **rehire** at week start to unlock the board again. Severance cash = **shift-lead weekly pay × (2 + full game months of tenure)**, **capped at 26 weeks** total. One game month = one year of service. Weekly pay = regular week at industry labor rate (`shiftLeadWeeklyPayCents`). Integer cent math with existing ledger rounding; **no equity plug**. Post **Dr `severanceExpense`, Cr `cash`**. Track **`shiftLeadHiredMonthIndex`** and **`shiftLeadHiredDayNumber`** on hire/rehire; clear on zoom-in removal. Saves without tenure fields default hire month/day to the save clock when a lead exists.
 
-**Open:** Performance **burnout** blocking zoom-out after a bad scorecard; **absenteeism** vs morale on the day timeline.
+## v0.6 floor burnout and absenteeism (2027-01-01, Patrick)
+
+**Decided:** Weekly **performance** scorecard at zoom-in (schedule pace + scrap rate; red/green only). Zoom-in on a **mostly red** week sets **`floorBurnout`**, blocking **zoom out** until a **mostly green** week closes (`weekScorecardFromWeekClose` on `finishWeek`). Not read from morale directly. **Absenteeism:** deterministic seeded daily call-out chance rises as morale falls (zero at baseline morale); unpaid — fewer hands via `effectiveCrewAvailability`. `DayTimeline` exposes `crewAbsentMold`, `crewAbsentPack`, `crewPresentMold`, `crewPresentPack`. Tunables: `WEEK_SCORECARD_TUNING`, `ABSENTEEISM_TUNING`.
 
 ## GAAP gameplay exceptions EX-002–EX-005 (2027-01-01, Patrick)
 

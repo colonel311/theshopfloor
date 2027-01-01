@@ -134,6 +134,7 @@ function zoomProgressInputsAllowed(
   if (input === "zoom.zoomOut") {
     return (
       weeklyZoomUnlocked(state.zoomProgress) &&
+      !state.zoomProgress.floorBurnout &&
       state.zoomProgress.playbackScene === "day" &&
       scene === "day"
     );

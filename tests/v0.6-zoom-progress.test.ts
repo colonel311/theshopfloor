@@ -118,6 +118,7 @@ describe("v0.6 zoom progression", () => {
         shiftLeadHiredDayNumber: null,
         habits: { "not-a-real-habit": true, "standard-work": true },
         playbackScene: "week",
+        floorBurnout: false,
       },
     } as Parameters<typeof deserializeSimState>[0]);
     expect(weeklyZoomUnlocked(restored.zoomProgress)).toBe(false);

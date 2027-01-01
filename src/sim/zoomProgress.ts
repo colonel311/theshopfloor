@@ -11,6 +11,7 @@ import { asCents, centsToUnits } from "./money";
 import { ZOOM_PROGRESSION_COSTS } from "./moraleEffects";
 import { zoomInSeveranceCents } from "./zoomInPenalty";
 import { clampMoraleScore } from "./overtimeMorale";
+import { isMostlyRed, weekPerformanceScorecard } from "./weekScorecard";
 import type { SimState, ZoomProgressState } from "./types";
 
 export function defaultZoomProgress(): ZoomProgressState {
@@ -20,6 +21,7 @@ export function defaultZoomProgress(): ZoomProgressState {
     shiftLeadHiredDayNumber: null,
     habits: {},
     playbackScene: "week",
+    floorBurnout: false,
   };
 }
 
@@ -44,6 +46,8 @@ export function projectZoomProgress(state: SimState) {
       : 0,
     systemsBlocked: state.starvation.systemsBlocked,
     habitIds: Object.keys(progress.habits) as SystemHabitId[],
+    floorBurnout: progress.floorBurnout,
+    weekPerformanceScorecard: weekPerformanceScorecard(state),
   };
 }
 
@@ -160,6 +164,8 @@ export function zoomInToFloor(state: SimState): SimState {
   const idleMinutes = ZOOM_PROGRESSION_COSTS.zoomInIdleMinutes;
   let next = postSeveranceSpend(state, severanceCents, "zoom-in-severance");
   const morale = clampMoraleScore(next.crew.morale - moraleHit);
+  const scorecard = weekPerformanceScorecard(state);
+  const burnout = isMostlyRed(scorecard);
   next = {
     ...next,
     zoomProgress: {
@@ -168,6 +174,7 @@ export function zoomInToFloor(state: SimState): SimState {
       shiftLeadHiredMonthIndex: null,
       shiftLeadHiredDayNumber: null,
       playbackScene: "day",
+      floorBurnout: next.zoomProgress.floorBurnout || burnout,
     },
     crew: { ...next.crew, morale },
   };
@@ -178,6 +185,9 @@ export function zoomInToFloor(state: SimState): SimState {
 export function zoomOutToBoard(state: SimState): SimState {
   if (!weeklyZoomUnlocked(state.zoomProgress)) {
     throw new Error("Weekly zoom is not unlocked");
+  }
+  if (state.zoomProgress.floorBurnout) {
+    throw new Error("Floor burnout blocks zoom out until the week recovers");
   }
   if (state.zoomProgress.playbackScene === "week") {
     return state;

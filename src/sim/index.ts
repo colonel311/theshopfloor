@@ -104,6 +104,20 @@ export {
 } from "./moraleEffects";
 export { postAbnormalIdleLaborMinutes } from "./abnormalIdleLabor";
 export {
+  ABSENTEEISM_TUNING,
+  emptyCrewAbsentToday,
+  presentCrewAtMold,
+  presentCrewAtPack,
+  rollCrewAbsenteeism,
+} from "./absenteeism";
+export {
+  WEEK_SCORECARD_TUNING,
+  isMostlyGreen,
+  isMostlyRed,
+  weekPerformanceScorecard,
+  weekScorecardFromWeekClose,
+} from "./weekScorecard";
+export {
   SEVERANCE_BASE_WEEKS,
   SEVERANCE_MAX_WEEKS,
   severanceWeeksForTenure,

@@ -3,6 +3,7 @@ import { asCents, asUnits } from "./money";
 import type { GamePhase } from "./scene";
 import { sanitizeHabitFlags } from "../data/systemHabits";
 import type { Clock, SimState, ZoomProgressState } from "./types";
+import { emptyCrewAbsentToday } from "./absenteeism";
 import { defaultZoomProgress } from "./zoomProgress";
 
 export const SAVE_FORMAT_VERSION = 1 as const;
@@ -50,6 +51,7 @@ function coerceZoomProgress(value: unknown, clock: Clock): ZoomProgressState {
         ? (row.habits as ZoomProgressState["habits"])
         : {};
     const playbackScene = row.playbackScene === "week" ? "week" : "day";
+    const floorBurnout = row.floorBurnout === true;
     const shiftLeadHired = row.shiftLeadHired === true;
     let shiftLeadHiredMonthIndex: number | null = null;
     let shiftLeadHiredDayNumber: number | null = null;
@@ -69,6 +71,7 @@ function coerceZoomProgress(value: unknown, clock: Clock): ZoomProgressState {
       shiftLeadHiredDayNumber,
       habits: sanitizeHabitFlags(rawHabits),
       playbackScene,
+      floorBurnout,
     };
   }
   return defaultZoomProgress();
@@ -82,6 +85,7 @@ export function deserializeSimState(snapshot: PersistedSimV1): SimState {
     ...rest,
     industry: industryForId(industryId),
     zoomProgress: coerceZoomProgress(rawZoom, rest.clock),
+    crewAbsentToday: emptyCrewAbsentToday(),
     lastDayTimeline: null,
     cashCents: asCents(rest.cashCents),
     opening: {

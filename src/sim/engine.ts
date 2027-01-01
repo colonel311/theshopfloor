@@ -78,7 +78,9 @@ import {
 } from "./player";
 import { changeoverMinutes, closeWeek, weekDue } from "./schedule";
 import { deriveStarvation } from "./starvation";
+import { emptyCrewAbsentToday, rollCrewAbsenteeism } from "./absenteeism";
 import { applyDailyMoraleRecovery } from "./moraleEffects";
+import { isMostlyGreen, weekScorecardFromWeekClose } from "./weekScorecard";
 import { moraleThroughputMultiplier } from "./moraleEffects";
 import { defaultZoomProgress, habitCount, resetPlaybackZoomForWeek } from "./zoomProgress";
 import {
@@ -224,6 +226,7 @@ export function createSim(
     secondKitResponseOverride: options.secondKitResponseOverride ?? null,
     qualityReturnsResponseOverride: options.qualityReturnsResponseOverride ?? null,
     zoomProgress: defaultZoomProgress(),
+    crewAbsentToday: emptyCrewAbsentToday(),
   };
   return startWeek(state);
 }
@@ -263,6 +266,7 @@ export function advanceDay(state: SimState): SimState {
   }
   next = receiveDeliveries(next);
   next = processQualityDay(next);
+  next = rollCrewAbsenteeism(next);
   next = produceDay(next);
   next = collectReceivables(next);
   if (next.clock.dayIndex === next.industry.calendar.daysPerWeek - 1) {
@@ -1109,11 +1113,20 @@ function finishWeek(state: SimState): SimState {
     backlogOut: state.weekDue - state.weekShipped,
     bankedKits: state.inventory.finishedKits,
   };
-  const closed = {
+  let closed: SimState = {
     ...state,
     backlog: recorded.backlogOut,
     weekResults: [...state.weekResults, recorded],
   };
+  if (
+    closed.zoomProgress.floorBurnout &&
+    isMostlyGreen(weekScorecardFromWeekClose(recorded))
+  ) {
+    closed = {
+      ...closed,
+      zoomProgress: { ...closed.zoomProgress, floorBurnout: false },
+    };
+  }
   return processWeekEndOvertime(closed);
 }
 
@@ -1478,10 +1491,13 @@ function inboundGrams(state: SimState): number {
 
 function dayTimelineContext(state: SimState): import("./dayTimeline").DayTimelineBuildContext {
   const kit = kitById(state.industry, state.productionRun.kitId);
+  const absent = state.crewAbsentToday;
   return {
     crewAssigned: state.crew.assigned,
-    crewAtMold: state.crew.atMold,
-    crewAtPack: state.crew.atPack,
+    crewAtMold: Math.max(0, state.crew.atMold - absent.mold),
+    crewAtPack: Math.max(0, state.crew.atPack - absent.pack),
+    crewAbsentMold: absent.mold,
+    crewAbsentPack: absent.pack,
     packLaborEnforced: packLaborEnforced(state),
     packMinutesPerKit: packLaborMinutesPerKit(state, kit),
   };

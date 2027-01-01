@@ -129,6 +129,7 @@ describe("shift lead severance (2 weeks + tenure)", () => {
         shiftLeadHiredDayNumber: null,
         habits: {},
         playbackScene: "day",
+        floorBurnout: false,
       },
     } as Parameters<typeof deserializeSimState>[0]);
     expect(restored.zoomProgress.shiftLeadHiredMonthIndex).toBe(3);

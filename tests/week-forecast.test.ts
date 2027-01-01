@@ -28,7 +28,7 @@ export const MEASURED_FORECAST_ERROR = {
   shippedPctOfDue: 0.0075,
   madeKits: 7,
   madePctOfDue: 0.013333333333333334,
-  scrapKits: 9,
+  scrapKits: 10,
   scrapPctOfDue: 0.018,
 } as const;
 
