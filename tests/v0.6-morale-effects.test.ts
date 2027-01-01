@@ -9,6 +9,7 @@ import {
   journalImbalance,
   moraleThroughputMultiplier,
   MORALE_EFFECTS,
+  ZOOM_PROGRESSION_COSTS,
   persistGameThroughJson,
   setPendingCrewAtMold,
   simulateMonth,
@@ -55,8 +56,8 @@ describe("v0.6 morale and abnormal idle", () => {
     expect(dailyMoraleRecoveryDelta(70, 2)).toBeGreaterThan(dailyMoraleRecoveryDelta(70, 0));
   });
 
-  it("sweeps abnormal idle LE to COGS and lowers OP by idle cents", () => {
-    const seed = 38;
+  it("sweeps zoom-in idle LE to COGS and lowers OP by idle cents plus severance", () => {
+    const seed = 8;
     const runMonth = (start: ReturnType<typeof createSim>) => {
       let next = start;
       const days =
@@ -66,20 +67,24 @@ describe("v0.6 morale and abnormal idle", () => {
       }
       return next;
     };
-    const bare = crewReady(createSim(seed, "schedule-true"));
-    const withIdle = investSystemHabit(bare, "standard-work");
+    const bare = crewReady(unlockedBoard(createSim(seed, "schedule-true")));
+    let zoomMonth = crewReady(unlockedBoard(createSim(seed, "schedule-true")));
+    zoomMonth = advanceDay(zoomMonth);
+    const severance = zoomInSeveranceCents(zoomMonth);
     const idleCents = unitsToCents(
-      laborUnits(6 * 60, bare.industry.standards.laborRateCentsPerHour),
+      laborUnits(
+        ZOOM_PROGRESSION_COSTS.zoomInIdleMinutes,
+        zoomMonth.industry.standards.laborRateCentsPerHour,
+      ),
     );
+    zoomMonth = zoomInToFloor(zoomMonth);
     const closedBare = runMonth(bare);
-    const closedHabit = runMonth(withIdle);
-    expect(unitsToCents(balances(closedHabit.ledger).laborEfficiencyVariance)).toBe(0);
+    const closedZoom = runMonth(zoomMonth);
+    expect(unitsToCents(balances(closedZoom.ledger).laborEfficiencyVariance)).toBe(0);
     const opDiff =
       closedBare.monthClose!.pnl.operatingProfitCents -
-      closedHabit.monthClose!.pnl.operatingProfitCents;
-    expect(opDiff).toBeGreaterThanOrEqual(idleCents - 80);
-    expect(opDiff).toBeLessThanOrEqual(idleCents);
-    expect(unitsToCents(balances(withIdle.ledger).laborEfficiencyVariance)).toBe(idleCents);
+      closedZoom.monthClose!.pnl.operatingProfitCents;
+    expect(opDiff).toBe(severance + idleCents);
   });
 
   it("posts zoom-in idle to labor efficiency variance and severance to cash", () => {

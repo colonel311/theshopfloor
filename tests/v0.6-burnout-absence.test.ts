@@ -20,6 +20,7 @@ import {
   applyWeekPlan,
 } from "../src/sim";
 import { rollCrewAbsenteeism } from "../src/sim/absenteeism";
+import { packLaborMinutesPool } from "../src/sim/events";
 import {
   isMostlyGreen,
   isMostlyRed,
@@ -99,6 +100,17 @@ describe("v0.6 burnout and absenteeism", () => {
       totalAbsent += state.crewAbsentToday.mold + state.crewAbsentToday.pack;
     }
     expect(totalAbsent).toBeGreaterThan(0);
+  });
+
+  it("reduces pack labor pool by one regular day when one packer is absent", () => {
+    const state = commitPendingCrewAtRunWeek(setPendingCrewAtMold(createSim(2, "schedule-true"), 2));
+    expect(state.crew.atPack).toBeGreaterThanOrEqual(2);
+    const fullPool = packLaborMinutesPool(state);
+    const oneAbsent = packLaborMinutesPool({
+      ...state,
+      crewAbsentToday: { mold: 0, pack: 1 },
+    });
+    expect(fullPool - oneAbsent).toBe(state.industry.calendar.regularMinutesPerDay);
   });
 
   it("exposes absent and present crew on the day timeline", () => {

@@ -6,7 +6,7 @@ Short entries for builder-scope decisions not yet folded into ROADMAP. Ledger po
 
 **Decided:** Low crew morale applies a small deterministic throughput penalty (up to **5%** loss at morale 0; linear; see `MORALE_EFFECTS` / `moraleThroughputMultiplier`). Morale recovers toward baseline **2** points per day plus **0.5** per adopted system habit when below 100, **skipped on days in weeks with committed overtime**. System/habit/shift-lead/zoom-in crew idle minutes post as **abnormal idle** — Dr `laborEfficiencyVariance`, Cr `accruedPayroll` at standard rate (`postAbnormalIdleLaborMinutes`).
 
-**Not decided (HOLD):** Escalating zoom-in fees per week; `zoomInsThisWeek` counter.
+**Superseded (2027-01-01):** Escalating zoom-in cash fees per week and `zoomInsThisWeek` — replaced by **shift-lead severance** ([v0.6 zoom-in severance and tenure](#v0-6-zoom-in-severance-and-tenure-2027-01-01-patrick)).
 
 ## v0.6 zoom-in severance and tenure (2027-01-01, Patrick)
 
