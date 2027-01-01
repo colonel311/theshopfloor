@@ -21,6 +21,11 @@ type SystemHabitId =
   | "cross-training"
   | "preventive-maintenance";
 
+interface WeekMetricSample {
+  scheduleRatio: number; // made/due at week close when overdrive on (see below)
+  scrapRate: number;     // scrapKits / madeKits at week close (0 if made is 0)
+}
+
 interface ZoomProgressState {
   shiftLeadHired: boolean;
   shiftLeadHiredMonthIndex: number | null;
@@ -28,51 +33,91 @@ interface ZoomProgressState {
   habits: Partial<Record<SystemHabitId, true>>;
   playbackScene: PlaybackZoomScene;
   floorBurnout: boolean;
+  recentWeekMetrics: WeekMetricSample[]; // bounded to rolling window N
+  scorecardTier: number;
+  boardEarned: boolean;
 }
 ```
 
-Defaults via `defaultZoomProgress()`. Persisted in save v1 on `sim.zoomProgress`. Loads without `zoomProgress` get defaults (pre-v0.6 saves).
+Defaults via `defaultZoomProgress()` (`recentWeekMetrics: []`, `scorecardTier: 0`, `boardEarned: false`). Persisted in save v1/v2 on `sim.zoomProgress`.
+
+### Grandfathering older saves
+
+If `boardEarned` is missing: **`boardEarned = shiftLeadHired && habitCount >= 2`**, **`scorecardTier = 0`**. No rolling history required. **`floorBurnout`** still blocks the board via `boardSceneAllowed`. Explicit `boardEarned: false` stays false.
+
+## Earned board gate
+
+- **Per-week samples:** on each week close (`finishWeek`), append `weekCloseMetrics(recorded)` to `recentWeekMetrics`, drop oldest past **N** (forge default **6**, `SCORECARD_PROGRESSION_TUNING.rollingWindowWeeks`).
+- **Promotion (sole path, week close only):** if `!boardEarned` and rolling gate passes for **`scorecardTargetsForTier(scorecardTier)`**:
+  - set `boardEarned = true`
+  - `scorecardTier = min(tier + 1, max tier)`
+- Stricter targets apply to the **next** earn only. Averages dipping later **does not** revoke `boardEarned`.
+- **`weeklyZoomUnlocked`** = `boardEarned && shiftLeadHired && habitCount >= 2`.
+- **`boardSceneAllowed`** = `weeklyZoomUnlocked && !floorBurnout` (#34). All routes (new week, hire, habit, week-plan, manual zoom) use this guard; **none** change `scorecardTier` except week-close earn.
+- **`zoomOutToBoard`** only flips `playbackScene` to `week` when already unlocked; it does **not** promote tier.
+- **`zoomInToFloor`** sets `boardEarned = false`, clears `recentWeekMetrics` (tier kept). Re-earn needs **six fresh closed weeks** in the new window at the **current** (stricter) tier bar before `boardEarned` flips again.
+
+### Rolling gate (earn only)
+
+Requires **N = 6** stored weeks, **`minWeeksAboveTarget` = 4**:
+
+- `avg(scheduleRatio) >= tier.schedulePaceFactor`
+- `avg(scrapRate) <= tier.maxScrapRate`
+- at least **4** of those **6** closed weeks must each beat the same tier row
+
+Rolling schedule ratio defaults to **made/due** capped at **120%** (`overdriveCapPct`). Optional forge toggle uses **shipped/due** instead (overdrive cap off).
+
+Burnout / mid-week reds use `WEEK_SCORECARD_TUNING` only; **tier rows apply only to rolling earn**, not burnout.
+
+## Scorecard targets by tier (kaizen ratchet)
+
+All numeric thresholds live in **one table** — `SCORECARD_TARGET_ROWS` in `src/data/scorecardTargets.ts`. Tier rows gate **unlock/earn averages only**, not burnout scorecard lines.
+
+```ts
+interface ScorecardTargetRow {
+  readonly schedulePaceFactor: number;
+  readonly maxScrapRate: number;
+}
+```
+
+Forge toggles in `SCORECARD_PROGRESSION_TUNING`: `rollingWindowWeeks`, `minWeeksAboveTarget`, shipped-vs-made schedule mode, `overdriveCapPct` (default **120**).
 
 ## Crew / system progression (not RPG XP)
 
-Progression is **investments + hire**, not per-operator skill XP:
-
-| Cause (player action) | Posted / tracked effect | Floor-visible symptom |
-|----------------------|-------------------------|------------------------|
-| `investSystemHabit(id)` | Cash OpEx when `cashCents` > 0; abnormal idle → LE variance; morale −`moraleCost` | Throughput via morale only |
-| `hireShiftLead()` | Same | Same |
-| `zoomInToFloor()` | Severance; removes lead; mostly-red week → `floorBurnout` (blocks zoom out); abnormal idle; morale −6 | Pace/morale; board locked until rehire |
-
-**Morale:** `moraleThroughputMultiplier` (max **−5%** kits at morale 0). Daily recovery **+2** toward 100, **+0.5** per habit when below baseline (`applyDailyMoraleRecovery` each day).
-
-Habits gate zoom and speed morale recovery; they do not buff throughput directly.
-
-**Unlock rule:** `weeklyZoomUnlocked` = `shiftLeadHired` && `habitCount >= HABITS_REQUIRED_FOR_WEEKLY_ZOOM` (2). Data in `src/data/systemHabits.ts`.
-
-Habits do **not** buff throughput in this slice; they only gate zoom and spend resources (slow-burn metrics via morale and idle time).
+| Cause | Effect |
+|------|--------|
+| `investSystemHabit` / `hireShiftLead` | Cash, idle, morale; may widen playback scene when board already earned |
+| Week close | Append rolling metrics; optional earn + tier bump |
+| `zoomInToFloor` | Severance, remove lead, `boardEarned = false`, clears `recentWeekMetrics`; re-earn needs six fresh weeks at current tier; possible `floorBurnout` |
 
 ## Sim location
 
-- `src/data/systemHabits.ts` — habit and shift-lead costs
-- `src/sim/zoomProgress.ts` — invest, hire, zoom in/out, projections, week reset
-- `src/sim/moraleEffects.ts`, `src/sim/abnormalIdleLabor.ts`, `src/sim/zoomInPenalty.ts` — morale, idle posting, severance formula
-- `src/sim/scene.ts` — scene + `PlayerInputId` gating with `zoomSceneForPhase(phase, progress?)`
-- `src/sim/engine.ts` — `createSim` init; `resetPlaybackZoomForWeek` in `startWeek`
+- `src/data/scorecardTargets.ts` — rolling window N, per-tier rows, overdrive cap
+- `src/sim/weekScorecardMetrics.ts` — samples, averages, unlock check
+- `src/sim/weekScorecard.ts` — red/green burnout lines from `WEEK_SCORECARD_TUNING` (not tier rows)
+- `src/sim/zoomProgress.ts` — invest, hire, zoom, `applyWeekCloseZoomProgress`, `grandfatherBoardEarned`
+- `src/sim/engine.ts` — `finishWeek` calls `applyWeekCloseZoomProgress`
+- `src/sim/scene.ts` — `zoomSceneForPhase` respects `weeklyZoomUnlocked` / burnout
 
-`zoomSceneForPhase(phase)` without `progress` treats weekly zoom as unlocked (headless golden month and legacy tests).
+`zoomSceneForPhase(phase)` without `progress` treats weekly zoom as unlocked (headless golden month).
 
 ## Save / seed impact
 
-- New field on every new game; headless `simulateMonth` never touches zoom APIs → **golden seed 21 unchanged**.
-- Player-driven invests/zoom-in change cash, morale, idle actuals, and ledger journals deterministically from seed + action order.
+Headless `simulateMonth` never touches zoom APIs → **golden seed 21 unchanged**.
 
-## Ledger (same PR as postings)
+## Kiln hooks
 
-Dr `otherOperatingExpense`, Cr `cash` for paid habits and shift-lead hire fee. Zoom-in: Dr `severanceExpense`, Cr `cash` (`zoomInSeveranceCents`). Abnormal idle: Dr `laborEfficiencyVariance`, Cr `accruedPayroll`. See `docs/ACCOUNTING_RULES.md`.
+`projectZoomProgress(state)` fields:
 
-## Kiln hooks (DOM ids only)
+- `shiftLeadHired`, `habitCount`, `habitsRequired`, `habitIds`
+- `boardEarned`, `weeklyZoomUnlocked`, `playbackScene`
+- `floorBurnout`, `systemsBlocked`
+- `rollingWeeksCounted`, `rollingWeeksRequired`
+- `rollingAverages` (`scheduleRatio`, `scrapRate`, `weeksCounted`) or null
+- `rollingWeeksAboveTarget`, `rollingWeeksAboveTargetRequired`
+- `rollingAverageUnlockSatisfied`
+- `scorecardTier`, `scorecardTargets` (`schedulePaceFactor`, `maxScrapRate`)
+- `nextZoomInSeveranceCents`
+- `weekPerformanceScorecard` (mid-week burnout lines)
 
-- `#zoom-progress-debug` — bare debug readout (systems PR)
-- `#zoom-progress-panel` — reserved for Kiln
-- `projectZoomProgress(state)`, `weeklyZoomUnlocked`, `boardSceneAllowed`, scene model `allowedInputs` for `zoom.*`
-- `DayTimeline` crew fields for Kiln: **`crewAbsentMold`**, **`crewAbsentPack`**, **`crewPresentMold`**, **`crewPresentPack`** (plus `crewAtMold` / `crewAtPack` as present hands)
+`#zoom-progress-debug` — bare readout with earned flag, rolling avgs vs targets, weeks-above count.

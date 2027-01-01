@@ -1,4 +1,5 @@
 import type { SystemHabitId } from "../data/systemHabits";
+import type { WeekMetricSample } from "./weekScorecardMetrics";
 import type {
   PackagingResponseId,
   QualityReturnsResponseId,
@@ -146,6 +147,12 @@ export interface ZoomProgressState {
   readonly playbackScene: PlaybackZoomScene;
   /** Stuck on floor playback until a mostly-green performance week clears it. */
   readonly floorBurnout: boolean;
+  /** Last N closed-week metric samples for rolling unlock (bounded in data tuning). */
+  readonly recentWeekMetrics: readonly WeekMetricSample[];
+  /** Kaizen tier into `SCORECARD_TARGET_ROWS`. */
+  readonly scorecardTier: number;
+  /** Week-board access earned via rolling promotion; zoom-in clears until re-earned. */
+  readonly boardEarned: boolean;
 }
 
 export interface CrewState {

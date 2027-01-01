@@ -26,12 +26,20 @@ import {
   weekPerformanceScorecard,
   weekScorecardFromWeekClose,
 } from "../src/sim/weekScorecard";
+import type { SimState } from "../src/sim";
 
-function unlockedBoard(state: ReturnType<typeof createSim>) {
+function unlockedBoard(state: ReturnType<typeof createSim>): SimState {
   let next = hireShiftLead(state);
   next = investSystemHabit(next, "standard-work");
   next = investSystemHabit(next, "visual-board");
-  return next;
+  return {
+    ...next,
+    zoomProgress: {
+      ...next.zoomProgress,
+      boardEarned: true,
+      playbackScene: "week",
+    },
+  };
 }
 
 function weekPlanLowOutput(state: ReturnType<typeof createSim>) {
@@ -62,7 +70,7 @@ function commitGreenRecoveryWeek(state: ReturnType<typeof createSim>) {
   let next = weekPlanMostlyGreenClose(state);
   next = setPendingOvertimeWeeks(next, 1, 600);
   next = commitPendingOvertimeAtRunWeek(next);
-  next = commitPendingCrewAtRunWeek(setPendingCrewAtMold(next, 4));
+  next = commitPendingCrewAtRunWeek(setPendingCrewAtMold(next, 3));
   for (let d = 0; d < next.industry.calendar.daysPerWeek; d += 1) {
     next = advanceDay(next);
   }
@@ -144,7 +152,9 @@ describe("v0.6 burnout and absenteeism", () => {
     }
     expect(closedGreen).toBe(true);
     expect(state.zoomProgress.floorBurnout).toBe(false);
-    expect(boardSceneAllowed(state.zoomProgress)).toBe(true);
+    // Zoom-in burnout cleared boardEarned; scene stays floor until re-earn even when burnout lifts.
+    expect(state.zoomProgress.boardEarned).toBe(false);
+    expect(boardSceneAllowed(state.zoomProgress)).toBe(false);
   });
 
   it("keeps floor scene after rehire while burned out", () => {

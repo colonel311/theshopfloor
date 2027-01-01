@@ -1,5 +1,11 @@
 import { isMonthReviewPending } from "./calendar";
 import {
+  maxScorecardTier,
+  SCORECARD_PROGRESSION_TUNING,
+  SCORECARD_ROLLING_WINDOW_WEEKS,
+  scorecardTargetsForTier,
+} from "../data/scorecardTargets";
+import {
   HABITS_REQUIRED_FOR_WEEKLY_ZOOM,
   SHIFT_LEAD_HIRE,
   type SystemHabitId,
@@ -12,8 +18,15 @@ import { asCents, centsToUnits } from "./money";
 import { ZOOM_PROGRESSION_COSTS } from "./moraleEffects";
 import { zoomInSeveranceCents } from "./zoomInPenalty";
 import { clampMoraleScore } from "./overtimeMorale";
+import {
+  appendWeekMetricHistory,
+  countWeeksAboveTarget,
+  rollingAverageUnlockSatisfied,
+  rollingMetricAverages,
+  weekCloseMetrics,
+} from "./weekScorecardMetrics";
 import { isMostlyRed, weekPerformanceScorecard } from "./weekScorecard";
-import type { SimState, ZoomProgressState } from "./types";
+import type { SimState, WeekResult, ZoomProgressState } from "./types";
 
 export function defaultZoomProgress(): ZoomProgressState {
   return {
@@ -21,8 +34,11 @@ export function defaultZoomProgress(): ZoomProgressState {
     shiftLeadHiredMonthIndex: null,
     shiftLeadHiredDayNumber: null,
     habits: {},
-    playbackScene: "week",
+    playbackScene: "day",
     floorBurnout: false,
+    recentWeekMetrics: [],
+    scorecardTier: 0,
+    boardEarned: false,
   };
 }
 
@@ -31,7 +47,11 @@ export function habitCount(progress: ZoomProgressState): number {
 }
 
 export function weeklyZoomUnlocked(progress: ZoomProgressState): boolean {
-  return progress.shiftLeadHired && habitCount(progress) >= HABITS_REQUIRED_FOR_WEEKLY_ZOOM;
+  return (
+    progress.boardEarned &&
+    progress.shiftLeadHired &&
+    habitCount(progress) >= HABITS_REQUIRED_FOR_WEEKLY_ZOOM
+  );
 }
 
 /** Single guard — every path to the week board must respect this. */
@@ -42,7 +62,7 @@ export function boardSceneAllowed(progress: ZoomProgressState): boolean {
 export function effectivePlaybackScene(
   progress: ZoomProgressState,
 ): ZoomProgressState["playbackScene"] {
-  if (progress.floorBurnout) {
+  if (progress.floorBurnout || !weeklyZoomUnlocked(progress)) {
     return "day";
   }
   return progress.playbackScene;
@@ -60,11 +80,14 @@ function playbackSceneAfterUnlock(progress: ZoomProgressState): ZoomProgressStat
 
 export function projectZoomProgress(state: SimState) {
   const progress = state.zoomProgress;
+  const rolling = rollingMetricAverages(progress.recentWeekMetrics);
+  const targets = scorecardTargetsForTier(progress.scorecardTier);
   return {
     shiftLeadHired: progress.shiftLeadHired,
     habitCount: habitCount(progress),
     habitsRequired: HABITS_REQUIRED_FOR_WEEKLY_ZOOM,
     weeklyZoomUnlocked: weeklyZoomUnlocked(progress),
+    boardEarned: progress.boardEarned,
     playbackScene: effectivePlaybackScene(progress),
     nextZoomInSeveranceCents: weeklyZoomUnlocked(progress)
       ? zoomInSeveranceCents(state)
@@ -72,8 +95,38 @@ export function projectZoomProgress(state: SimState) {
     systemsBlocked: state.starvation.systemsBlocked,
     habitIds: Object.keys(progress.habits) as SystemHabitId[],
     floorBurnout: progress.floorBurnout,
+    rollingWeeksCounted: progress.recentWeekMetrics.length,
+    rollingWeeksRequired: SCORECARD_ROLLING_WINDOW_WEEKS,
+    rollingAverages: rolling,
+    scorecardTier: progress.scorecardTier,
+    scorecardTargets: targets,
+    rollingAverageUnlockSatisfied: rollingAverageUnlockSatisfied(progress),
+    rollingWeeksAboveTarget: countWeeksAboveTarget(progress.recentWeekMetrics, progress.scorecardTier),
+    rollingWeeksAboveTargetRequired: SCORECARD_PROGRESSION_TUNING.minWeeksAboveTarget,
     weekPerformanceScorecard: weekPerformanceScorecard(state),
   };
+}
+
+/**
+ * Week close: append metrics; sole promotion path — earn board + bump tier when rolling beats current tier.
+ */
+export function applyWeekCloseZoomProgress(
+  progress: ZoomProgressState,
+  recorded: WeekResult,
+): ZoomProgressState {
+  const sample = weekCloseMetrics(recorded);
+  let next: ZoomProgressState = {
+    ...progress,
+    recentWeekMetrics: appendWeekMetricHistory(progress.recentWeekMetrics, sample),
+  };
+  if (!next.boardEarned && rollingAverageUnlockSatisfied(next)) {
+    next = {
+      ...next,
+      boardEarned: true,
+      scorecardTier: Math.min(maxScorecardTier(), next.scorecardTier + 1),
+    };
+  }
+  return next;
 }
 
 function assertCanInvest(state: SimState): void {
@@ -206,6 +259,8 @@ export function zoomInToFloor(state: SimState): SimState {
       shiftLeadHiredMonthIndex: null,
       shiftLeadHiredDayNumber: null,
       playbackScene: "day",
+      boardEarned: false,
+      recentWeekMetrics: [],
       floorBurnout: next.zoomProgress.floorBurnout || burnout,
     },
     crew: { ...next.crew, morale },
@@ -215,11 +270,11 @@ export function zoomInToFloor(state: SimState): SimState {
 }
 
 export function zoomOutToBoard(state: SimState): SimState {
+  if (state.zoomProgress.floorBurnout) {
+    throw new Error("Floor burnout blocks zoom out until the week recovers");
+  }
   if (!weeklyZoomUnlocked(state.zoomProgress)) {
     throw new Error("Weekly zoom is not unlocked");
-  }
-  if (!boardSceneAllowed(state.zoomProgress)) {
-    throw new Error("Floor burnout blocks zoom out until the week recovers");
   }
   if (state.zoomProgress.playbackScene === "week") {
     return state;
@@ -241,3 +296,13 @@ export function resetPlaybackZoomForWeek(state: SimState): SimState {
 function lastHrCause(state: SimState): string | null {
   return state.actors.find((item) => item.id === "hr")?.lastDecisionId ?? null;
 }
+
+/** Older saves missing `boardEarned`: keep week board when lead + habits already met (tier 0). */
+export function grandfatherBoardEarned(progress: ZoomProgressState): boolean {
+  return (
+    progress.shiftLeadHired &&
+    habitCount(progress) >= HABITS_REQUIRED_FOR_WEEKLY_ZOOM
+  );
+}
+
+export { rollingAverageUnlockSatisfied, deriveBoardEarnedAtTierZero } from "./weekScorecardMetrics";

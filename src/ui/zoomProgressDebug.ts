@@ -95,7 +95,11 @@ export function mountZoomProgressDebug(): ZoomProgressDebugMount {
         isDebugEnabled() &&
         (phase === "week-plan" || phase === "playback" || phase === "week-review");
       root.hidden = !show;
-      line.textContent = `Zoom ${view.weeklyZoomUnlocked ? "board on" : "floor only"} · habits ${view.habitCount}/${view.habitsRequired} · lead ${view.shiftLeadHired ? "yes" : "no"} · scene ${scene}`;
+      const roll = view.rollingAverages;
+      const rollText = roll
+        ? `roll ${view.rollingWeeksCounted}/${view.rollingWeeksRequired} wk+ ${view.rollingWeeksAboveTarget}/${view.rollingWeeksAboveTargetRequired} sched ${roll.scheduleRatio.toFixed(2)}/${view.scorecardTargets.schedulePaceFactor} scrap ${roll.scrapRate.toFixed(3)}/${view.scorecardTargets.maxScrapRate}`
+        : `roll ${view.rollingWeeksCounted}/${view.rollingWeeksRequired}`;
+      line.textContent = `Zoom ${view.weeklyZoomUnlocked ? "board on" : "floor only"} · earned ${view.boardEarned ? "yes" : "no"} · ${rollText} · tier ${view.scorecardTier} · habits ${view.habitCount}/${view.habitsRequired} · lead ${view.shiftLeadHired ? "yes" : "no"} · scene ${scene}`;
       for (const btn of actions.querySelectorAll<HTMLButtonElement>("button[data-habit-id]")) {
         const id = btn.dataset.habitId as SystemHabitId;
         btn.disabled =

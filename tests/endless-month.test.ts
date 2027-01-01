@@ -97,7 +97,15 @@ function burnOutViaZoomIn(state: ReturnType<typeof createSim>) {
     }
   }
   expect(turnedRed, "week plan never produced a mostly-red scorecard").toBe(true);
-  return zoomInToFloor(next);
+  const onWeekBoard = {
+    ...next,
+    zoomProgress: {
+      ...next.zoomProgress,
+      boardEarned: true,
+      playbackScene: "week" as const,
+    },
+  };
+  return zoomInToFloor(onWeekBoard);
 }
 
 function hasSummarizedLedgerOpen(ledger: ReturnType<typeof createSim>["ledger"]): boolean {

@@ -90,7 +90,12 @@ import { emptyCrewAbsentToday, rollCrewAbsenteeism } from "./absenteeism";
 import { applyDailyMoraleRecovery } from "./moraleEffects";
 import { isMostlyGreen, weekScorecardFromWeekClose } from "./weekScorecard";
 import { moraleThroughputMultiplier } from "./moraleEffects";
-import { defaultZoomProgress, habitCount, resetPlaybackZoomForWeek } from "./zoomProgress";
+import {
+  applyWeekCloseZoomProgress,
+  defaultZoomProgress,
+  habitCount,
+  resetPlaybackZoomForWeek,
+} from "./zoomProgress";
 import {
   assertLedgerTies,
   assertMonthCloseCashFlowIdentity,
@@ -1181,6 +1186,10 @@ function finishWeek(state: SimState): SimState {
       zoomProgress: { ...closed.zoomProgress, floorBurnout: false },
     };
   }
+  closed = {
+    ...closed,
+    zoomProgress: applyWeekCloseZoomProgress(closed.zoomProgress, recorded),
+  };
   return processWeekEndOvertime(closed);
 }
 

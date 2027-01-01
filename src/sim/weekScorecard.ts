@@ -7,7 +7,7 @@ export interface WeekScorecardLine {
   readonly status: ScorecardColor;
 }
 
-/** Floor weekly performance scorecard (red/green only). Not morale. */
+/** Floor weekly performance scorecard (red/green only). Not morale; not tier unlock. */
 export const WEEK_SCORECARD_TUNING = {
   /** Made kits vs prorated due pace at zoom-in. */
   schedulePaceFactor: 0.92,
@@ -31,6 +31,7 @@ export function weekPerformanceScorecard(state: SimState): readonly WeekScorecar
   ];
 }
 
+/** Week-close card for burnout recovery only (100% schedule ship; unchanged from main). */
 export function weekScorecardFromWeekClose(result: WeekResult): readonly WeekScorecardLine[] {
   const made = Math.max(0, result.madeKits);
   const scheduleGreen = result.shippedKits >= result.dueKits;

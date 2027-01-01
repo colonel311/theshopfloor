@@ -16,15 +16,23 @@ import {
   zoomInSeveranceCents,
   zoomInToFloor,
 } from "../src/sim";
+import type { SimState } from "../src/sim";
 import { commitPendingCrewAtRunWeek, setPendingCrewAtMold } from "../src/sim/player";
 import { balances } from "../src/sim/ledger";
 import { unitsToCents } from "../src/sim/money";
 
-function unlockedBoard(state: ReturnType<typeof createSim>) {
+function unlockedBoard(state: ReturnType<typeof createSim>): SimState {
   let next = hireShiftLead(state);
   next = investSystemHabit(next, "standard-work");
   next = investSystemHabit(next, "visual-board");
-  return next;
+  return {
+    ...next,
+    zoomProgress: {
+      ...next.zoomProgress,
+      boardEarned: true,
+      playbackScene: "week",
+    },
+  };
 }
 
 function advanceToWeekStart(state: ReturnType<typeof createSim>) {
