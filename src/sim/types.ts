@@ -1,3 +1,4 @@
+import type { SystemHabitId } from "../data/systemHabits";
 import type {
   PackagingResponseId,
   QualityReturnsResponseId,
@@ -130,6 +131,15 @@ export interface InventoryQty {
   readonly wipKits: number;
   readonly finishedKits: number;
   readonly kits: KitInventory;
+}
+
+export type PlaybackZoomScene = "day" | "week";
+
+export interface ZoomProgressState {
+  readonly shiftLeadHired: boolean;
+  readonly habits: Readonly<Partial<Record<SystemHabitId, true>>>;
+  readonly playbackScene: PlaybackZoomScene;
+  readonly zoomInsThisWeek: number;
 }
 
 export interface CrewState {
@@ -375,4 +385,5 @@ export interface SimState {
   readonly packagingResponseOverride: PackagingResponseId | null;
   readonly secondKitResponseOverride: SecondKitResponseId | null;
   readonly qualityReturnsResponseOverride: QualityReturnsResponseId | null;
+  readonly zoomProgress: ZoomProgressState;
 }

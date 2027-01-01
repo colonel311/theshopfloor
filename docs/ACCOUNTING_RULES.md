@@ -256,6 +256,20 @@ When the player chooses **outsource-pack**, each good kit packed triggers `postO
 
 ---
 
+## System habits, shift lead, zoom-in (v0.6)
+
+Week-start investments and mid-week zoom-in price cash on the ledger; floor/weekly UI never shows dollar amounts.
+
+| Event | Debit | Credit | Sim side effects |
+| --- | --- | --- | --- |
+| System habit (`investSystemHabit`) | `otherOperatingExpense` | `cash` | `crew.morale` down; `laborMinutesIdle` up by crew-hours×60 |
+| Shift lead hire | `otherOperatingExpense` | `cash` | Same morale/idle pattern |
+| Zoom in to floor (`zoomInToFloor`) | `otherOperatingExpense` | `cash` | Fixed $60 at layer 1; morale −6; idle +45 min |
+
+Cash amount is `0` when `cashCents` on the habit def is `0` (no journal). Memos include habit label or `"Zoom in to floor"`. Never debit equity or inventory for these charges.
+
+---
+
 ## Month-end close
 
 Order in `closeMonth` (`src/sim/engine.ts`):

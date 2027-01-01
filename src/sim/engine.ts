@@ -78,6 +78,7 @@ import {
 } from "./player";
 import { changeoverMinutes, closeWeek, weekDue } from "./schedule";
 import { deriveStarvation } from "./starvation";
+import { defaultZoomProgress, resetPlaybackZoomForWeek } from "./zoomProgress";
 import {
   assertLedgerTies,
   bridgeFromLedger,
@@ -220,6 +221,7 @@ export function createSim(
     packagingResponseOverride: options.packagingResponseOverride ?? null,
     secondKitResponseOverride: options.secondKitResponseOverride ?? null,
     qualityReturnsResponseOverride: options.qualityReturnsResponseOverride ?? null,
+    zoomProgress: defaultZoomProgress(),
   };
   return startWeek(state);
 }
@@ -360,8 +362,9 @@ function startWeek(state: SimState): SimState {
   const turned = runWeeklyActors(planned);
   const withEvents = processWeekStartEvents({ ...turned.state, weekResinOrderPlaced: false });
   const run = initRunPlan(withEvents);
+  const resetZoom = resetPlaybackZoomForWeek(withEvents);
   return {
-    ...withEvents,
+    ...resetZoom,
     productionRun: run,
     machine: { ...withEvents.machine, currentKitId: run.kitId },
   };

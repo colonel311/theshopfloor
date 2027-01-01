@@ -85,6 +85,16 @@ export {
   weekPlanInputsAllowed,
   zoomSceneForPhase,
 } from "./scene";
+export {
+  defaultZoomProgress,
+  hireShiftLead,
+  investSystemHabit,
+  projectZoomProgress,
+  weeklyZoomUnlocked,
+  zoomInToFloor,
+  zoomOutToBoard,
+} from "./zoomProgress";
+export type { PlaybackZoomScene, ZoomProgressState } from "./types";
 export type {
   GamePhase,
   PlayerInputId,

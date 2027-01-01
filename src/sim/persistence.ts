@@ -1,7 +1,8 @@
 import { miniaturesIndustry, type IndustryDef } from "../data/miniatures";
 import { asCents, asUnits } from "./money";
 import type { GamePhase } from "./scene";
-import type { SimState } from "./types";
+import type { SimState, ZoomProgressState } from "./types";
+import { defaultZoomProgress } from "./zoomProgress";
 
 export const SAVE_FORMAT_VERSION = 1 as const;
 
@@ -40,11 +41,35 @@ export function serializeSimState(state: SimState): PersistedSimV1 {
   };
 }
 
+function coerceZoomProgress(value: unknown): ZoomProgressState {
+  if (value && typeof value === "object") {
+    const row = value as Record<string, unknown>;
+    const habits =
+      row.habits && typeof row.habits === "object"
+        ? (row.habits as ZoomProgressState["habits"])
+        : {};
+    const playbackScene = row.playbackScene === "week" ? "week" : "day";
+    return {
+      shiftLeadHired: row.shiftLeadHired === true,
+      habits,
+      playbackScene,
+      zoomInsThisWeek:
+        typeof row.zoomInsThisWeek === "number" && Number.isFinite(row.zoomInsThisWeek)
+          ? row.zoomInsThisWeek
+          : 0,
+    };
+  }
+  return defaultZoomProgress();
+}
+
 export function deserializeSimState(snapshot: PersistedSimV1): SimState {
-  const { industryId, ...rest } = snapshot;
+  const { industryId, zoomProgress: rawZoom, ...rest } = snapshot as PersistedSimV1 & {
+    zoomProgress?: unknown;
+  };
   return {
     ...rest,
     industry: industryForId(industryId),
+    zoomProgress: coerceZoomProgress(rawZoom),
     lastDayTimeline: null,
     cashCents: asCents(rest.cashCents),
     opening: {
