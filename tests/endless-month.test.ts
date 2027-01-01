@@ -193,9 +193,12 @@ describe("endless month rollover", () => {
     state = runThroughMonthEnd(state);
     expect(state.zoomProgress.shiftLeadHired).toBe(true);
     expect(state.zoomProgress.shiftLeadHiredDayNumber).toBe(hiredDay);
+    expect(state.accruedPayrollUnits).not.toBe(0);
+    const accrued = state.accruedPayrollUnits;
     const month2 = continueToNextMonth(state);
     expect(month2.zoomProgress.shiftLeadHired).toBe(true);
     expect(month2.zoomProgress.shiftLeadHiredDayNumber).toBe(hiredDay);
+    expect(month2.accruedPayrollUnits).toBe(accrued);
   });
 
   it("carries burnout, habits, inbound, payables, and balance sheet into month 2", () => {
