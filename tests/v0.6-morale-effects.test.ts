@@ -19,7 +19,7 @@ import {
   hireShiftLead,
 } from "../src/sim";
 import { balances } from "../src/sim/ledger";
-import { laborUnits, unitsToCents } from "../src/sim/money";
+import { laborUnits, subUnits, unitsToCents } from "../src/sim/money";
 import { shiftLeadWeeklyPayCents } from "../src/sim/zoomInPenalty";
 
 function unlockedBoard(state: ReturnType<typeof createSim>) {
@@ -85,6 +85,29 @@ describe("v0.6 morale and abnormal idle", () => {
       closedBare.monthClose!.pnl.operatingProfitCents -
       closedZoom.monthClose!.pnl.operatingProfitCents;
     expect(opDiff).toBe(severance + idleCents);
+    let bareCloseCogs = 0;
+    let zoomCloseCogs = 0;
+    for (const journal of closedBare.ledger.journals) {
+      if (journal.memo !== "Close variances to COGS") {
+        continue;
+      }
+      for (const line of journal.lines) {
+        if (line.account === "cogs") {
+          bareCloseCogs += unitsToCents(subUnits(line.debitUnits, line.creditUnits));
+        }
+      }
+    }
+    for (const journal of closedZoom.ledger.journals) {
+      if (journal.memo !== "Close variances to COGS") {
+        continue;
+      }
+      for (const line of journal.lines) {
+        if (line.account === "cogs") {
+          zoomCloseCogs += unitsToCents(subUnits(line.debitUnits, line.creditUnits));
+        }
+      }
+    }
+    expect(zoomCloseCogs - bareCloseCogs).toBe(idleCents);
   });
 
   it("posts zoom-in idle to labor efficiency variance and severance to cash", () => {
