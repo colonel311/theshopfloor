@@ -9,6 +9,7 @@ import {
   stagedAtMold,
 } from "../sim/player";
 import { EVENT_SUMMARY_COMMITTED_LABEL } from "./weekPlanEventModel";
+import type { ZoomScene } from "../sim/scene";
 import { isWeekPlanLocked, makeTargetShortfallWarning, WeekPlanLockedError } from "../sim/weekPlan";
 import type { SimState } from "../sim/types";
 import { forecastWeek } from "../sim/weekForecast";
@@ -25,7 +26,12 @@ export interface WeekPlanPlaybackCrew {
 
 export interface WeekPlanSheetMount {
   readonly root: HTMLElement;
-  sync(state: SimState, phase: WeekPlanSheetPhase, playbackCrew?: WeekPlanPlaybackCrew): void;
+  sync(
+    state: SimState,
+    phase: WeekPlanSheetPhase,
+    playbackCrew?: WeekPlanPlaybackCrew,
+    zoomScene?: ZoomScene,
+  ): void;
   onChange(listener: (next: SimState) => void): void;
 }
 
@@ -500,11 +506,14 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     state: SimState,
     phase: WeekPlanSheetPhase,
     playbackCrew?: WeekPlanPlaybackCrew,
+    zoomScene?: ZoomScene,
   ): void {
     planState = state;
     const show =
       !state.finished && (phase === "week-plan" || phase === "playback");
-    if (phase === "playback") {
+    const floorOnlyPlayback =
+      phase === "playback" && (zoomScene === undefined || zoomScene === "day");
+    if (floorOnlyPlayback) {
       root.hidden = true;
       return;
     }
@@ -513,7 +522,7 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
       return;
     }
 
-    const locked = isWeekPlanLocked(state);
+    const locked = isWeekPlanLocked(state) || phase === "playback";
     const interactive = phase === "week-plan" && !isWeekPlanLocked(state);
     const showOutcome = phase === "week-plan" && !isWeekPlanLocked(state);
 

@@ -585,7 +585,7 @@ body {
     padding var(--motion-panel) var(--ease-out);
 }
 
-.schedule.schedule-playback .schedule-weeks {
+.stage[data-zoom-scene="day"].stage-playback .schedule.schedule-playback .schedule-weeks {
   max-height: 0;
   min-height: 0;
   margin: 0;
@@ -598,7 +598,7 @@ body {
     visibility var(--motion-panel) var(--ease-out);
 }
 
-.schedule.schedule-playback .plan-sheet-host {
+.stage[data-zoom-scene="day"].stage-playback .schedule.schedule-playback .plan-sheet-host {
   display: none;
   height: 0;
   min-height: 0;

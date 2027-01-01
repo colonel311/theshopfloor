@@ -74,6 +74,17 @@ async function runWeek(page) {
   await dismissEventModals(page);
 }
 
+async function loadWeekBoardFixture(page) {
+  const saveRaw = fs.readFileSync(path.join(OUT, "capture-week-board-save.json"), "utf8");
+  await page.addInitScript((raw) => {
+    localStorage.removeItem("theshopfloor.save.v1");
+    localStorage.setItem("theshopfloor.save.v1", raw);
+  }, saveRaw);
+  await page.goto(BASE);
+  await pause(page, 700);
+  await startFresh(page);
+}
+
 async function loadPackFixture(page) {
   const saveRaw = fs.readFileSync(path.join(OUT, "capture-pack-save.json"), "utf8");
   const meta = JSON.parse(fs.readFileSync(path.join(OUT, "capture-pack-meta.json"), "utf8"));
@@ -106,6 +117,11 @@ async function waitForClock(page, label, timeoutMs = 120_000) {
 
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
+  execSync("npx tsx scripts/emit-week-board-capture-save.ts", {
+    cwd: REPO,
+    stdio: "inherit",
+    env: { ...process.env, CAPTURE_OUT: OUT },
+  });
   execSync("npm test -- tests/emit-capture-save.test.ts", {
     cwd: REPO,
     env: { ...process.env, CAPTURE_EMIT: "1" },
@@ -172,6 +188,30 @@ async function main() {
   await waitForClock(bnWide, metaWide.clockLabel);
   await logShot(bnWide, "live-floor-pack-bottleneck-1440x900.png", metaWide);
   await bnWide.close();
+
+  await screenshotAt(browser, "live-floor-week-board-playback-390x844.png", 390, 844, async (page) => {
+    await loadWeekBoardFixture(page);
+    await placeCrew(page, 0);
+    await runWeek(page);
+    await page.waitForSelector('.stage[data-zoom-scene="week"].stage-playback', {
+      timeout: 15_000,
+    });
+    await waitForClock(page, "Mon 10:00 AM");
+    const boardVisible = await page.evaluate(
+      () => !document.getElementById("week-board-placeholder")?.hidden,
+    );
+    console.log("week-board playback visible:", boardVisible);
+  });
+
+  await screenshotAt(browser, "live-floor-week-board-playback-1440x900.png", 1440, 900, async (page) => {
+    await loadWeekBoardFixture(page);
+    await placeCrew(page, 0);
+    await runWeek(page);
+    await page.waitForSelector('.stage[data-zoom-scene="week"].stage-playback', {
+      timeout: 15_000,
+    });
+    await waitForClock(page, "Mon 10:00 AM");
+  });
 
   const videoCtx = await browser.newContext({
     viewport: { width: 390, height: 844 },

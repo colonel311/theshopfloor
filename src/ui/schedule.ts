@@ -1,3 +1,4 @@
+import type { ZoomScene } from "../sim/scene";
 import type { FloorView } from "../sim/views";
 import { MOTION_MS } from "./motion";
 
@@ -5,7 +6,11 @@ export interface ScheduleStrip {
   readonly root: HTMLElement;
   readonly planSheetHost: HTMLElement;
   readonly eventSummaryHost: HTMLElement;
-  update(view: FloorView, phase: "week-plan" | "playback" | "week-review" | "month-complete"): void;
+  update(
+    view: FloorView,
+    phase: "week-plan" | "playback" | "week-review" | "month-complete",
+    zoomScene?: ZoomScene,
+  ): void;
   /** Pace marker and pace line during playback — no week-stack rebuild. */
   updatePlaybackMotion(view: FloorView): void;
   /** Docks the pace readout under the day clock during playback. */
@@ -167,8 +172,10 @@ export function mountScheduleStrip(): ScheduleStrip {
     attachPaceUnderClock(clockRoot) {
       paceClockRoot = clockRoot;
     },
-    update(view, phase) {
-      root.classList.toggle("schedule-playback", phase === "playback");
+    update(view, phase, zoomScene) {
+      const floorPlayback =
+        phase === "playback" && (zoomScene === undefined || zoomScene === "day");
+      root.classList.toggle("schedule-playback", floorPlayback);
       planActions.classList.toggle("plan-actions-dormant", phase !== "week-plan");
       eventSummaryHost.hidden = phase !== "week-plan";
       pace.classList.toggle("schedule-pace-visible", phase === "playback");
