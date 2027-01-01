@@ -1,8 +1,13 @@
 import { floorLayout } from "../data/floor";
 import { drawFloor } from "../render/floor";
 import { floorAnchorForTap, type FloorTarget } from "../render/hit";
+import type { FloorLayoutMode } from "../render/places";
 import { blendFloorModels } from "../render/blend";
-import { floorRenderModel, type FloorRenderModel } from "../render/model";
+import {
+  floorRenderModel,
+  type FloorRenderModel,
+  type FloorRenderTick,
+} from "../render/model";
 import { playbackTickCount } from "../sim/dayTimeline";
 import {
   buildSceneModel,
@@ -15,7 +20,8 @@ import {
   weekPlanInputsAllowed,
   zoomSceneForPhase,
 } from "../sim";
-import type { DayTimeline, HourTickStatus } from "../sim/dayTimeline";
+import type { DayTimeline, HourTick, HourTickStatus } from "../sim/dayTimeline";
+import type { DayPlaybackSlice } from "../sim/views";
 import {
   applyWeekPlan,
   commitPendingOvertimeAtRunWeek,
@@ -133,26 +139,104 @@ export function mountGame(root: HTMLElement): void {
   }
   const ctx: CanvasRenderingContext2D = context;
 
+  schedule.attachPaceUnderClock(dayClock.root);
+
+  function playbackZoomScene(): ReturnType<typeof zoomSceneForPhase> {
+    const progress = (phase === "playback" && stateBeforeDay
+      ? stateBeforeDay
+      : state
+    ).zoomProgress;
+    return zoomSceneForPhase(phase, progress);
+  }
+
+  function floorLayoutMode(): FloorLayoutMode {
+    if (phase === "playback" && playbackZoomScene() === "day") {
+      return "playback-fill";
+    }
+    return "default";
+  }
+
+  function activePlaybackTick(): HourTick | undefined {
+    if (phase !== "playback" || !dayTimeline) {
+      return undefined;
+    }
+    const idx = tickIndex < 0 ? 0 : tickIndex;
+    return dayTimeline.hours[idx];
+  }
+
+  function buildPlaybackSlice(): DayPlaybackSlice | undefined {
+    if (phase !== "playback" || !dayTimeline || !stateBeforeDay) {
+      return undefined;
+    }
+    const tick = activePlaybackTick();
+    return {
+      timeline: dayTimeline,
+      throughTickIndex: tickIndex,
+      tickProgress: tickIndex < 0 ? 0 : tickProgress,
+      startResinGrams: stateBeforeDay.inventory.resinGrams,
+      hourStatus: tick?.status,
+    };
+  }
+
   let displayModel: FloorRenderModel | null = null;
   let targetModel: FloorRenderModel | null = null;
   let modelBlendStart = 0;
+
+  function floorRenderModelsEqual(a: FloorRenderModel, b: FloorRenderModel): boolean {
+    return (
+      a.beltSpeed === b.beltSpeed &&
+      a.moldQueue === b.moldQueue &&
+      a.packQueue === b.packQueue &&
+      a.shipStack === b.shipStack &&
+      a.scrapCount === b.scrapCount &&
+      a.reworkCount === b.reworkCount &&
+      a.returnsCount === b.returnsCount &&
+      a.resinHopperFill === b.resinHopperFill &&
+      a.warehouseFill === b.warehouseFill &&
+      a.wear === b.wear &&
+      a.crewAtMold === b.crewAtMold &&
+      a.crewAtPack === b.crewAtPack &&
+      a.downtimeFlash === b.downtimeFlash &&
+      a.moldBeltFactor === b.moldBeltFactor &&
+      a.resinForcedEmpty === b.resinForcedEmpty &&
+      a.packPileKits === b.packPileKits &&
+      a.bottleneck === b.bottleneck &&
+      a.hourStatus === b.hourStatus
+    );
+  }
 
   function easeOutCubic(t: number): number {
     return 1 - (1 - t) ** 3;
   }
 
+  function playbackCrewOverride(): { atMold: number; atPack: number } | undefined {
+    if (phase !== "playback" || !dayTimeline) {
+      return undefined;
+    }
+    return { atMold: dayTimeline.crewAtMold, atPack: dayTimeline.crewAtPack };
+  }
+
   function setFloorTarget(
     view: ReturnType<typeof projectFloor>,
     now: number,
-    hourStatus?: HourTickStatus,
+    tick?: { status: HourTickStatus; packPileKits: number; bottleneck: FloorRenderTick["bottleneck"] },
   ): void {
-    const next = floorRenderModel(view, { hourStatus });
+    const next = floorRenderModel(view, {
+      crew: playbackCrewOverride(),
+      tick: tick
+        ? {
+            hourStatus: tick.status,
+            packPileKits: tick.packPileKits,
+            bottleneck: tick.bottleneck,
+          }
+        : undefined,
+    });
     if (!displayModel) {
       displayModel = next;
       targetModel = next;
       return;
     }
-    if (targetModel && JSON.stringify(next) === JSON.stringify(targetModel)) {
+    if (targetModel && floorRenderModelsEqual(targetModel, next)) {
       return;
     }
     displayModel = blendedModel(now);
@@ -191,7 +275,7 @@ export function mountGame(root: HTMLElement): void {
     ctx.restore();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const dim = overtimeDimOn ? 0.25 : 0;
-    drawFloor(ctx, floorLayout, w, h, now, blendedModel(now), dim);
+    drawFloor(ctx, floorLayout, w, h, now, blendedModel(now), dim, floorLayoutMode());
   }
 
   function simForSave(): SimState {
@@ -347,6 +431,8 @@ export function mountGame(root: HTMLElement): void {
     tickProgress = 0;
     accumulator = 0;
     overtimeDimOn = false;
+    displayModel = null;
+    targetModel = null;
   }
 
   /** Applies floor tweak to the day-start state and recomputes the day through the engine. */
@@ -366,7 +452,14 @@ export function mountGame(root: HTMLElement): void {
           ? 1
           : Math.min(1, accumulator / msPerHour);
       }
-      weekPlanSheet.sync(state, phase);
+      weekPlanSheet.sync(
+        state,
+        phase,
+        dayTimeline
+          ? { atMold: dayTimeline.crewAtMold, atPack: dayTimeline.crewAtPack }
+          : undefined,
+        zoomSceneForPhase(phase, state.zoomProgress),
+      );
       paint();
       persistSave();
       return;
@@ -377,7 +470,8 @@ export function mountGame(root: HTMLElement): void {
   function startPlayback(): void {
     phase = "playback";
     playing = true;
-    lastTick = 0;
+    lastTick = performance.now();
+    accumulator = 0;
     beginPlaybackDay();
     playback.setPlaying(true);
     persistSave();
@@ -406,7 +500,11 @@ export function mountGame(root: HTMLElement): void {
     review.hide();
     monthComplete.hide();
     popover.close();
-    runZoomTransition(shell.stage, "day", startPlayback);
+    runZoomTransition(
+      shell.stage,
+      zoomSceneForPhase("playback", state.zoomProgress),
+      startPlayback,
+    );
   });
 
   review.onContinue(() => {
@@ -579,6 +677,7 @@ export function mountGame(root: HTMLElement): void {
       rect.height,
       x,
       y,
+      floorLayoutMode(),
     );
     const canvasRect = shell.canvas.getBoundingClientRect();
     const stageRect = shell.stage.getBoundingClientRect();
@@ -591,31 +690,38 @@ export function mountGame(root: HTMLElement): void {
     onCanvasTap(ev.clientX, ev.clientY);
   });
 
-  function syncChrome(): void {
-    paint();
-  }
-
   function paintPlaybackFrame(now: number): void {
-    if (phase !== "playback" || !dayTimeline || !stateBeforeDay || tickIndex < 0) {
+    if (phase !== "playback" || !dayTimeline || !stateBeforeDay) {
       return;
     }
     const displayState = stateBeforeDay;
-    const tick = dayTimeline.hours[tickIndex];
-    const playbackSlice = {
-      timeline: dayTimeline,
-      throughTickIndex: tickIndex,
-      tickProgress,
-      startResinGrams: stateBeforeDay.inventory.resinGrams,
-      hourStatus: tick?.status,
-    };
+    const sceneModel = buildSceneModel(displayState, phase);
+    applyZoomSceneAttributes(shell.stage, sceneModel.scene, sceneModel.transition);
+    const tick = activePlaybackTick();
+    overtimeDimOn = Boolean(tick?.overtime);
+    const playbackSlice = buildPlaybackSlice();
     const view = projectFloor(displayState, playbackSlice);
+    const weekView = projectWeekBoard(displayState, sceneModel.scene);
     header.update(view, phase, {
       weekMadeTarget: view.weekMade,
       playbackTickMs: msPerHour,
     });
     dayClock.updateTickProgress(tickProgress);
     schedule.updatePlaybackMotion(view);
-    setFloorTarget(view, now, tick?.status);
+    const playbackCrew = {
+      atMold: dayTimeline.crewAtMold,
+      atPack: dayTimeline.crewAtPack,
+    };
+    weekPlanSheet.sync(displayState, phase, playbackCrew, sceneModel.scene);
+    shell.stage.classList.toggle("stage-playback", true);
+    const modalOpen = !weekPlanEvents.modalLayer.hidden;
+    const weekBoardVisible = sceneModel.scene === "week" && !modalOpen;
+    weekBoard.update(weekView, weekBoardVisible);
+    zoomProgressDebug.sync(displayState, sceneModel.scene, phase);
+    shell.canvas.hidden = false;
+    shell.canvas.classList.remove("floor-hidden");
+    shell.canvas.classList.toggle("floor-backdrop", sceneModel.scene === "week");
+    setFloorTarget(view, now, tick);
     redrawCanvas(now);
   }
 
@@ -624,17 +730,8 @@ export function mountGame(root: HTMLElement): void {
       phase === "playback" && stateBeforeDay ? stateBeforeDay : state;
     const sceneModel = buildSceneModel(displayState, phase);
     applyZoomSceneAttributes(shell.stage, sceneModel.scene, sceneModel.transition);
-    const tick = dayTimeline?.hours[tickIndex];
-    const playbackSlice =
-      phase === "playback" && dayTimeline && stateBeforeDay && tickIndex >= 0
-        ? {
-            timeline: dayTimeline,
-            throughTickIndex: tickIndex,
-            tickProgress,
-            startResinGrams: stateBeforeDay.inventory.resinGrams,
-            hourStatus: tick?.status,
-          }
-        : undefined;
+    const playbackSlice = buildPlaybackSlice();
+    const tick = activePlaybackTick();
     const view = projectFloor(displayState, playbackSlice);
     const weekView = projectWeekBoard(displayState, sceneModel.scene);
     header.update(view, phase, {
@@ -642,7 +739,7 @@ export function mountGame(root: HTMLElement): void {
       playbackTickMs: phase === "playback" ? msPerHour : undefined,
     });
     const clockPlayback =
-      playbackSlice && tick
+      playbackSlice && tickIndex >= 0
         ? {
             timeline: dayTimeline!,
             tickIndex,
@@ -655,18 +752,24 @@ export function mountGame(root: HTMLElement): void {
     dayClock.sync(clockPlayback);
 
     overtimeDimOn = Boolean(tick?.overtime);
-    schedule.update(view, phase);
+    schedule.update(view, phase, sceneModel.scene);
     starvation.sync(view);
+    const playbackCrew =
+      phase === "playback" && dayTimeline
+        ? { atMold: dayTimeline.crewAtMold, atPack: dayTimeline.crewAtPack }
+        : undefined;
     if (phase === "week-plan" || phase === "playback") {
-      weekPlanSheet.sync(displayState, phase);
+      weekPlanSheet.sync(displayState, phase, playbackCrew, sceneModel.scene);
     }
+    shell.stage.classList.toggle("stage-playback", phase === "playback");
     const weekPlan = phase === "week-plan";
     weekPlanEvents.sync(displayState, phase);
     const runBlocked = !canRunWeek(state);
     schedule.setRunWeekGate(runBlocked, runWeekGateReason(state));
 
     const modalOpen = !weekPlanEvents.modalLayer.hidden;
-    const weekBoardVisible = sceneModel.scene === "week" && weekPlan && !modalOpen;
+    const weekBoardVisible =
+      sceneModel.scene === "week" && (weekPlan || phase === "playback") && !modalOpen;
     weekBoard.update(weekView, weekBoardVisible);
     zoomProgressDebug?.sync(displayState, sceneModel.scene, phase);
 
@@ -674,11 +777,11 @@ export function mountGame(root: HTMLElement): void {
     shell.canvas.classList.remove("floor-hidden");
     shell.canvas.classList.toggle(
       "floor-backdrop",
-      sceneModel.scene === "week" && weekPlan,
+      sceneModel.scene === "week" && (weekPlan || phase === "playback"),
     );
 
     const now = performance.now();
-    setFloorTarget(view, now, tick?.status);
+    setFloorTarget(view, now, phase === "playback" ? tick : undefined);
     redrawCanvas(now);
 
     const showFloorChrome = phase === "playback";
@@ -696,11 +799,46 @@ export function mountGame(root: HTMLElement): void {
     if (tickIndex < max) {
       tickIndex += 1;
       tickProgress = 0;
-      syncChrome();
+      const now = performance.now();
+      paintPlaybackFrame(now);
+      const view = projectFloor(stateBeforeDay!, buildPlaybackSlice());
+      const clockPlayback =
+        tickIndex >= 0
+          ? {
+              timeline: dayTimeline,
+              tickIndex,
+              tickProgress,
+              dayLabel: view.dayLabel,
+            }
+          : { placeholder: true as const, dayLabel: view.dayLabel || "Mon" };
+      dayClock.sync(clockPlayback);
+      const scene = zoomSceneForPhase(phase, stateBeforeDay!.zoomProgress);
+      schedule.update(view, phase, scene);
       return;
     }
     tickProgress = 1;
     finishDayPlayback();
+  }
+
+  function modelBlendActive(now: number): boolean {
+    if (!displayModel || !targetModel) {
+      return false;
+    }
+    const blendMs = phase === "playback" ? msPerHour : MOTION_MS.bar;
+    if (now - modelBlendStart >= blendMs) {
+      return false;
+    }
+    return !floorRenderModelsEqual(displayModel, targetModel);
+  }
+
+  function needsContinuousCanvas(now: number): boolean {
+    if (phase === "playback") {
+      return true;
+    }
+    if (shell.stage.dataset.zoomTransition === "active") {
+      return true;
+    }
+    return modelBlendActive(now);
   }
 
   function loop(now: number): void {
@@ -714,14 +852,21 @@ export function mountGame(root: HTMLElement): void {
         ? 1
         : Math.min(1, accumulator / msPerHour);
       paintPlaybackFrame(now);
-      while (accumulator >= msPerHour && phase === "playback" && playing) {
+      let hourSteps = 0;
+      while (
+        accumulator >= msPerHour &&
+        phase === "playback" &&
+        playing &&
+        hourSteps < 32
+      ) {
+        hourSteps += 1;
         accumulator -= msPerHour;
         advancePlaybackHour();
         tickProgress = prefersReducedMotion()
           ? 1
           : Math.min(1, accumulator / msPerHour);
       }
-    } else if (phase === "playback") {
+    } else if (needsContinuousCanvas(now)) {
       redrawCanvas(now);
     }
     requestAnimationFrame(loop);

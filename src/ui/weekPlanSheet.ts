@@ -9,6 +9,7 @@ import {
   stagedAtMold,
 } from "../sim/player";
 import { EVENT_SUMMARY_COMMITTED_LABEL } from "./weekPlanEventModel";
+import type { ZoomScene } from "../sim/scene";
 import { isWeekPlanLocked, makeTargetShortfallWarning, WeekPlanLockedError } from "../sim/weekPlan";
 import type { SimState } from "../sim/types";
 import { forecastWeek } from "../sim/weekForecast";
@@ -18,9 +19,19 @@ import { mountWeekPlanOutcome } from "./weekPlanForecast";
 
 export type WeekPlanSheetPhase = "week-plan" | "playback" | "week-review" | "month-complete";
 
+export interface WeekPlanPlaybackCrew {
+  readonly atMold: number;
+  readonly atPack: number;
+}
+
 export interface WeekPlanSheetMount {
   readonly root: HTMLElement;
-  sync(state: SimState, phase: WeekPlanSheetPhase): void;
+  sync(
+    state: SimState,
+    phase: WeekPlanSheetPhase,
+    playbackCrew?: WeekPlanPlaybackCrew,
+    zoomScene?: ZoomScene,
+  ): void;
   onChange(listener: (next: SimState) => void): void;
 }
 
@@ -491,26 +502,46 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
     lockedValue.textContent = text;
   }
 
-  function sync(state: SimState, phase: WeekPlanSheetPhase): void {
+  function sync(
+    state: SimState,
+    phase: WeekPlanSheetPhase,
+    playbackCrew?: WeekPlanPlaybackCrew,
+    zoomScene?: ZoomScene,
+  ): void {
     planState = state;
     const show =
       !state.finished && (phase === "week-plan" || phase === "playback");
+    const floorOnlyPlayback =
+      phase === "playback" && (zoomScene === undefined || zoomScene === "day");
+    if (floorOnlyPlayback) {
+      root.hidden = true;
+      return;
+    }
     root.hidden = !show;
     if (!show) {
       return;
     }
 
+    const weekBoardPlayback = phase === "playback" && zoomScene === "week";
     const locked = isWeekPlanLocked(state);
     const interactive = phase === "week-plan" && !locked;
     const showOutcome = phase === "week-plan" && !locked;
+    const planReadOnly = locked || weekBoardPlayback;
 
-    const playbackLocked = locked && phase === "playback";
-    root.classList.toggle("is-playback-locked", playbackLocked);
-    sheetCommitted.hidden = !locked;
-    sheetCommitted.classList.toggle("sheet-committed-fade", locked);
-    decisions.hidden = playbackLocked;
-    committedCompact.hidden = !playbackLocked;
-    stockStrip.classList.toggle("is-playback-collapsed", playbackLocked);
+    root.classList.toggle("is-playback-locked", weekBoardPlayback || (locked && phase === "playback"));
+    if (weekBoardPlayback) {
+      sheetCommitted.hidden = false;
+      sheetCommitted.classList.add("sheet-committed-fade");
+      decisions.hidden = true;
+      committedCompact.hidden = false;
+      stockStrip.classList.add("is-playback-collapsed");
+    } else {
+      sheetCommitted.hidden = !locked;
+      sheetCommitted.classList.toggle("sheet-committed-fade", locked);
+      decisions.hidden = locked;
+      committedCompact.hidden = true;
+      stockStrip.classList.remove("is-playback-collapsed");
+    }
 
     const needGrams = resinNeedGrams(state);
     const onHandGrams = state.inventory.resinGrams;
@@ -584,18 +615,22 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
       lastOtText = otText;
     }
 
-    const mold = displayMoldCount(state, locked);
-    const crewComplete = crewAssignmentComplete(state);
+    const mold =
+      playbackCrew !== undefined
+        ? playbackCrew.atMold
+        : displayMoldCount(state, planReadOnly);
+    const crewComplete =
+      playbackCrew !== undefined ? true : crewAssignmentComplete(state);
     const headcount = state.crew.headcount;
 
-    if (!crewComplete && !locked) {
+    if (!crewComplete && !planReadOnly) {
       crewReadout.classList.add("is-unassigned");
       crewRow.label.title = "";
       crewSplitBar.hidden = true;
     } else {
       crewReadout.classList.remove("is-unassigned");
       const moldN = mold ?? 0;
-      const packN = headcount - moldN;
+      const packN = playbackCrew !== undefined ? playbackCrew.atPack : headcount - moldN;
       if (lastMold === null) {
         crewMoldText.textContent = `Mold ${moldN}`;
         lastMold = moldN;
@@ -612,7 +647,7 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
         packTween = tweenCrewCount(crewPackText, (n) => `${n} Pack`, packN, lastPack);
         lastPack = packN;
       }
-      if (crewComplete && mold !== null && !locked) {
+      if (crewComplete && mold !== null && !planReadOnly) {
         crewRow.label.title = crewHintTooltip(state, mold) ?? "";
       } else {
         crewRow.label.title = "";
@@ -626,17 +661,19 @@ export function mountWeekPlanSheet(): WeekPlanSheetMount {
       }
     }
 
+    const packCount =
+      playbackCrew !== undefined ? playbackCrew.atPack : headcount - (mold ?? 0);
     const crewLockedLabel =
       mold !== null && (crewComplete || locked)
-        ? `${mold} Mold, ${headcount - mold} Pack`
+        ? `${mold} Mold, ${packCount} Pack`
         : "—";
 
-    setRowLocked(locked, makeRow.controlSlot, makeRow.lockedValue, makeLockedLabel(state));
-    setRowLocked(locked, resinRow.controlSlot, resinRow.lockedValue, `${orderKg} kg`);
-    setRowLocked(locked, otRow.controlSlot, otRow.lockedValue, overtimeDisplay(state));
-    setRowLocked(locked, crewRow.controlSlot, crewRow.lockedValue, crewLockedLabel);
+    setRowLocked(planReadOnly, makeRow.controlSlot, makeRow.lockedValue, makeLockedLabel(state));
+    setRowLocked(planReadOnly, resinRow.controlSlot, resinRow.lockedValue, `${orderKg} kg`);
+    setRowLocked(planReadOnly, otRow.controlSlot, otRow.lockedValue, overtimeDisplay(state));
+    setRowLocked(planReadOnly, crewRow.controlSlot, crewRow.lockedValue, crewLockedLabel);
 
-    if (playbackLocked) {
+    if (weekBoardPlayback) {
       compactMake.value.textContent = makeLockedLabel(state);
       compactResin.value.textContent = `${orderKg} kg`;
       compactOt.value.textContent = overtimeDisplay(state);

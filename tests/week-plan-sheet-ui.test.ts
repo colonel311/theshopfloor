@@ -108,7 +108,7 @@ describe("week plan sheet UI", () => {
     let state = createSim(7, "schedule-true");
     state = setPendingCrewAtMold(state, 3);
     state = advanceDay(state);
-    sheet.sync(state, "playback");
+    sheet.sync(state, "week-plan");
 
     expect(
       sheet.root.querySelector(".plan-sheet-committed:not([hidden])")?.textContent,
@@ -121,6 +121,35 @@ describe("week plan sheet UI", () => {
       ".plan-stepper-btn:not([disabled])",
     );
     expect(interactive).toBeNull();
+  });
+
+  it("hides the plan sheet during floor playback only", () => {
+    document.body.innerHTML = "";
+    const sheet = mountWeekPlanSheet();
+    document.body.append(sheet.root);
+    let state = createSim(7, "schedule-true");
+    state = setPendingCrewAtMold(state, 3);
+    state = advanceDay(state);
+    sheet.sync(state, "playback", { atMold: 3, atPack: 1 }, "day");
+
+    expect(sheet.root.hidden).toBe(true);
+  });
+
+  it("shows compact plan during week-board playback", () => {
+    document.body.innerHTML = "";
+    const sheet = mountWeekPlanSheet();
+    document.body.append(sheet.root);
+    let state = createSim(7, "schedule-true");
+    state = setPendingCrewAtMold(state, 3);
+    state = advanceDay(state);
+    sheet.sync(state, "playback", { atMold: 3, atPack: 1 }, "week");
+
+    expect(sheet.root.hidden).toBe(false);
+    expect(sheet.root.querySelector<HTMLElement>(".plan-committed-compact")?.hidden).toBe(false);
+    expect(sheet.root.querySelector<HTMLElement>(".plan-decisions")?.hidden).toBe(true);
+    expect(
+      sheet.root.querySelector<HTMLButtonElement>(".plan-stepper-btn:not([disabled])"),
+    ).toBeNull();
   });
 
   it("carries committed split forward as editable draft on the next week", () => {

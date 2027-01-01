@@ -1,3 +1,4 @@
+import type { ZoomScene } from "../sim/scene";
 import type { FloorView } from "../sim/views";
 import { MOTION_MS } from "./motion";
 
@@ -5,9 +6,15 @@ export interface ScheduleStrip {
   readonly root: HTMLElement;
   readonly planSheetHost: HTMLElement;
   readonly eventSummaryHost: HTMLElement;
-  update(view: FloorView, phase: "week-plan" | "playback" | "week-review" | "month-complete"): void;
+  update(
+    view: FloorView,
+    phase: "week-plan" | "playback" | "week-review" | "month-complete",
+    zoomScene?: ZoomScene,
+  ): void;
   /** Pace marker and pace line during playback — no week-stack rebuild. */
   updatePlaybackMotion(view: FloorView): void;
+  /** Docks the pace readout under the day clock during playback. */
+  attachPaceUnderClock(clockRoot: HTMLElement): void;
   setRunWeekGate(blocked: boolean, reason: string): void;
   onRunWeek(handler: () => void): void;
 }
@@ -82,6 +89,26 @@ export function mountScheduleStrip(): ScheduleStrip {
   let lastAhead: boolean | null = null;
   let lastPlaybackWeekIndex = -1;
   let lastBarHeight = 0;
+  let paceClockRoot: HTMLElement | null = null;
+  let paceHomeParent: HTMLElement | null = null;
+
+  function dockPaceForPlayback(on: boolean): void {
+    if (!paceClockRoot) {
+      return;
+    }
+    if (on) {
+      if (pace.parentElement !== paceClockRoot) {
+        paceHomeParent = pace.parentElement;
+        paceClockRoot.append(pace);
+      }
+      pace.classList.add("schedule-pace-under-clock");
+      return;
+    }
+    pace.classList.remove("schedule-pace-under-clock");
+    if (paceHomeParent && pace.parentElement !== paceHomeParent) {
+      paceHomeParent.append(pace);
+    }
+  }
 
   runBtn.addEventListener("click", () => {
     if (runBtn.disabled) {
@@ -142,11 +169,19 @@ export function mountScheduleStrip(): ScheduleStrip {
     onRunWeek(handler) {
       onRun = handler;
     },
-    update(view, phase) {
-      root.classList.toggle("schedule-playback", phase === "playback");
+    attachPaceUnderClock(clockRoot) {
+      paceClockRoot = clockRoot;
+    },
+    update(view, phase, zoomScene) {
+      const floorPlayback =
+        phase === "playback" && (zoomScene === undefined || zoomScene === "day");
+      root.classList.toggle("schedule-playback", floorPlayback);
       planActions.classList.toggle("plan-actions-dormant", phase !== "week-plan");
-      eventSummaryHost.hidden = phase !== "week-plan" && phase !== "playback";
+      const showEventSummaries =
+        phase === "week-plan" || (phase === "playback" && zoomScene === "week");
+      eventSummaryHost.hidden = !showEventSummaries;
       pace.classList.toggle("schedule-pace-visible", phase === "playback");
+      dockPaceForPlayback(phase === "playback");
       const schedule = view.monthSchedule;
       const progress = view.dueKits > 0 ? Math.min(1, view.weekMade / view.dueKits) : 0;
       const ahead = view.aheadKits >= 0;
