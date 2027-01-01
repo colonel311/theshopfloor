@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { miniaturesIndustry } from "../src/data/miniatures";
 import { simulateMonth } from "../src/sim";
-import { conversionResidualUnitsOnLedger } from "../src/sim/conversionPosting";
-import { asUnits } from "../src/sim/money";
+import {
+  conversionLaborEfficiencyRoundingSignedCents,
+  conversionVohSpendingRoundingSignedCents,
+} from "../src/sim/conversionPosting";
+import { ROUNDING_RESIDUAL_ACCOUNTS } from "../src/sim/ledger";
 
 function industry1667SevenMinutes() {
   let industry = structuredClone(miniaturesIndustry);
@@ -21,24 +24,31 @@ function industry1667SevenMinutes() {
   return industry;
 }
 
-describe("Apply conversion absorption", () => {
-  it("posts no incurred rounding lines on conversion journals (1667 / 7 min)", () => {
+describe("Apply conversion rounding", () => {
+  it("posts incurred-only plugs on conversion when a kit batch cannot cent-balance without them", () => {
     const month = simulateMonth(21, "schedule-true", industry1667SevenMinutes());
     const conversions = month.ledger.journals.filter((journal) =>
       journal.memo.startsWith("Apply conversion"),
     );
     expect(conversions.length).toBeGreaterThan(0);
+    let plugJournals = 0;
     for (const journal of conversions) {
-      for (const line of journal.lines) {
-        if (
+      const residual = journal.lines.filter(
+        (line) =>
           line.account === "laborEfficiencyVariance" ||
           line.account === "variableOhSpendingVariance" ||
-          line.account === "fixedOhControl"
-        ) {
-          expect.fail(`unexpected incurred line on ${journal.memo}`);
-        }
+          line.account === "fixedOhControl",
+      );
+      if (residual.length === 0) {
+        continue;
+      }
+      plugJournals += 1;
+      for (const line of residual) {
+        expect(ROUNDING_RESIDUAL_ACCOUNTS).toContain(line.account);
       }
     }
-    expect(conversionResidualUnitsOnLedger(month.ledger, "laborEfficiencyVariance")).toBe(asUnits(0));
+    expect(plugJournals).toBeGreaterThan(0);
+    expect(conversionLaborEfficiencyRoundingSignedCents(month.ledger)).toBe(-2);
+    expect(conversionVohSpendingRoundingSignedCents(month.ledger)).toBe(0);
   });
 });

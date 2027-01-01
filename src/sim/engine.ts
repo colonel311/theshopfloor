@@ -43,6 +43,7 @@ import {
   emptyLedger,
   centPreservingLegs,
   journalCentBalances,
+  journalCentDrift,
   post,
   signedJournalCents,
 } from "./ledger";
@@ -85,10 +86,12 @@ import {
   inventoryRollforwardFromLedger,
   pnlFromLedger,
 } from "./statements";
-import { buildConversionJournalLines } from "./conversionPosting";
+import { buildConversionJournalLines, conversionJournalDrift } from "./conversionPosting";
 import { buildDayTimeline, type ProduceDayTimelineInputs } from "./dayTimeline";
 import type {
+  AccountId,
   Invoice,
+  JournalLine,
   LedgerState,
   PeriodActuals,
   ProductionLimiter,
@@ -666,17 +669,8 @@ function produceDay(state: SimState): SimState {
       continue;
     }
     packMinutesLeft -= cap * Math.max(1, perKitMin);
-    const packedLabor = scaleUnits(packCard.laborUnits, cap);
-    const packedVoh = scaleUnits(packCard.variableOhUnits, cap);
-    const packedFoh = scaleUnits(packCard.fixedOhUnits, cap);
     const packedTotal = scaleUnits(packCard.totalUnits, cap);
-    ledger = post(
-      ledger,
-      day,
-      `Apply conversion ${packKit.id}`,
-      "complete",
-      buildConversionJournalLines(packedLabor, packedVoh, packedFoh),
-    );
+    ledger = postApplyConversion(ledger, day, packKit.id, packCard, cap);
     ledger = post(ledger, day, `Complete FG ${packKit.id}`, "complete", [
       debit("finishedInventory", packedTotal),
       credit("wipInventory", packedTotal),
@@ -1174,53 +1168,76 @@ function shippedCogsUnits(ledger: SimState["ledger"]): number {
   return units;
 }
 
-/** Post labor applied cross-foot cents to labor efficiency; offset on rate variance until rate split. */
-function postLaborAppliedCentFootToEfficiency(
+function postApplyConversion(
   ledger: LedgerState,
   day: number,
-  appliedUnits: Units,
-  openAppliedCents: number,
+  kitId: string,
+  card: ReturnType<typeof standardCostCard>,
+  quantity: number,
 ): LedgerState {
-  const centFoot = unitsToCents(appliedUnits) + openAppliedCents;
-  if (centFoot === 0) {
+  if (quantity <= 0) {
     return ledger;
   }
-  assertRoundingResidualAccount("laborEfficiencyVariance");
-  const chunk = asUnits(Math.abs(centFoot) * 100);
-  if (centFoot < 0) {
-    return post(ledger, day, "Labor applied cent foot", "close", [
-      debit("laborEfficiencyVariance", chunk),
-      credit("laborRateVariance", chunk),
-    ]);
+  const packedLabor = scaleUnits(card.laborUnits, quantity);
+  const packedVoh = scaleUnits(card.variableOhUnits, quantity);
+  const packedFoh = scaleUnits(card.fixedOhUnits, quantity);
+  if (conversionJournalDrift(packedLabor, packedVoh, packedFoh) !== 0) {
+    let chunk = quantity;
+    while (chunk > 1 && conversionJournalDrift(
+      scaleUnits(card.laborUnits, chunk),
+      scaleUnits(card.variableOhUnits, chunk),
+      scaleUnits(card.fixedOhUnits, chunk),
+    ) !== 0) {
+      chunk -= 1;
+    }
+    if (chunk >= 1 && conversionJournalDrift(
+      scaleUnits(card.laborUnits, chunk),
+      scaleUnits(card.variableOhUnits, chunk),
+      scaleUnits(card.fixedOhUnits, chunk),
+    ) === 0) {
+      ledger = postApplyConversion(ledger, day, kitId, card, chunk);
+      return postApplyConversion(ledger, day, kitId, card, quantity - chunk);
+    }
   }
-  return post(ledger, day, "Labor applied cent foot", "close", [
-    debit("laborRateVariance", chunk),
-    credit("laborEfficiencyVariance", chunk),
-  ]);
+  return post(
+    ledger,
+    day,
+    `Apply conversion ${kitId}`,
+    "complete",
+    buildConversionJournalLines(packedLabor, packedVoh, packedFoh),
+  );
 }
 
-function postVohAppliedCentFootToSpending(
-  ledger: LedgerState,
-  day: number,
+function appendIncurredCentPlug(
+  lines: JournalLine[],
+  incurredAccount: AccountId,
+  drift: number,
+): JournalLine[] {
+  if (drift === 0) {
+    return lines;
+  }
+  assertRoundingResidualAccount(incurredAccount);
+  const chunk = asUnits(Math.abs(drift) * 100);
+  return [
+    ...lines,
+    ...centPreservingLegs(incurredAccount, -chunk, -drift),
+    ...centPreservingLegs(incurredAccount, chunk, 0),
+  ];
+}
+
+function buildClearAppliedLines(
+  appliedAccount: AccountId,
+  incurredAccount: AccountId,
   appliedUnits: Units,
   openAppliedCents: number,
-): LedgerState {
-  const centFoot = unitsToCents(appliedUnits) + openAppliedCents;
-  if (centFoot === 0) {
-    return ledger;
-  }
-  assertRoundingResidualAccount("variableOhSpendingVariance");
-  const chunk = asUnits(Math.abs(centFoot) * 100);
-  if (centFoot < 0) {
-    return post(ledger, day, "Variable overhead applied cent foot", "close", [
-      debit("variableOhSpendingVariance", chunk),
-      credit("variableOhEfficiencyVariance", chunk),
-    ]);
-  }
-  return post(ledger, day, "Variable overhead applied cent foot", "close", [
-    debit("variableOhEfficiencyVariance", chunk),
-    credit("variableOhSpendingVariance", chunk),
-  ]);
+): JournalLine[] {
+  const standardCents = unitsToCents(appliedUnits);
+  let lines = [
+    ...centPreservingLegs(appliedAccount, appliedUnits, -openAppliedCents),
+    ...centPreservingLegs(incurredAccount, -appliedUnits, -standardCents),
+  ];
+  const drift = journalCentDrift({ id: "", day: 0, memo: "", causeId: "", lines: [...lines] });
+  return appendIncurredCentPlug(lines, incurredAccount, drift);
 }
 
 function postCloseAdjustments(state: SimState): SimState {
@@ -1232,32 +1249,22 @@ function postCloseAdjustments(state: SimState): SimState {
 
   let ledger = state.ledger;
   const day = state.clock.dayNumber;
-  let openCents = journalCentBalances(ledger);
-  ledger = postLaborAppliedCentFootToEfficiency(
-    ledger,
-    day,
-    appliedLabor,
-    openCents.laborApplied ?? 0,
-  );
-  openCents = journalCentBalances(ledger);
+  const openCents = journalCentBalances(ledger);
   ledger = post(ledger, day, "Clear labor applied", "close", [
-    ...centPreservingLegs("laborApplied", appliedLabor, -(openCents.laborApplied ?? 0)),
-    ...centPreservingLegs("laborEfficiencyVariance", -appliedLabor, openCents.laborApplied ?? 0),
+    ...buildClearAppliedLines(
+      "laborApplied",
+      "laborEfficiencyVariance",
+      appliedLabor,
+      openCents.laborApplied ?? 0,
+    ),
   ]);
   const afterLabor = journalCentBalances(ledger);
-  ledger = postVohAppliedCentFootToSpending(
-    ledger,
-    day,
-    appliedVoh,
-    afterLabor.variableOhApplied ?? 0,
-  );
-  const afterVohFlush = journalCentBalances(ledger);
   ledger = post(ledger, day, "Clear variable overhead applied", "close", [
-    ...centPreservingLegs("variableOhApplied", appliedVoh, -(afterVohFlush.variableOhApplied ?? 0)),
-    ...centPreservingLegs(
+    ...buildClearAppliedLines(
+      "variableOhApplied",
       "variableOhSpendingVariance",
-      -appliedVoh,
-      afterVohFlush.variableOhApplied ?? 0,
+      appliedVoh,
+      afterLabor.variableOhApplied ?? 0,
     ),
   ]);
   ledger = post(ledger, day, "Recognize labor rate variance", "close", [
@@ -1274,6 +1281,7 @@ function postCloseAdjustments(state: SimState): SimState {
   const fohCents = journalCentBalances(ledger);
   const absorbed = negateUnits(balances(ledger).fixedOhAbsorbed);
   const absorbedCents = -(fohCents.fixedOhAbsorbed ?? 0);
+  const standardAbsorbedCents = unitsToCents(absorbed);
   const actualFoh = balances(ledger).fixedOhControl;
   const actualFohCents = fohCents.fixedOhControl ?? 0;
   const budgetCents = state.industry.standards.monthlyFixedOhCents;
@@ -1281,13 +1289,22 @@ function postCloseAdjustments(state: SimState): SimState {
   const spending = subUnits(actualFoh, budgetUnits);
   const spendingCents = actualFohCents - budgetCents;
   const volume = subUnits(budgetUnits, absorbed);
-  const volumeCents = budgetCents - absorbedCents;
-  ledger = post(ledger, day, "Close fixed overhead", "close", [
+  const volumeCents = budgetCents - standardAbsorbedCents;
+  let fohCloseLines = [
     ...centPreservingLegs("fixedOhAbsorbed", absorbed, absorbedCents),
     ...centPreservingLegs("fixedOhSpendingVariance", spending, spendingCents),
     ...centPreservingLegs("fixedOhVolumeVariance", volume, volumeCents),
     ...centPreservingLegs("fixedOhControl", -actualFoh, -actualFohCents),
-  ]);
+  ];
+  const fohDrift = journalCentDrift({
+    id: "",
+    day: 0,
+    memo: "Close fixed overhead",
+    causeId: "",
+    lines: [...fohCloseLines],
+  });
+  fohCloseLines = appendIncurredCentPlug(fohCloseLines, "fixedOhControl", fohDrift);
+  ledger = post(ledger, day, "Close fixed overhead", "close", fohCloseLines);
 
   return { ...state, ledger };
 }

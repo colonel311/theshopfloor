@@ -14,7 +14,7 @@ Dec 31, 2026: Alive pass added; A/B/C are candidates until Patrick picks.
 
 Rounding residuals post only to the incurred (actual) account of the cost driver that caused them, and reach P&L in the period. Absorption stays exactly at standard × quantity. Never equity, retained earnings, inventory, or applied/absorbed overhead.
 
-**Apply conversion:** WIP debit and applied/absorbed credits at exactly standard × quantity per driver (labor applied, variable overhead applied, fixed overhead absorbed). No residual line on Apply conversion. WIP cents true up to the sum of per-driver standard cents; applied unit totals stay card × cumulative good kits.
+**Apply conversion:** WIP debit and applied/absorbed credits at exactly standard × quantity per driver (labor applied, variable overhead applied, fixed overhead absorbed). Unit totals stay card × cumulative good kits. Never cent-true-up WIP or inventory; when a journal would not cent-balance from per-line rounding alone, batch split first, then post the residual only to the incurred account for that driver. Applied/absorbed unit lines stay unchanged.
 
 **Cross-foot on applied at month-end:** When journal cents on applied drivers differ from `unitsToCents(card × qty)` because of per-line cent sums, month-end close posts the difference to the incurred account for that driver (labor efficiency, variable overhead spending) before applied is cleared. Applied units are unchanged.
 

@@ -32,10 +32,38 @@ function journalAllowsAppliedOverhead(memo: string): boolean {
   return (
     memo.startsWith("Apply conversion") ||
     memo.startsWith("Clear ") ||
-    memo === "Close fixed overhead" ||
-    memo === "Labor applied cent foot" ||
-    memo === "Variable overhead applied cent foot"
+    memo === "Close fixed overhead"
   );
+}
+
+function assertClearJournalIncurredOnly(journals: readonly JournalEntry[], label: string): void {
+  for (const journal of journals) {
+    if (!journal.memo.startsWith("Clear ")) {
+      continue;
+    }
+    for (const line of journal.lines) {
+      if (
+        line.account === "laborApplied" ||
+        line.account === "variableOhApplied" ||
+        line.account === "fixedOhAbsorbed" ||
+        line.account === "laborRateVariance" ||
+        line.account === "variableOhEfficiencyVariance" ||
+        line.account === "fixedOhSpendingVariance" ||
+        line.account === "fixedOhVolumeVariance"
+      ) {
+        continue;
+      }
+      if (
+        line.account === "laborEfficiencyVariance" ||
+        line.account === "variableOhSpendingVariance" ||
+        line.account === "fixedOhControl"
+      ) {
+        expect(ROUNDING_RESIDUAL_ACCOUNTS, `${label} ${journal.memo}`).toContain(line.account);
+        continue;
+      }
+      expect.fail(`${label} ${journal.memo} unexpected close line ${line.account}`);
+    }
+  }
 }
 
 function conversionResidualLines(journal: JournalEntry): JournalEntry["lines"] {
@@ -138,11 +166,13 @@ describe("rounding residual accounts", () => {
   it("keeps seed 21 and fuzz residuals on variance accounts only", () => {
     const golden = simulateMonth(21, "schedule-true");
     assertEveryJournalResidualRules(golden.ledger.journals, "seed 21");
+    assertClearJournalIncurredOnly(golden.ledger.journals, "seed 21");
     assertPayrollAndVohRounding(golden.ledger.journals, "seed 21");
     assertRetainedEarningsCloseOnly(golden.ledger.journals, "seed 21");
     for (const seed of FUZZ_SEEDS) {
       const month = simulateFuzzMonth(seed);
       assertEveryJournalResidualRules(month.ledger.journals, `fuzz ${seed}`);
+      assertClearJournalIncurredOnly(month.ledger.journals, `fuzz ${seed}`);
       assertPayrollAndVohRounding(month.ledger.journals, `fuzz ${seed}`);
       assertRetainedEarningsCloseOnly(month.ledger.journals, `fuzz ${seed}`);
     }

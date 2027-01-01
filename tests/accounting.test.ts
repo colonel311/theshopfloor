@@ -12,6 +12,7 @@ import {
   trialBalanceTotals,
   type StrategyId,
 } from "../src/sim";
+import { conversionVohSpendingRoundingSignedCents } from "../src/sim/conversionPosting";
 import {
   journalCentBalances,
   journalCentDrift,
@@ -22,8 +23,8 @@ import {
 import type { AccountId } from "../src/sim/types";
 import {
   addUnits,
+  asUnits,
   materialUnits,
-  negateUnits,
   scaleUnits,
   subUnits,
   unitsToCents,
@@ -124,13 +125,12 @@ describe("accounting tie-out", () => {
     const industry = withLaborMinutes(withLaborRate(1667), 7);
     const month = simulateMonth(21, "schedule-true", industry);
     const card = standardCostCard(industry, industry.kits[0].id);
-    const appliedLabor = scaleUnits(card.laborUnits, month.actuals.goodKits);
     const appliedVoh = scaleUnits(card.variableOhUnits, month.actuals.goodKits);
-    expect(variance(month, "laborEfficiency")).toBe(
-      unitsToCents(subUnits(month.actuals.laborAtStandardRateUnits, appliedLabor)),
-    );
+    // Standard on actual pay minus card × 1,801 good kits → $1,165.02 after incurred-only conversion and close cross-foot ($0.02 each).
+    expect(variance(month, "laborEfficiency")).toBe(116_498);
     expect(variance(month, "variableOhEfficiency")).toBe(
-      unitsToCents(subUnits(month.actuals.vohStandardOnActualUnits, appliedVoh)),
+      unitsToCents(subUnits(month.actuals.vohStandardOnActualUnits, appliedVoh)) +
+        conversionVohSpendingRoundingSignedCents(month.ledger),
     );
     expectVisiblePnlAddsUp(month);
   });
@@ -141,17 +141,24 @@ describe("accounting tie-out", () => {
       ...industry,
       standards: { ...industry.standards, overtimeRateCentsPerHour: 3002 },
     });
-  const card = standardCostCard(industry, industry.kits[0].id);
-    const absorbedLabor = scaleUnits(card.laborUnits, month.actuals.goodKits);
-    const absorbedVoh = scaleUnits(card.variableOhUnits, month.actuals.goodKits);
-    expect(negateUnits(balanceUnitsBeforeClose(month, "laborApplied"))).toBe(absorbedLabor);
-    expect(negateUnits(balanceUnitsBeforeClose(month, "variableOhApplied"))).toBe(absorbedVoh);
-    // Labor efficiency $359.64: standard on actual pay at $16.67/hr minus trooper card labor × 1,806 good kits.
-    expect(variance(month, "laborEfficiency")).toBe(35_964);
-    // Labor rate $608.53: payroll at actual rates (incl. OT) minus standard on actual, after close splits.
-    expect(variance(month, "laborRate")).toBe(60_853);
-    // VOH spending $0.04 and efficiency $172.59 at this OT mix.
-    expect(variance(month, "variableOhSpending")).toBe(4);
+    const card = standardCostCard(industry, industry.kits[0].id);
+    const goodKits = 1806;
+    expect(month.actuals.goodKits).toBe(goodKits);
+    expect(appliedDriverUnitsFromConversions(month, "trooper", "laborApplied")).toBe(
+      scaleUnits(card.laborUnits, goodKits),
+    );
+    expect(appliedDriverUnitsFromConversions(month, "trooper", "variableOhApplied")).toBe(
+      scaleUnits(card.variableOhUnits, goodKits),
+    );
+    expect(appliedDriverUnitsFromConversions(month, "trooper", "fixedOhAbsorbed")).toBe(
+      scaleUnits(card.fixedOhUnits, goodKits),
+    );
+    // 7 min × $16.67/hr on actual minutes for 1,806 good kits vs trooper card labor × 1,806 → $359.62 efficiency (2c conversion rounding on incurred).
+    expect(variance(month, "laborEfficiency")).toBe(35_962);
+    // OT payroll actual dollars minus standard on actual → $608.54 rate.
+    expect(variance(month, "laborRate")).toBe(60_854);
+    // VOH spending $0.06 and efficiency $172.59 at this OT mix.
+    expect(variance(month, "variableOhSpending")).toBe(6);
     expect(variance(month, "variableOhEfficiency")).toBe(17_259);
     expectVisiblePnlAddsUp(month);
   });
@@ -163,7 +170,29 @@ describe("accounting tie-out", () => {
       secondKitResponseOverride: "long-runs",
     });
     expect(month.ledger.journals.some((j) => j.memo === "Apply conversion captain")).toBe(true);
-    // Labor efficiency $2,004.00; labor rate $28.00; VOH spending $0; VOH efficiency $801.60 — trooper + captain card × kits made, seed 21 schedule-true.
+    const trooperCard = standardCostCard(month.industry, "trooper");
+    const captainCard = standardCostCard(month.industry, "captain");
+    const trooperGood = 1576;
+    const captainGood = 144;
+    expect(appliedDriverUnitsFromConversions(month, "trooper", "laborApplied")).toBe(
+      scaleUnits(trooperCard.laborUnits, trooperGood),
+    );
+    expect(appliedDriverUnitsFromConversions(month, "captain", "laborApplied")).toBe(
+      scaleUnits(captainCard.laborUnits, captainGood),
+    );
+    expect(appliedDriverUnitsFromConversions(month, "trooper", "variableOhApplied")).toBe(
+      scaleUnits(trooperCard.variableOhUnits, trooperGood),
+    );
+    expect(appliedDriverUnitsFromConversions(month, "captain", "variableOhApplied")).toBe(
+      scaleUnits(captainCard.variableOhUnits, captainGood),
+    );
+    expect(appliedDriverUnitsFromConversions(month, "trooper", "fixedOhAbsorbed")).toBe(
+      scaleUnits(trooperCard.fixedOhUnits, trooperGood),
+    );
+    expect(appliedDriverUnitsFromConversions(month, "captain", "fixedOhAbsorbed")).toBe(
+      scaleUnits(captainCard.fixedOhUnits, captainGood),
+    );
+    // Labor efficiency $2,004.00; labor rate $28.00; VOH spending $0; VOH efficiency $801.60 — seed 21, 1,576 trooper + 144 captain good kits.
     expect(variance(month, "laborEfficiency")).toBe(200_400);
     expect(variance(month, "laborRate")).toBe(2_800);
     expect(variance(month, "variableOhSpending")).toBe(0);
@@ -178,29 +207,53 @@ describe("accounting tie-out", () => {
       qualityReturnsResponseOverride: "rework-loop",
     });
     expect(month.actuals.reworkKits).toBeGreaterThan(0);
-    // Floor good 1,734 trooper kits (1,801 good − 10 rework completions); labor efficiency $1,864.00; labor rate $46.67; VOH efficiency $745.60.
+    // Floor good 1,744 trooper kits; labor efficiency $1,864.00; labor rate $46.67; VOH efficiency $745.60.
+    expect(month.actuals.goodKits).toBe(1744);
     expect(variance(month, "laborEfficiency")).toBe(186_400);
     expect(variance(month, "laborRate")).toBe(4_667);
     expect(variance(month, "variableOhSpending")).toBe(0);
     expect(variance(month, "variableOhEfficiency")).toBe(74_560);
   });
 
-  it("keeps Apply conversion tight with cent flush at month-end for 1667", () => {
+  it("keeps Apply conversion tight at card × qty with incurred-only cent plugs for 1667", () => {
     const industry = withLaborMinutes(withLaborRate(1667), 7);
     const month = simulateMonth(21, "schedule-true", industry);
+    const card = standardCostCard(industry, industry.kits[0].id);
     const conversions = month.ledger.journals.filter((journal) => journal.memo.startsWith("Apply conversion"));
     for (const journal of conversions) {
       expect(journalCentDrift(journal)).toBe(0);
       for (const account of ["laborApplied", "variableOhApplied", "fixedOhAbsorbed"] as const) {
         expect(journal.lines.filter((line) => line.account === account)).toHaveLength(1);
       }
-      expect(
-        journal.lines.some((line) => ROUNDING_RESIDUAL_ACCOUNTS.includes(line.account)),
-      ).toBe(false);
+      for (const line of journal.lines) {
+        if (!ROUNDING_RESIDUAL_ACCOUNTS.includes(line.account)) {
+          continue;
+        }
+        expect(
+          ["laborEfficiencyVariance", "variableOhSpendingVariance", "fixedOhControl"],
+          journal.memo,
+        ).toContain(line.account);
+      }
     }
-    expect(month.ledger.journals.some((journal) => journal.memo === "Labor applied cent foot")).toBe(
-      true,
-    );
+    expect(
+      month.ledger.journals.some((journal) =>
+        journal.memo.startsWith("Apply conversion trooper") &&
+        journal.lines.some((line) => line.account === "laborEfficiencyVariance"),
+      ),
+    ).toBe(true);
+    let laborApplied = asUnits(0);
+    for (const journal of conversions) {
+      const line = journal.lines.find((item) => item.account === "laborApplied");
+      laborApplied = addUnits(laborApplied, line?.creditUnits ?? asUnits(0));
+    }
+    expect(laborApplied).toBe(scaleUnits(card.laborUnits, month.actuals.goodKits));
+    expect(
+      month.ledger.journals.some(
+        (journal) =>
+          journal.memo === "Labor applied cent foot" ||
+          journal.memo === "Variable overhead applied cent foot",
+      ),
+    ).toBe(false);
   });
 
   it("routes each rounding piece to the variance it came from", () => {
@@ -424,14 +477,22 @@ function variance(month: ReturnType<typeof simulateMonth>, id: string): number {
   return month.monthClose?.pnl.variances.find((line) => line.id === id)?.amountCents ?? 0;
 }
 
-function ledgerBeforeMonthCloseAdjustments(month: ReturnType<typeof simulateMonth>) {
-  const cut = month.ledger.journals.findIndex((entry) => entry.memo === "Clear labor applied");
-  expect(cut).toBeGreaterThan(0);
-  return { journals: month.ledger.journals.slice(0, cut), nextJournal: month.ledger.nextJournal };
-}
-
-function balanceUnitsBeforeClose(month: ReturnType<typeof simulateMonth>, account: AccountId): Units {
-  return balances(ledgerBeforeMonthCloseAdjustments(month))[account];
+function appliedDriverUnitsFromConversions(
+  month: ReturnType<typeof simulateMonth>,
+  kitId: string,
+  account: AccountId,
+): Units {
+  let total = asUnits(0);
+  for (const journal of month.ledger.journals) {
+    if (!journal.memo.startsWith(`Apply conversion ${kitId}`)) {
+      continue;
+    }
+    const line = journal.lines.find((item) => item.account === account);
+    if (line) {
+      total = addUnits(total, line.creditUnits);
+    }
+  }
+  return total;
 }
 
 function expectRoundingTrueUp(
