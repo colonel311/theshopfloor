@@ -14,6 +14,7 @@ export {
   timelineTotals,
 } from "./dayTimeline";
 export type { DayTimeline, HourTick, HourTickStatus } from "./dayTimeline";
+export { computeDayEnd } from "./dayPlayback";
 export type { SimCreateOptions } from "./events";
 export {
   setPackagingResponse,

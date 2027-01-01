@@ -314,6 +314,7 @@ function lastHrCause(state: SimState): string | null {
 export function shiftCrewToMold(state: SimState, delta: number): SimState {
   const atMold = clamp(state.crew.atMold + delta, 1, state.crew.headcount - 1);
   const atPack = state.crew.headcount - atMold;
+  const crewChanged = !state.crew.assigned || atMold !== state.crew.atMold;
   return {
     ...state,
     crew: {
@@ -323,6 +324,7 @@ export function shiftCrewToMold(state: SimState, delta: number): SimState {
       atPack,
       availability: crewAvailability(atMold, atPack, state.crew.headcount),
     },
+    pendingCrew: crewChanged ? emptyPendingCrewPlan() : state.pendingCrew,
   };
 }
 

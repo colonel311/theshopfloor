@@ -134,11 +134,10 @@ describe("v0.5d save and seeds", () => {
     expectFullSimEqual(a, b);
   });
 
-  it("playback-style floor tweaks on stateBeforeDay do not appear in advanceDay commit", () => {
+  it("recomputes day commit when playback base is tweaked before advanceDay", () => {
     const before = createSim(21, "schedule-true");
-    const after = advanceDay(before);
     const tweaked = setMachinePace(before, before.weekPlan.pace + 0.3);
-    expect(tweaked.weekPlan.pace).toBeGreaterThan(before.weekPlan.pace);
-    expect(after.weekPlan.pace).toBe(before.weekPlan.pace);
+    const after = advanceDay(tweaked);
+    expect(after.weekPlan.pace).toBeCloseTo(tweaked.weekPlan.pace);
   });
 });
