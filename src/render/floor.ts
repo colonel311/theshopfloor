@@ -1,6 +1,6 @@
 import { drawFlowKits } from "./flowKits";
 import type { HourTickStatus } from "../sim/dayTimeline";
-import type { FloorRenderModel } from "./model";
+import { stationTagIsBottleneck, type FloorRenderModel } from "./model";
 import {
   buildFloorPlaces,
   pathLength,
@@ -63,7 +63,6 @@ export function drawFloor(
   drawFlowKits(ctx, places, model, timeMs);
   drawQueues(ctx, places, model);
   drawCrew(ctx, places, model, timeMs);
-  drawStationLights(ctx, places, model);
   if (overtimeDim > 0) {
     ctx.save();
     ctx.fillStyle = `rgba(0, 0, 0, ${overtimeDim})`;
@@ -71,6 +70,7 @@ export function drawFloor(
     ctx.restore();
   }
   drawTags(ctx, places, model, width, height);
+  drawStationLights(ctx, places, model);
 }
 
 function drawBeltPath(
@@ -319,16 +319,13 @@ function packPileVisualUnits(kits: number): number {
   if (kits <= 0) {
     return 0;
   }
-  if (kits <= 3) {
-    return 2;
+  if (kits <= 8) {
+    return 5;
   }
-  if (kits <= 10) {
-    return 4;
+  if (kits <= 30) {
+    return 11;
   }
-  if (kits <= 24) {
-    return 6;
-  }
-  return 8;
+  return 20;
 }
 
 function drawQueues(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: FloorRenderModel): void {
@@ -337,14 +334,8 @@ function drawQueues(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: F
   drawPile(ctx, mq.x + places.scale * 0.75, mq.y + places.scale * 0.2, model.moldQueue, places.scale * 0.18);
   if (model.packPileKits !== undefined) {
     const units = packPileVisualUnits(model.packPileKits);
-    const pileSize = Math.max(10, places.scale * 0.2);
-    drawPile(
-      ctx,
-      pack.x - places.scale * 1.05,
-      pack.y + places.scale * 0.18,
-      units,
-      pileSize,
-    );
+    const pileSize = Math.max(9, places.scale * 0.17);
+    drawPileHeap(ctx, places.packPile.x, places.packPile.y, units, pileSize);
   } else {
     drawPile(ctx, pack.x + places.scale * 0.65, pack.y + places.scale * 0.15, model.packQueue, places.scale * 0.16);
   }
@@ -355,6 +346,25 @@ function drawPile(ctx: CanvasRenderingContext2D, x: number, y: number, count: nu
   for (let i = 0; i < n; i += 1) {
     ctx.save();
     ctx.translate(x + (i % 2) * size * 0.5, y + Math.floor(i / 2) * size * 0.35);
+    drawKitOnBelt(ctx, size);
+    ctx.restore();
+  }
+}
+
+function drawPileHeap(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  count: number,
+  size: number,
+): void {
+  const n = Math.min(24, Math.max(0, Math.ceil(count)));
+  const cols = Math.max(2, Math.ceil(Math.sqrt(n)));
+  for (let i = 0; i < n; i += 1) {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    ctx.save();
+    ctx.translate(x + col * size * 0.52, y - row * size * 0.4);
     drawKitOnBelt(ctx, size);
     ctx.restore();
   }
@@ -379,10 +389,9 @@ function drawCrew(
   const moldActive = moldStationActive(model.hourStatus);
   const packActive = packStationActive(model.hourStatus);
   for (let i = 0; i < model.crewAtMold; i += 1) {
-    const ox = (i - (model.crewAtMold - 1) / 2) * gap;
     drawCrewSilhouette(
       ctx,
-      places.crewMold.x + ox,
+      places.crewMold.x + i * gap,
       places.crewMold.y,
       crewSize,
       timeMs,
@@ -449,7 +458,7 @@ function drawStationLights(
   places: FloorPlaces,
   model: FloorRenderModel,
 ): void {
-  const radius = Math.max(6, Math.min(8, places.scale * 0.085));
+  const radius = 8;
   const status = model.hourStatus;
   const dim =
     status === "idle-target-met" || status === "crew-unassigned" || status === undefined;
@@ -589,10 +598,7 @@ function drawTags(
   for (let i = 0; i < tags.length; i += 1) {
     const tag = tags[i]!;
     const box = boxes[i]!;
-    const isBottleneckTag =
-      (model.bottleneck === "mold" && tag.text === "Mold") ||
-      (model.bottleneck === "pack" && tag.text === "Pack");
-    drawTagBox(ctx, tag.text, box, tag.align, isBottleneckTag);
+    drawTagBox(ctx, tag.text, box, tag.align, stationTagIsBottleneck(model, tag.text));
   }
 }
 

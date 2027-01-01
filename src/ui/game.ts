@@ -20,7 +20,8 @@ import {
   weekPlanInputsAllowed,
   zoomSceneForPhase,
 } from "../sim";
-import type { DayTimeline, HourTickStatus } from "../sim/dayTimeline";
+import type { DayTimeline, HourTick, HourTickStatus } from "../sim/dayTimeline";
+import type { DayPlaybackSlice } from "../sim/views";
 import {
   applyWeekPlan,
   commitPendingOvertimeAtRunWeek,
@@ -136,6 +137,28 @@ export function mountGame(root: HTMLElement): void {
 
   function floorLayoutMode(): FloorLayoutMode {
     return phase === "playback" ? "playback-fill" : "default";
+  }
+
+  function activePlaybackTick(): HourTick | undefined {
+    if (phase !== "playback" || !dayTimeline) {
+      return undefined;
+    }
+    const idx = tickIndex < 0 ? 0 : tickIndex;
+    return dayTimeline.hours[idx];
+  }
+
+  function buildPlaybackSlice(): DayPlaybackSlice | undefined {
+    if (phase !== "playback" || !dayTimeline || !stateBeforeDay) {
+      return undefined;
+    }
+    const tick = activePlaybackTick();
+    return {
+      timeline: dayTimeline,
+      throughTickIndex: tickIndex,
+      tickProgress: tickIndex < 0 ? 0 : tickProgress,
+      startResinGrams: stateBeforeDay.inventory.resinGrams,
+      hourStatus: tick?.status,
+    };
   }
 
   let displayModel: FloorRenderModel | null = null;
@@ -603,18 +626,12 @@ export function mountGame(root: HTMLElement): void {
   }
 
   function paintPlaybackFrame(now: number): void {
-    if (phase !== "playback" || !dayTimeline || !stateBeforeDay || tickIndex < 0) {
+    if (phase !== "playback" || !dayTimeline || !stateBeforeDay) {
       return;
     }
     const displayState = stateBeforeDay;
-    const tick = dayTimeline.hours[tickIndex];
-    const playbackSlice = {
-      timeline: dayTimeline,
-      throughTickIndex: tickIndex,
-      tickProgress,
-      startResinGrams: stateBeforeDay.inventory.resinGrams,
-      hourStatus: tick?.status,
-    };
+    const tick = activePlaybackTick();
+    const playbackSlice = buildPlaybackSlice();
     const view = projectFloor(displayState, playbackSlice);
     header.update(view, phase, {
       weekMadeTarget: view.weekMade,
@@ -631,17 +648,8 @@ export function mountGame(root: HTMLElement): void {
       phase === "playback" && stateBeforeDay ? stateBeforeDay : state;
     const sceneModel = buildSceneModel(displayState, phase);
     applyZoomSceneAttributes(shell.stage, sceneModel.scene, sceneModel.transition);
-    const tick = dayTimeline?.hours[tickIndex];
-    const playbackSlice =
-      phase === "playback" && dayTimeline && stateBeforeDay && tickIndex >= 0
-        ? {
-            timeline: dayTimeline,
-            throughTickIndex: tickIndex,
-            tickProgress,
-            startResinGrams: stateBeforeDay.inventory.resinGrams,
-            hourStatus: tick?.status,
-          }
-        : undefined;
+    const playbackSlice = buildPlaybackSlice();
+    const tick = activePlaybackTick();
     const view = projectFloor(displayState, playbackSlice);
     const weekView = projectWeekBoard(displayState, sceneModel.scene);
     header.update(view, phase, {
@@ -649,7 +657,7 @@ export function mountGame(root: HTMLElement): void {
       playbackTickMs: phase === "playback" ? msPerHour : undefined,
     });
     const clockPlayback =
-      playbackSlice && tick
+      playbackSlice && tickIndex >= 0
         ? {
             timeline: dayTimeline!,
             tickIndex,
@@ -689,7 +697,7 @@ export function mountGame(root: HTMLElement): void {
     );
 
     const now = performance.now();
-    setFloorTarget(view, now, tick);
+    setFloorTarget(view, now, phase === "playback" ? tick : undefined);
     redrawCanvas(now);
 
     const showFloorChrome = phase === "playback";

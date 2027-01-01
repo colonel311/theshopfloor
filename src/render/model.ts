@@ -30,6 +30,21 @@ export interface FloorRenderTick {
   readonly hourStatus: HourTickStatus;
 }
 
+const TAG_STATION_LABEL: Record<StationId, string> = {
+  mold: "Mold",
+  pack: "Pack",
+  ship: "Ship",
+};
+
+/** Whether a station label should render as the red bottleneck accent. */
+export function stationTagIsBottleneck(model: FloorRenderModel, label: string): boolean {
+  const b = model.bottleneck;
+  if (b === null || b === undefined) {
+    return false;
+  }
+  return TAG_STATION_LABEL[b] === label;
+}
+
 export function floorRenderModel(
   view: FloorView,
   opts?: { maxWarehouse?: number; hourStatus?: HourTickStatus; tick?: FloorRenderTick },
@@ -69,7 +84,7 @@ export function floorRenderModel(
     moldBeltFactor,
     resinForcedEmpty,
     packPileKits: opts?.tick?.packPileKits,
-    bottleneck: opts?.tick?.bottleneck ?? null,
+    bottleneck: playback ? (opts!.tick!.bottleneck ?? null) : null,
     hourStatus,
   };
 }

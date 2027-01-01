@@ -30,7 +30,7 @@ export function blendFloorModels(
       to.packPileKits !== undefined
         ? lerp(from.packPileKits ?? to.packPileKits, to.packPileKits, clamped)
         : from.packPileKits,
-    bottleneck: clamped >= 1 ? to.bottleneck : from.bottleneck,
-    hourStatus: clamped >= 1 ? to.hourStatus : from.hourStatus,
+    bottleneck: to.bottleneck,
+    hourStatus: to.hourStatus,
   };
 }
