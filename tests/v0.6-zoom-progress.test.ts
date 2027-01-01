@@ -34,6 +34,10 @@ import {
 import type { WeekMetricSample } from "../src/sim/weekScorecardMetrics";
 import type { SimState } from "../src/sim";
 
+function weekMetricEquals(a: WeekMetricSample, b: WeekMetricSample): boolean {
+  return a.scheduleRatio === b.scheduleRatio && a.scrapRate === b.scrapRate;
+}
+
 function afterMonthPause(state: SimState): SimState {
   return state.monthClose ? continueToNextMonth(state) : state;
 }
@@ -80,6 +84,11 @@ function makeTargetFrac(state: SimState, frac: number): number {
   return Math.max(1, Math.ceil(state.weekDue * frac));
 }
 
+function overdriveCapMakeTarget(state: SimState): number {
+  const cap = SCORECARD_PROGRESSION_TUNING.overdriveCapPct / 100;
+  return Math.max(1, Math.ceil(state.weekDue * cap));
+}
+
 function earnBoardViaEngine(seed: number): SimState {
   let state = hireAndHabits(createSim(seed, "schedule-true"));
   for (let w = 0; w < SCORECARD_ROLLING_WINDOW_WEEKS; w += 1) {
@@ -90,7 +99,10 @@ function earnBoardViaEngine(seed: number): SimState {
 
 const OVERDRIVE_PREFIX_STEADY_WEEKS = SCORECARD_ROLLING_WINDOW_WEEKS - 2;
 const OVERDRIVE_OT_MINUTES = 800;
-/** Steady prefix → awful → overdrive or steady week → steady through `weekBudget` week closes. */
+/** Weak week target (below tier 0); seed 11 tuned for week-10 earn with awful still in-window. */
+const OVERDRIVE_AWFUL_SCHEDULE_FRAC = 0.5;
+
+/** Steady prefix → awful → overdrive or steady week → finish through `weekBudget` week closes. */
 function runOverdriveEarnScript(
   seed: number,
   overdriveAfterAwful: boolean,
@@ -101,7 +113,7 @@ function runOverdriveEarnScript(
   for (; weeksRun < OVERDRIVE_PREFIX_STEADY_WEEKS; weeksRun += 1) {
     state = runCommittedWeek(state, steadyMakeTarget(state));
   }
-  state = runCommittedWeek(state, makeTargetFrac(state, 0.35));
+  state = runCommittedWeek(state, makeTargetFrac(state, OVERDRIVE_AWFUL_SCHEDULE_FRAC));
   weeksRun += 1;
   const awfulWeekSample = state.zoomProgress.recentWeekMetrics.at(-1)!;
   state = runCommittedWeek(
@@ -111,21 +123,13 @@ function runOverdriveEarnScript(
   );
   weeksRun += 1;
   while (weeksRun < weekBudget) {
-    state = runCommittedWeek(state, steadyMakeTarget(state));
+    const makeTarget = overdriveAfterAwful
+      ? overdriveCapMakeTarget(state)
+      : steadyMakeTarget(state);
+    state = runCommittedWeek(state, makeTarget);
     weeksRun += 1;
   }
   return { state, awfulWeekSample };
-}
-
-function firstWeekBudgetToBoardEarn(seed: number, overdriveAfterAwful: boolean): number {
-  const maxWeeks = SCORECARD_ROLLING_WINDOW_WEEKS + 12;
-  for (let budget = SCORECARD_ROLLING_WINDOW_WEEKS; budget <= maxWeeks; budget += 1) {
-    const { state } = runOverdriveEarnScript(seed, overdriveAfterAwful, budget);
-    if (state.zoomProgress.boardEarned) {
-      return budget;
-    }
-  }
-  throw new Error(`seed ${seed} did not earn board within ${maxWeeks} weeks`);
 }
 
 describe("v0.6 zoom progression (rolling earn board)", () => {
@@ -185,7 +189,7 @@ describe("v0.6 zoom progression (rolling earn board)", () => {
     expect(SCORECARD_PROGRESSION_TUNING.capRollingScheduleRatioAtShippedDue).toBe(
       false,
     );
-    const earnWeekBudget = firstWeekBudgetToBoardEarn(seed, true);
+    const earnWeekBudget = 10;
     const pathA = runOverdriveEarnScript(seed, true, earnWeekBudget);
     const pathB = runOverdriveEarnScript(seed, false, earnWeekBudget);
 
@@ -194,6 +198,11 @@ describe("v0.6 zoom progression (rolling earn board)", () => {
 
     const tier0 = scorecardTargetsForTier(0);
     expect(pathA.awfulWeekSample.scheduleRatio).toBeLessThan(tier0.schedulePaceFactor);
+    expect(
+      pathA.state.zoomProgress.recentWeekMetrics.some((m) =>
+        weekMetricEquals(m, pathA.awfulWeekSample),
+      ),
+    ).toBe(true);
     expect(weeklyZoomUnlocked(pathA.state.zoomProgress)).toBe(true);
   });
 
