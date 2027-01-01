@@ -383,7 +383,7 @@ In scope:
 
 #### v0.6 execution slices
 
-Forge queue in dependency order (one PR per row). Detail gates for **v0.6a**–**v0.6e** below.
+Forge queue in dependency order (one PR per row). Detail gates for **v0.6a**–**v0.6f** and **Alive pass** below.
 
 | Slice | Goal | Kiln | Notes |
 |---|---|---|---|
@@ -394,7 +394,8 @@ Forge queue in dependency order (one PR per row). Detail gates for **v0.6a**–*
 | v0.6b — Balance pass | Pace/changeover/scrap/schedule economics and starvation thresholds. | No | |
 | v0.6c — Visual polish | Floor readability and mobile portrait. | Yes | Includes automatic rule checks (week plan lock, OT blocks, supply lead time). |
 | v0.6d — Accessibility + optional sound | Colorblind-safe reds/greens; muteable cues. | No | |
-| v0.6e — README and demo link | v0.6 milestone gate. | No | |
+| **Alive pass** | Make the floor feel lived-in, not a calculator. **Candidates** until Patrick picks one; Kiln mocks all three. | Yes — motion, sound, copy | Forge: read-only sim projections only (see slice). **After** v0.6d; **before** public demo package. |
+| v0.6f — Public demo package | README, screenshot/GIF, live link; v0.6 milestone gate. | No | |
 
 Lettered slices (one PR each):
 
@@ -414,9 +415,25 @@ Stop for review.
 
 Stop for review.
 
-#### v0.6e — README and demo link
+#### Alive pass
 
-v0.6 milestone gate passes.
+**Status:** **candidates** — waiting on Patrick’s pick. Kiln owns visuals, sound, and copy; Forge owns sim data shapes that Kiln reads.
+
+**Milestone rules:** Golden month **21** unchanged. All Alive sim output is a **read-only projection** of existing state (no new ledger postings, no golden or harness changes).
+
+Pick **one** candidate (or a narrow combo Patrick names) for the next PR after mock review:
+
+| | Candidate | Player feel | Kiln | Forge sim needs |
+|---|---|---|---|---|
+| **A** | **The floor is the star** | Crew walking the line, presses stamping, truck on ship day, ambient floor sound. | Walk cycles, press beat, ship-day beat, ambient mix. | Per-tick **floor event stream** from hourly day playback: crew id, station, state (`walking` \| `working` \| `idle` \| `changeover`); discrete ticks for press cycle, kit complete, shipment. Display-only derivation from playback + existing counters — no parallel sim. |
+| **B** | **A cast** | Foreman one-line reactions to what just happened; week-scale reactions when the plan slips or holds. | Dialog timing, tone, week reaction copy. | Reuse existing **event trigger ids** for moment lines; add **derived week signals** (pace vs due, scrap vs standard, OT committed, cash tight) — **red/green only**, no amber. Signals are projections, not new choices. |
+| **C** | **Big moments** | End-of-day whistle, week-end report card, celebration or gut-punch on due hit/miss. | Whistle, card layout, beat on week close. | **Week-outcome summary** projection: due kits, made vs plan, scrap, OT, cash posture — red/green indicators, not letter grades. End-of-day boundary already exists in sim; this slice surfaces it. |
+
+Stop for review after Patrick picks and the chosen candidate’s gate passes.
+
+#### v0.6f — Public demo package
+
+README with screenshot/GIF, how to play, design pillars, live demo link. v0.6 milestone gate passes.
 
 ### v0.7 — Months 2–3: weekly tier depth
 
