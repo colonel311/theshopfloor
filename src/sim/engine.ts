@@ -41,6 +41,7 @@ import {
   debit,
   emptyLedger,
   centPreservingLegs,
+  assertRoundingResidualAccount,
   journalCentBalances,
   journalCentDrift,
   post,
@@ -1226,6 +1227,7 @@ function moveAppliedUnitsToVariance(
     const trial = lines.map((line, lineIndex) =>
       lineIndex === index ? credit(applied, asUnits(appliedUnits - moved)) : line,
     );
+    assertRoundingResidualAccount(variance);
     trial.push(credit(variance, asUnits(moved)));
     if (conversionCentDrift(trial) !== 0) {
       continue;

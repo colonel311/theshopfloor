@@ -2,6 +2,12 @@
 
 Short entries for builder-scope decisions not yet folded into ROADMAP.
 
+## LOCKED: Rounding residuals post only to variance accounts; never equity. (2026-12-31)
+
+A rounding residual is the leftover from making a journal balance to the cent. It may post only to a named variance account: material price, material usage, labor rate, labor efficiency, variable overhead spending, variable overhead efficiency, fixed overhead spending, or fixed overhead volume. It must never post to equity, retained earnings, cash, inventory, payables, receivables, payroll, applied overhead, or absorbed overhead.
+
+Apply conversion keeps one line each for labor applied, variable overhead applied, and fixed overhead absorbed. If those rounded cents do not balance, the residual units move onto a variance line in that same journal. Labor rounding goes to labor efficiency, because conversion posts standard labor and the labor-rate variance is recognized later from actual pay. Variable overhead rounding goes to variable overhead spending. Fixed overhead rounding goes to fixed overhead volume. If more than one component rounded, the residual goes to the component whose remainder matches the journal drift and sits farthest from a whole cent.
+
 ## Overtime undo before Run week (2026-12-29)
 
 While the week is still in planning (`dayIndex === 0`, before **Run week**), overtime block length is **draft only** (`PendingOvertimePlan`). The player may set, clear, or change weeks (including 2 → 1 or back to none) with no sim, ledger, cash, morale, or `consecutiveOvertimeCommits` effect until **Run week** calls `commitPendingOvertimeAtRunWeek`, which applies a single `commitOvertimeWeeks` for the staged weeks.

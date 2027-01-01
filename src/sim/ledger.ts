@@ -132,6 +132,24 @@ export function journalImbalance(entry: JournalEntry): Units {
   return asUnits(debitUnits - creditUnits);
 }
 
+/** Only these accounts may receive a rounding residual. Equity is never on this list. */
+export const ROUNDING_RESIDUAL_ACCOUNTS: readonly AccountId[] = [
+  "materialPriceVariance",
+  "materialUsageVariance",
+  "laborRateVariance",
+  "laborEfficiencyVariance",
+  "variableOhSpendingVariance",
+  "variableOhEfficiencyVariance",
+  "fixedOhSpendingVariance",
+  "fixedOhVolumeVariance",
+];
+
+export function assertRoundingResidualAccount(account: AccountId): void {
+  if (!ROUNDING_RESIDUAL_ACCOUNTS.includes(account)) {
+    throw new Error(`Rounding residual cannot post to ${account}`);
+  }
+}
+
 const ZERO_CENT_UNIT_LIMIT = 49;
 
 function pushDelta(lines: JournalLine[], account: AccountId, debitMinusCreditUnits: number): void {
