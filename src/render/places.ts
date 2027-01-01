@@ -28,10 +28,6 @@ export interface FloorPlaces {
 
 export type FloorLayoutMode = "default" | "playback-fill";
 
-const LAYOUT_X0 = 0.12;
-const LAYOUT_X1 = 0.88;
-const LAYOUT_Y0 = 0.1;
-const LAYOUT_Y1 = 0.82;
 const PLAYBACK_CANVAS_PAD = 16;
 
 const NORM = {
@@ -56,183 +52,171 @@ const NORM = {
   ],
 } as const;
 
-function normToContent(nx: number, ny: number, innerW: number, innerH: number): Point {
-  const tx = (nx - LAYOUT_X0) / (LAYOUT_X1 - LAYOUT_X0);
-  const ty = (ny - LAYOUT_Y0) / (LAYOUT_Y1 - LAYOUT_Y0);
-  return {
-    x: innerW * 0.05 + tx * innerW * 0.9,
-    y: innerH * 0.04 + ty * innerH * 0.92,
-  };
-}
+/** Minimum layout scale on a phone-sized playback canvas (guards against sprite collapse). */
+export const PLAYBACK_MIN_STATION_SCALE = 18;
 
-interface RawLayout {
-  readonly scale: number;
-  readonly innerW: number;
-  readonly innerH: number;
-  readonly resin: Point;
-  readonly mold: Point;
-  readonly pack: Point;
-  readonly ship: Point;
-  readonly scrap: Point;
-  readonly warehouse: Point;
-  readonly belt: readonly Point[];
-  readonly crewMold: Point;
-  readonly crewPack: Point;
-  readonly packPile: Point;
-}
-
-function buildRawLayout(innerW: number, innerH: number, scale: number): RawLayout {
-  const resin = normToContent(NORM.resin.x, NORM.resin.y, innerW, innerH);
-  const mold = normToContent(NORM.mold.x, NORM.mold.y, innerW, innerH);
-  const pack = normToContent(NORM.pack.x, NORM.pack.y, innerW, innerH);
-  const ship = normToContent(NORM.ship.x, NORM.ship.y, innerW, innerH);
-  const scrap = normToContent(NORM.scrap.x, NORM.scrap.y, innerW, innerH);
-  const warehouse = normToContent(NORM.warehouse.x, NORM.warehouse.y, innerW, innerH);
-  const belt = NORM.belt.map((p) => normToContent(p.x, p.y, innerW, innerH));
+function buildNormPlaces(
+  originX: number,
+  originY: number,
+  innerW: number,
+  innerH: number,
+  scale: number,
+): FloorPlaces {
+  const px = (nx: number, ny: number): Point => ({
+    x: originX + nx * innerW,
+    y: originY + ny * innerH,
+  });
+  const mold = px(NORM.mold.x, NORM.mold.y);
+  const pack = px(NORM.pack.x, NORM.pack.y);
+  const pressFrontY = mold.y + scale * 1.35 * 0.42;
 
   return {
     scale,
-    innerW,
-    innerH,
-    resin,
-    mold,
-    pack,
-    ship,
-    scrap,
-    warehouse,
-    belt,
-    crewMold: { x: mold.x - scale * 0.62, y: mold.y + scale * 0.42 },
-    crewPack: { x: pack.x + scale * 0.62, y: pack.y + scale * 0.22 },
-    packPile: { x: pack.x - scale * 0.95, y: pack.y + scale * 0.08 },
+    belt: NORM.belt.map((p) => px(p.x, p.y)),
+    stations: {
+      resin: { ...px(NORM.resin.x, NORM.resin.y), hitR: scale * 0.75 },
+      mold: { ...mold, hitR: scale * 0.95 },
+      pack: { ...pack, hitR: scale * 0.9 },
+      ship: { ...px(NORM.ship.x, NORM.ship.y), hitR: scale * 0.85 },
+      scrap: { ...px(NORM.scrap.x, NORM.scrap.y), hitR: scale * 0.65 },
+      warehouse: { ...px(NORM.warehouse.x, NORM.warehouse.y), hitR: scale * 0.8 },
+    },
+    crewMold: { x: mold.x - scale * 0.55, y: pressFrontY },
+    crewPack: { x: pack.x + scale * 0.72, y: pack.y + scale * 0.2 },
+    packPile: { x: pack.x - scale * 0.92, y: pack.y + scale * 0.12 },
   };
 }
 
-/** Loose bounds for stations, labels, crew, and max pile/warehouse silhouette. */
-export function playbackLayoutBounds(raw: RawLayout): {
+interface LayoutBounds {
   minX: number;
   minY: number;
   maxX: number;
   maxY: number;
-} {
-  const s = raw.scale;
+}
+
+/** Pixel bounds for stations, belt, tags, crew, and max pack pile. */
+export function placesLayoutBounds(places: FloorPlaces): LayoutBounds {
+  const s = places.scale;
   const press = s * 1.35;
   const resinW = s * 1.35;
   const resinH = s * 1.75;
-  const tagW = 54;
+  const tagW = 52;
   const tagH = 14;
-  const crewGap = s * 0.26 * 0.82;
-  const crewSize = s * 0.26;
-  const pileSize = s * 0.17;
+  const crewGap = Math.max(15, Math.min(22, s * 0.26)) * 0.82;
+  const crewSize = Math.max(15, Math.min(22, s * 0.26));
+  const pileSize = Math.max(9, s * 0.17);
   const pileCols = 5;
   const pileRows = 5;
 
-  let minX = raw.crewMold.x - crewSize * 0.5;
-  let maxX = raw.crewMold.x + crewGap * 3 + crewSize;
-  let minY = raw.resin.y - resinH * 0.55 - tagH;
-  let maxY = raw.resin.y + s * 1.05 + tagH;
+  const mold = places.stations.mold;
+  const pack = places.stations.pack;
+  const resin = places.stations.resin;
 
-  minX = Math.min(minX, raw.resin.x - resinW / 2 - 4);
-  maxX = Math.max(maxX, raw.resin.x + resinW / 2 + 4);
-  minX = Math.min(minX, raw.scrap.x - tagW, raw.packPile.x - pileSize);
+  let minX = places.crewMold.x - 4;
+  let maxX = places.crewMold.x + crewGap * 3 + crewSize;
+  let minY = resin.y - resinH * 0.55 - tagH;
+  let maxY = resin.y + s * 1.05 + tagH;
+
+  minX = Math.min(minX, resin.x - resinW / 2 - 4, places.stations.scrap.x - tagW);
   maxX = Math.max(
     maxX,
-    raw.warehouse.x + s * 0.65 + tagW,
-    raw.mold.x + press * 0.72 + tagW,
-    raw.pack.x + tagW,
-    raw.packPile.x + pileCols * pileSize * 0.52,
+    resin.x + resinW / 2 + 4,
+    places.stations.warehouse.x + s * 0.65 + tagW,
+    mold.x + press * 0.72 + tagW,
+    pack.x + tagW,
+    places.packPile.x + pileCols * pileSize * 0.52,
   );
   minY = Math.min(
     minY,
-    raw.mold.y - press * 0.65 - tagH,
-    raw.scrap.y - s * 0.85 - tagH,
-    raw.warehouse.y - s * 1.38 - tagH,
-    raw.packPile.y - pileRows * pileSize * 0.4,
+    mold.y - press * 0.65 - tagH,
+    places.stations.scrap.y - s * 0.85 - tagH,
+    places.stations.warehouse.y - s * 1.38 - tagH,
+    places.packPile.y - pileRows * pileSize * 0.4,
   );
   maxY = Math.max(
     maxY,
-    raw.ship.y + s * 1.15,
-    raw.scrap.y + s * 0.5,
-    raw.warehouse.y + s * 1.2,
-    raw.crewMold.y + crewSize,
-    raw.crewPack.y + crewSize,
-    raw.packPile.y + pileSize,
+    places.stations.ship.y + s * 1.15,
+    places.crewMold.y + crewSize,
+    places.crewPack.y + crewSize,
+    places.packPile.y + pileSize,
   );
 
-  for (const p of raw.belt) {
+  for (const p of places.belt) {
     minX = Math.min(minX, p.x - s * 0.35);
     maxX = Math.max(maxX, p.x + s * 0.35);
     minY = Math.min(minY, p.y - s * 0.25);
     maxY = Math.max(maxY, p.y + s * 0.25);
   }
 
-  const pad = 6;
-  return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+  return { minX, minY, maxX, maxY };
 }
 
-function translateRaw(raw: RawLayout, dx: number, dy: number): RawLayout {
+function translatePlaces(places: FloorPlaces, dx: number, dy: number): FloorPlaces {
   const tp = (p: Point): Point => ({ x: p.x + dx, y: p.y + dy });
   return {
-    ...raw,
-    resin: tp(raw.resin),
-    mold: tp(raw.mold),
-    pack: tp(raw.pack),
-    ship: tp(raw.ship),
-    scrap: tp(raw.scrap),
-    warehouse: tp(raw.warehouse),
-    belt: raw.belt.map(tp),
-    crewMold: tp(raw.crewMold),
-    crewPack: tp(raw.crewPack),
-    packPile: tp(raw.packPile),
+    scale: places.scale,
+    belt: places.belt.map(tp),
+    stations: {
+      resin: { ...tp(places.stations.resin), hitR: places.stations.resin.hitR },
+      mold: { ...tp(places.stations.mold), hitR: places.stations.mold.hitR },
+      pack: { ...tp(places.stations.pack), hitR: places.stations.pack.hitR },
+      ship: { ...tp(places.stations.ship), hitR: places.stations.ship.hitR },
+      scrap: { ...tp(places.stations.scrap), hitR: places.stations.scrap.hitR },
+      warehouse: { ...tp(places.stations.warehouse), hitR: places.stations.warehouse.hitR },
+    },
+    crewMold: tp(places.crewMold),
+    crewPack: tp(places.crewPack),
+    packPile: tp(places.packPile),
   };
 }
 
-function rawToPlaces(raw: RawLayout): FloorPlaces {
-  const s = raw.scale;
+function uniformScalePlaces(places: FloorPlaces, factor: number, ax: number, ay: number): FloorPlaces {
+  if (Math.abs(factor - 1) < 0.0001) {
+    return places;
+  }
+  const map = (p: Point): Point => ({
+    x: ax + (p.x - ax) * factor,
+    y: ay + (p.y - ay) * factor,
+  });
+  const sc = places.scale * factor;
   return {
-    scale: s,
-    belt: raw.belt,
+    scale: sc,
+    belt: places.belt.map(map),
     stations: {
-      resin: { ...raw.resin, hitR: s * 0.75 },
-      mold: { ...raw.mold, hitR: s * 0.95 },
-      pack: { ...raw.pack, hitR: s * 0.9 },
-      ship: { ...raw.ship, hitR: s * 0.85 },
-      scrap: { ...raw.scrap, hitR: s * 0.65 },
-      warehouse: { ...raw.warehouse, hitR: s * 0.8 },
+      resin: { ...map(places.stations.resin), hitR: sc * 0.75 },
+      mold: { ...map(places.stations.mold), hitR: sc * 0.95 },
+      pack: { ...map(places.stations.pack), hitR: sc * 0.9 },
+      ship: { ...map(places.stations.ship), hitR: sc * 0.85 },
+      scrap: { ...map(places.stations.scrap), hitR: sc * 0.65 },
+      warehouse: { ...map(places.stations.warehouse), hitR: sc * 0.8 },
     },
-    crewMold: raw.crewMold,
-    crewPack: raw.crewPack,
-    packPile: raw.packPile,
+    crewMold: map(places.crewMold),
+    crewPack: map(places.crewPack),
+    packPile: map(places.packPile),
   };
 }
 
 function buildPlaybackFillPlaces(width: number, height: number): FloorPlaces {
-  const availW = width - PLAYBACK_CANVAS_PAD * 2;
-  const availH = height - PLAYBACK_CANVAS_PAD * 2;
+  const pad = PLAYBACK_CANVAS_PAD;
+  const innerW = width - pad * 2;
+  const innerH = height - pad * 2;
+  const baseScale = Math.min(innerW, innerH) * 0.135;
+  let places = buildNormPlaces(pad, pad, innerW, innerH, baseScale);
 
-  let scale = Math.min(availW / 4.8, availH / 6.6);
-  let raw = buildRawLayout(availW, availH, scale);
-
-  for (let i = 0; i < 14; i += 1) {
-    const b = playbackLayoutBounds(raw);
-    const bw = Math.max(1, b.maxX - b.minX);
-    const bh = Math.max(1, b.maxY - b.minY);
-    const fit = Math.min(availW / bw, availH / bh);
-    const nextScale = scale * fit * 0.988;
-    if (Math.abs(nextScale - scale) < 0.02) {
-      scale = nextScale;
-      raw = buildRawLayout(availW, availH, scale);
-      break;
-    }
-    scale = nextScale;
-    raw = buildRawLayout(availW, availH, scale);
+  let bounds = placesLayoutBounds(places);
+  let bw = Math.max(1, bounds.maxX - bounds.minX);
+  let bh = Math.max(1, bounds.maxY - bounds.minY);
+  let fit = Math.min(innerW / bw, innerH / bh) * 0.98;
+  if (fit > 0.02) {
+    places = uniformScalePlaces(places, fit, pad + innerW / 2, pad + innerH / 2);
+    bounds = placesLayoutBounds(places);
+    bw = bounds.maxX - bounds.minX;
+    bh = bounds.maxY - bounds.minY;
   }
 
-  const b = playbackLayoutBounds(raw);
-  const bw = b.maxX - b.minX;
-  const bh = b.maxY - b.minY;
-  const dx = PLAYBACK_CANVAS_PAD + (width - PLAYBACK_CANVAS_PAD * 2 - bw) / 2 - b.minX;
-  const dy = PLAYBACK_CANVAS_PAD + (height - PLAYBACK_CANVAS_PAD * 2 - bh) / 2 - b.minY;
-  return rawToPlaces(translateRaw(raw, dx, dy));
+  const dx = pad + (innerW - bw) / 2 - bounds.minX;
+  const dy = pad + (innerH - bh) / 2 - bounds.minY;
+  return translatePlaces(places, dx, dy);
 }
 
 /** Normalized layout: one snaking belt Resin → Mold → Pack → Ship, stations fill the canvas. */
@@ -249,33 +233,12 @@ export function buildFloorPlaces(
   const innerW = width - pad * 2;
   const innerH = height - pad * 2;
   const scale = Math.min(width, height) * 0.11;
-  const px = (nx: number, ny: number): Point => ({
-    x: pad + nx * innerW,
-    y: pad + ny * innerH,
-  });
-  const mold = px(NORM.mold.x, NORM.mold.y);
-  const pack = px(NORM.pack.x, NORM.pack.y);
-
-  return {
-    scale,
-    belt: NORM.belt.map((p) => px(p.x, p.y)),
-    stations: {
-      resin: { ...px(NORM.resin.x, NORM.resin.y), hitR: scale * 0.75 },
-      mold: { ...mold, hitR: scale * 0.95 },
-      pack: { ...pack, hitR: scale * 0.9 },
-      ship: { ...px(NORM.ship.x, NORM.ship.y), hitR: scale * 0.85 },
-      scrap: { ...px(NORM.scrap.x, NORM.scrap.y), hitR: scale * 0.65 },
-      warehouse: { ...px(NORM.warehouse.x, NORM.warehouse.y), hitR: scale * 0.8 },
-    },
-    crewMold: { x: mold.x - scale * 0.62, y: mold.y + scale * 0.42 },
-    crewPack: { x: pack.x + scale * 0.62, y: pack.y + scale * 0.22 },
-    packPile: { x: pack.x - scale * 0.95, y: pack.y + scale * 0.08 },
-  };
+  return buildNormPlaces(pad, pad, innerW, innerH, scale);
 }
 
 export function hitTestPlaces(places: FloorPlaces, x: number, y: number): FloorTarget | null {
   const crewR = places.scale * 0.35;
-  if (dist(x, y, places.crewMold.x, places.crewMold.y) < crewR * 1.4) {
+  if (dist(x, y, places.crewMold.x, places.crewMold.y) < crewR * 2.2) {
     return "worker-mold";
   }
   if (dist(x, y, places.crewPack.x, places.crewPack.y) < crewR * 1.4) {

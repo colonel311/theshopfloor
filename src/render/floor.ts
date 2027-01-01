@@ -62,6 +62,7 @@ export function drawFloor(
   drawWarehouseRack(ctx, places, model);
   drawFlowKits(ctx, places, model, timeMs);
   drawQueues(ctx, places, model);
+  drawStationLights(ctx, places, model);
   drawCrew(ctx, places, model, timeMs);
   if (overtimeDim > 0) {
     ctx.save();
@@ -70,7 +71,6 @@ export function drawFloor(
     ctx.restore();
   }
   drawTags(ctx, places, model, width, height);
-  drawStationLights(ctx, places, model);
 }
 
 function drawBeltPath(
@@ -323,9 +323,9 @@ function packPileVisualUnits(kits: number): number {
     return 5;
   }
   if (kits <= 30) {
-    return 11;
+    return 12;
   }
-  return 20;
+  return 18;
 }
 
 function drawQueues(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: FloorRenderModel): void {
@@ -400,10 +400,9 @@ function drawCrew(
     );
   }
   for (let i = 0; i < model.crewAtPack; i += 1) {
-    const ox = (i - (model.crewAtPack - 1) / 2) * gap;
     drawCrewSilhouette(
       ctx,
-      places.crewPack.x + ox,
+      places.crewPack.x + i * gap,
       places.crewPack.y,
       crewSize,
       timeMs,
@@ -464,30 +463,31 @@ function drawStationLights(
     status === "idle-target-met" || status === "crew-unassigned" || status === undefined;
   const bottleneck = model.bottleneck ?? null;
 
+  const s = places.scale;
   const specs: { id: "mold" | "pack" | "resin" | "ship"; x: number; y: number; running: boolean }[] =
     [
       {
         id: "resin",
-        x: places.stations.resin.x + places.scale * 0.45,
-        y: places.stations.resin.y - places.scale * 0.05,
+        x: places.stations.resin.x + s * 0.38,
+        y: places.stations.resin.y - s * 1.05,
         running: status === "running" || status === "pack-backlog",
       },
       {
         id: "mold",
-        x: places.stations.mold.x,
-        y: places.stations.mold.y - places.scale * 0.48,
+        x: places.stations.mold.x + s * 0.42,
+        y: places.stations.mold.y - s * 0.62,
         running: moldStationActive(status),
       },
       {
         id: "pack",
-        x: places.stations.pack.x,
-        y: places.stations.pack.y - places.scale * 0.32,
+        x: places.stations.pack.x + s * 0.38,
+        y: places.stations.pack.y - s * 0.28,
         running: packStationActive(status),
       },
       {
         id: "ship",
-        x: places.stations.ship.x,
-        y: places.stations.ship.y - places.scale * 0.36,
+        x: places.stations.ship.x + s * 0.38,
+        y: places.stations.ship.y - s * 0.38,
         running: status === "running",
       },
     ];
