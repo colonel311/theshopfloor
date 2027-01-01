@@ -1,3 +1,4 @@
+import { drawFlowKits } from "./flowKits";
 import type { FloorRenderModel } from "./model";
 import {
   buildFloorPlaces,
@@ -31,6 +32,8 @@ const DEFAULT_MODEL: FloorRenderModel = {
   crewAtMold: 2,
   crewAtPack: 2,
   downtimeFlash: false,
+  moldBeltFactor: 1,
+  resinForcedEmpty: false,
 };
 
 export function drawFloor(
@@ -40,6 +43,7 @@ export function drawFloor(
   height: number,
   timeMs: number,
   model: FloorRenderModel = DEFAULT_MODEL,
+  overtimeDim = 0,
 ): void {
   ctx.clearRect(0, 0, width, height);
   ctx.fillStyle = BG;
@@ -53,8 +57,15 @@ export function drawFloor(
   drawShipDock(ctx, places, model);
   drawScrapBin(ctx, places, model);
   drawWarehouseRack(ctx, places, model);
+  drawFlowKits(ctx, places, model, timeMs);
   drawQueues(ctx, places, model);
   drawCrew(ctx, places, model);
+  if (overtimeDim > 0) {
+    ctx.save();
+    ctx.fillStyle = `rgba(0, 0, 0, ${overtimeDim})`;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
   drawTags(ctx, places, model, width, height);
 }
 
@@ -231,29 +242,38 @@ function drawShipDock(ctx: CanvasRenderingContext2D, places: FloorPlaces, model:
   isoBlock(ctx, x, y, s * 1.3, s * 0.85, s * 0.32, SLATE, DARK, "#163322");
   ctx.fillStyle = HAIR;
   ctx.fillRect(x + s * 0.45, y - s * 0.35, s * 0.12, s * 0.65);
-  const boxes = Math.min(6, model.shipStack);
+  const whole = Math.floor(model.shipStack);
+  const frac = model.shipStack - whole;
+  const boxes = Math.min(6, whole + (frac > 0.02 ? 1 : 0));
   for (let i = 0; i < boxes; i += 1) {
     const ox = (i % 2) * s * 0.22 - s * 0.11;
     const oy = -s * 0.42 - Math.floor(i / 2) * s * 0.14;
+    let boxH = s * 0.14;
+    let boxY = oy;
+    if (i === boxes - 1 && frac > 0 && frac < 1) {
+      const grow = 0.4 + frac * 0.6;
+      boxH *= grow;
+      boxY += s * 0.14 * (1 - grow);
+    }
     ctx.fillStyle = i % 2 === 0 ? AMBER : "#C9922F";
-    ctx.fillRect(x + ox, y + oy, s * 0.2, s * 0.14);
+    ctx.fillRect(x + ox, y + boxY, s * 0.2, boxH);
   }
 }
 
 function drawScrapBin(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: FloorRenderModel): void {
   const { x, y } = places.stations.scrap;
   const s = places.scale;
-  const rise = Math.min(1, model.scrapCount / 16);
+  const rise = Math.min(1, Math.max(0, model.scrapCount) / 16);
   const h = s * (0.55 + rise * 0.95);
   ctx.fillStyle = DARK;
   ctx.strokeStyle = GREEN;
   roundRect(ctx, x - s * 0.55, y - h / 2, s * 1.1, h, 4);
   ctx.fill();
   ctx.stroke();
-  if (model.scrapCount > 0) {
+  if (model.scrapCount > 0.05) {
     ctx.fillStyle = MUTED;
     ctx.globalAlpha = 0.45 + rise * 0.4;
-    for (let i = 0; i < Math.min(5, model.scrapCount); i += 1) {
+    for (let i = 0; i < Math.min(5, Math.ceil(model.scrapCount - 0.05)); i += 1) {
       ctx.fillRect(x - s * 0.4, y + h / 2 - 8 - i * (s * 0.14), s * 0.8, s * 0.08);
     }
     ctx.globalAlpha = 1;
@@ -270,17 +290,23 @@ function drawWarehouseRack(ctx: CanvasRenderingContext2D, places: FloorPlaces, m
   ctx.fillStyle = DARK;
   ctx.fillRect(x - w / 2 + 2, y - h / 2 + 2, w - 4, h - 4);
   const rows = 5;
-  const filled = Math.floor(rows * model.warehouseFill);
+  const fillUnits = rows * Math.max(0, Math.min(1, model.warehouseFill));
+  const filled = Math.floor(fillUnits + 0.001);
+  const frac = fillUnits - filled;
+  const rowH = h / rows - 6;
   for (let r = 0; r < rows; r += 1) {
-    if (r >= filled) {
+    const grow = r < filled ? 1 : r === filled ? frac : 0;
+    if (grow <= 0.02) {
       continue;
     }
     const rowY = y + h / 2 - 12 - (r + 1) * (h / rows - 4);
+    const drawH = rowH * grow;
+    const drawY = rowY + (rowH - drawH);
     ctx.fillStyle = SLATE;
-    ctx.fillRect(x - w / 2 + 8, rowY, w - 16, h / rows - 6);
+    ctx.fillRect(x - w / 2 + 8, drawY, w - 16, drawH);
     ctx.fillStyle = AMBER;
     ctx.globalAlpha = 0.5;
-    ctx.fillRect(x - w / 2 + 12, rowY + 2, w - 24, (h / rows - 6) * 0.4);
+    ctx.fillRect(x - w / 2 + 12, drawY + 2, w - 24, Math.max(0, drawH * 0.4));
     ctx.globalAlpha = 1;
   }
 }
@@ -293,7 +319,7 @@ function drawQueues(ctx: CanvasRenderingContext2D, places: FloorPlaces, model: F
 }
 
 function drawPile(ctx: CanvasRenderingContext2D, x: number, y: number, count: number, size: number): void {
-  const n = Math.min(5, count);
+  const n = Math.min(5, Math.ceil(count - 0.05));
   for (let i = 0; i < n; i += 1) {
     ctx.save();
     ctx.translate(x + (i % 2) * size * 0.5, y + Math.floor(i / 2) * size * 0.35);
@@ -344,7 +370,8 @@ function drawTags(
   height: number,
 ): void {
   const s = places.scale;
-  const scrapLabel = model.scrapCount > 0 ? `Scrap ${model.scrapCount}` : "Scrap";
+  const scrapN = Math.round(model.scrapCount);
+  const scrapLabel = scrapN > 0 ? `Scrap ${scrapN}` : "Scrap";
   const tags: TagSpec[] = [
     {
       text: "Resin",

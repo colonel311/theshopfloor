@@ -50,7 +50,7 @@ Customer demand stays `monthScheduleKits` `[400, 450, 500, 450]`. Packaging thro
 
 **Rules:** Timeline is built **inside `produceDay`** from the same day quantities (changeover, maintenance, capacity, resin, pack pool, OT). Regular rows **hours 0–7**; separate **OT rows** (`overtime: true`) at hour 8+ (60 min each, partial last). Minute phases laid in order; kit counts split with largest-remainder. **No parallel sim**, no ledger postings. Rolled scrap splits the day's total (no extra RNG).
 
-**UI:** `formatDayTimelineLine`; Kiln hook `#day-timeline-line`. Playback calls **one real `advanceDay` at day start**, reveals `lastDayTimeline` tick-by-tick against before-state counters, commits after-state on the last tick (`msPerDay / tickCount`; OT days run longer).
+**UI:** `formatDayTimelineLine`; Kiln hook `#day-timeline-line`. Playback calls **one real `advanceDay` at day start**, reveals `lastDayTimeline` tick-by-tick against before-state counters, commits after-state on the last tick (`msPerHour` (Normal 1000 ms/hour); OT days run longer in proportion to hour count).
 
 ## Inline-pack slow-burn cost (2026-12-29)
 

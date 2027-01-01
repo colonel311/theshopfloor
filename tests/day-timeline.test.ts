@@ -11,6 +11,7 @@ import {
   simulateMonth,
 } from "../src/sim";
 import {
+  cumulativeAtPlaybackPosition,
   cumulativeThroughTick,
   playbackTickCount,
   REGULAR_HOUR_COUNT,
@@ -57,6 +58,22 @@ function runDay(state: ReturnType<typeof createSim>) {
 }
 
 describe("day timeline invariants", () => {
+  it("interpolates cumulative totals partway through an hour", () => {
+    let state = createSim(7, "schedule-true");
+    state = setPendingCrewAtMold(state, 3);
+    state = commitPendingCrewAtRunWeek(state);
+    const resinStart = state.inventory.resinGrams;
+    const after = advanceDay(state);
+    const tl = after.lastDayTimeline!;
+    const full = cumulativeThroughTick(tl, 0);
+    const mid = cumulativeAtPlaybackPosition(tl, 0, 0.5, resinStart);
+    expect(mid.moldedGood).toBeGreaterThanOrEqual(0);
+    expect(mid.moldedGood).toBeLessThanOrEqual(full.moldedGood);
+    if (full.moldedGood > 0) {
+      expect(mid.moldedGood).toBeGreaterThan(0);
+      expect(mid.moldedGood).toBeLessThan(full.moldedGood);
+    }
+  });
   for (const seed of [7, 21, 42, 99] as const) {
     for (const response of PACKAGING_RESPONSES) {
       it(`seed ${seed} ${response} hourly sums match each day`, () => {

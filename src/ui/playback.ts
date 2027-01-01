@@ -1,13 +1,13 @@
-const PLAYBACK_SPEED_SLOW = 1200;
-const PLAYBACK_SPEED_FAST = 350;
+import { PLAYBACK_MS_PER_HOUR } from "./playbackSpeed";
 
 export interface PlaybackBar {
   readonly root: HTMLElement;
   onPause(handler: () => void): void;
   onPlay(handler: () => void): void;
-  onSpeed(handler: (msPerDay: number) => void): void;
+  onSpeed(handler: (msPerHour: number) => void): void;
   setPlaying(playing: boolean): void;
-  setMsPerDay(msPerDay: number): void;
+  /** Persists playback speed in save slot `msPerDay` (ms per simulated hour). */
+  setMsPerDay(msPerHour: number): void;
 }
 
 export function mountPlaybackBar(): PlaybackBar {
@@ -48,17 +48,17 @@ export function mountPlaybackBar(): PlaybackBar {
     }
   });
 
-  slow.addEventListener("click", () => onSpeedFn?.(PLAYBACK_SPEED_SLOW));
-  fast.addEventListener("click", () => onSpeedFn?.(PLAYBACK_SPEED_FAST));
+  slow.addEventListener("click", () => onSpeedFn?.(PLAYBACK_MS_PER_HOUR.slow));
+  fast.addEventListener("click", () => onSpeedFn?.(PLAYBACK_MS_PER_HOUR.fast));
 
-  function reflectSpeed(msPerDay: number): void {
-    slow.classList.toggle("selected", msPerDay === PLAYBACK_SPEED_SLOW);
-    fast.classList.toggle("selected", msPerDay === PLAYBACK_SPEED_FAST);
-    slow.setAttribute("aria-pressed", String(msPerDay === PLAYBACK_SPEED_SLOW));
-    fast.setAttribute("aria-pressed", String(msPerDay === PLAYBACK_SPEED_FAST));
+  function reflectSpeed(msPerHour: number): void {
+    slow.classList.toggle("selected", msPerHour === PLAYBACK_MS_PER_HOUR.slow);
+    fast.classList.toggle("selected", msPerHour === PLAYBACK_MS_PER_HOUR.fast);
+    slow.setAttribute("aria-pressed", String(msPerHour === PLAYBACK_MS_PER_HOUR.slow));
+    fast.setAttribute("aria-pressed", String(msPerHour === PLAYBACK_MS_PER_HOUR.fast));
   }
 
-  reflectSpeed(650);
+  reflectSpeed(PLAYBACK_MS_PER_HOUR.normal);
 
   return {
     root,
@@ -75,8 +75,8 @@ export function mountPlaybackBar(): PlaybackBar {
       playing = p;
       play.textContent = p ? "Pause" : "Play";
     },
-    setMsPerDay(msPerDay) {
-      reflectSpeed(msPerDay);
+    setMsPerDay(msPerHour) {
+      reflectSpeed(msPerHour);
     },
   };
 }

@@ -27,6 +27,19 @@
   --amber: #f5b33b;
   --problem: #f26b5b;
   --ok: #34e87a;
+  --motion-press: 90ms;
+  --motion-exit: 150ms;
+  --motion-ui: 180ms;
+  --motion-panel: 220ms;
+  --motion-zoom: 260ms;
+  --motion-bar: 280ms;
+  --motion-stepper: 300ms;
+  --motion-forecast: 400ms;
+  --motion-split-bar: 250ms;
+  --motion-count: 600ms;
+  --motion-overtone-dim: 400ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
   color: var(--phosphor);
   background: #0a0e0c;
   font-family: "IBM Plex Mono", ui-monospace, monospace;
@@ -121,6 +134,14 @@ body {
   .scanlines {
     opacity: 0.35;
   }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .frame {
@@ -163,6 +184,224 @@ body {
   font-size: 16px;
   font-weight: 600;
   color: var(--amber);
+  min-width: 10ch;
+  min-height: 1.2em;
+}
+
+.header-kits.header-kits-dormant {
+  visibility: hidden;
+}
+
+.day-clock {
+  flex: 0 0 auto;
+  padding: 0 24px 10px;
+}
+
+.day-clock-off {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.day-clock-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 6px;
+  min-height: 1.2em;
+}
+
+.day-clock-time {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 14px;
+  color: var(--phosphor);
+}
+
+.day-clock-time.is-overtime {
+  color: var(--amber);
+}
+
+.day-clock-reason {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 13px;
+  color: var(--muted);
+  opacity: 1;
+  transition: opacity var(--motion-ui) var(--ease-out);
+}
+
+.day-clock-reason.is-swapping {
+  opacity: 0;
+}
+
+.day-clock-reason.is-amber {
+  color: var(--amber);
+}
+
+.day-clock-reason.is-red {
+  color: var(--red);
+}
+
+.day-clock-reason.is-secondary {
+  color: var(--muted);
+}
+
+.day-clock-strip {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+}
+
+.day-clock-cell {
+  position: relative;
+  flex: 1 1 0;
+  height: 8px;
+  border: 1px solid #1c3e2a;
+  border-radius: 2px;
+  overflow: hidden;
+  background: transparent;
+}
+
+.day-clock-cell.is-done .day-clock-cell-fill.tone-running {
+  background: rgba(52, 232, 122, 0.55);
+  opacity: 1;
+}
+
+.day-clock-cell.is-done .day-clock-cell-fill.tone-met {
+  background: rgba(52, 232, 122, 0.55);
+  opacity: 1;
+}
+
+.day-clock-cell.is-done .day-clock-cell-fill.tone-amber,
+.day-clock-cell.is-done .day-clock-cell-fill.tone-red {
+  opacity: 1;
+}
+
+.day-clock-cell.is-slow-amber,
+.day-clock-cell.is-done.is-slow-amber {
+  border-color: var(--amber);
+}
+
+.day-clock-cell.is-slow-red,
+.day-clock-cell.is-done.is-slow-red {
+  border-color: var(--red);
+}
+
+.day-clock-cell-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transition: none;
+}
+
+.day-clock-cell-fill.tone-running {
+  background: var(--accent);
+}
+
+.day-clock-cell-fill.tone-amber {
+  background: var(--amber);
+}
+
+.day-clock-cell-fill.tone-red {
+  background: var(--red);
+}
+
+.day-clock-cell-fill.tone-met {
+  background: var(--muted);
+}
+
+.day-clock-cell.is-overtime-hour {
+  border-color: rgba(245, 179, 59, 0.55);
+}
+
+.day-clock-divider {
+  flex: 0 0 1px;
+  align-self: stretch;
+  background: rgba(245, 179, 59, 0.45);
+  margin: 0 2px;
+}
+
+.day-clock-labels {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.day-clock-hour-label {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 10px;
+  color: var(--muted);
+  text-align: left;
+}
+
+.day-clock-hour-label:nth-child(2) {
+  grid-column: 4;
+}
+
+.day-clock-hour-label:nth-child(3) {
+  grid-column: 8;
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-clock-reason {
+    transition: none;
+  }
+}
+
+.plan-committed-compact {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+  padding: 4px 0 0;
+}
+
+.plan-committed-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.plan-committed-label {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--phosphor-muted);
+}
+
+.plan-committed-value {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--phosphor);
+}
+
+.plan-sheet.is-playback-locked .plan-sheet-meta {
+  margin-bottom: 2px;
+}
+
+.plan-stock-strip.is-playback-collapsed {
+  visibility: hidden;
+  min-height: 0;
+  height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+}
+
+.event-summaries:empty {
+  display: none;
+  margin: 0;
+  min-height: 0;
+}
+
+.plan-actions {
+  margin-top: 0;
+}
+
+.schedule-pace {
+  margin-top: 0;
 }
 
 .tabular {
@@ -181,8 +420,30 @@ body {
   padding: 8px 24px 14px;
 }
 
+.footer.footer-dormant {
+  opacity: 0;
+  pointer-events: none;
+  height: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  transition: opacity var(--motion-panel) var(--ease-out);
+}
+
+.playback.playback-dormant {
+  opacity: 0;
+  pointer-events: none;
+  height: 0;
+  min-height: 0;
+  overflow: hidden;
+  transition: opacity var(--motion-panel) var(--ease-out);
+}
+
 .schedule {
   flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   padding: 4px 24px 8px;
 }
 
@@ -220,6 +481,7 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
+  transition: height var(--motion-bar) var(--ease-out);
 }
 
 .week-bar.current {
@@ -249,6 +511,9 @@ body {
   right: -2px;
   height: 3px;
   border-radius: 1px;
+  transition:
+    bottom var(--motion-bar) var(--ease-out),
+    background-color var(--motion-ui) var(--ease-out);
 }
 
 .pace-marker.ahead {
@@ -298,7 +563,18 @@ body {
 .schedule-pace {
   font-size: 14px;
   margin-top: 4px;
+  min-height: 22px;
   color: var(--phosphor-muted);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-panel) var(--ease-out),
+    visibility var(--motion-panel) var(--ease-out);
+}
+
+.schedule-pace.schedule-pace-visible {
+  opacity: 1;
+  visibility: visible;
 }
 
 .pace-made.ahead {
@@ -324,6 +600,12 @@ button.menu-item {
   background: var(--accent);
   color: var(--accent-dark);
   box-shadow: 0 0 14px rgba(52, 232, 122, 0.35);
+  transition:
+    opacity var(--motion-panel) var(--ease-out),
+    background-color var(--motion-panel) var(--ease-out),
+    border-color var(--motion-panel) var(--ease-out),
+    color var(--motion-panel) var(--ease-out),
+    box-shadow var(--motion-panel) var(--ease-out);
 }
 
 .btn-secondary,
@@ -368,7 +650,7 @@ button.menu-item {
 
 .plan-sheet {
   width: 100%;
-  padding: 8px 0;
+  padding: 8px 0 0;
   border-top: 1px solid var(--hairline);
 }
 
@@ -403,6 +685,7 @@ button.menu-item {
   line-height: 1.1;
   color: #e6faec;
   white-space: nowrap;
+  transition: color var(--motion-ui) var(--ease-out);
 }
 
 .plan-stock-col-value.is-short {
@@ -415,10 +698,22 @@ button.menu-item {
   line-height: 1.2;
   color: var(--phosphor-muted);
   white-space: nowrap;
+  min-height: 1.2em;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    color var(--motion-ui) var(--ease-out),
+    opacity var(--motion-panel) var(--ease-out),
+    transform var(--motion-panel) var(--ease-out);
 }
 
 .plan-stock-col-sub.is-short {
   color: var(--amber);
+}
+
+.plan-stock-col-sub.is-enter {
+  opacity: 0;
+  transform: translateY(4px);
 }
 
 .plan-sheet-meta {
@@ -446,6 +741,114 @@ button.menu-item {
   border-top: 1px solid var(--hairline);
 }
 
+.plan-outcome-row {
+  border-top: 1px solid var(--hairline);
+  display: none;
+  min-height: 0;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  padding: 0;
+  margin: 0;
+  transition:
+    opacity var(--motion-panel) var(--ease-out),
+    max-height var(--motion-panel) var(--ease-out),
+    padding var(--motion-panel) var(--ease-out);
+}
+
+.plan-outcome-row.is-visible {
+  display: block;
+  min-height: 0;
+  max-height: none;
+  opacity: 1;
+  padding: 8px 0 0;
+  margin-bottom: 0;
+}
+
+.plan-outcome-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.plan-outcome-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.plan-outcome-ships-label {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 20px;
+  line-height: 1.1;
+  color: var(--phosphor);
+}
+
+.plan-outcome-ships-num {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 20px;
+  line-height: 1.1;
+  color: var(--phosphor);
+}
+
+.plan-outcome-status {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 15px;
+  line-height: 1.2;
+  transition:
+    color var(--motion-forecast) var(--ease-out),
+    opacity var(--motion-ui) var(--ease-out);
+}
+
+.plan-outcome-status.is-on-time {
+  color: var(--accent);
+}
+
+.plan-outcome-status.is-short {
+  color: var(--problem);
+}
+
+.plan-outcome-status.is-changing {
+  opacity: 0.35;
+}
+
+.plan-outcome-secondary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 2.5em;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--phosphor-muted);
+}
+
+.plan-outcome-bottleneck {
+  transition: opacity var(--motion-ui) var(--ease-out);
+}
+
+.plan-outcome-bottleneck.is-changing {
+  opacity: 0.35;
+}
+
+.plan-outcome-note {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plan-outcome-unassigned {
+  margin: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--phosphor-muted);
+}
+
 .plan-decision-label {
   flex: 0 0 88px;
   font-family: "Share Tech Mono", monospace;
@@ -461,6 +864,30 @@ button.menu-item {
   justify-content: flex-end;
   align-items: center;
   min-height: 44px;
+  position: relative;
+}
+
+.plan-decision-control .plan-decision-interactive,
+.plan-decision-control .plan-decision-locked-value {
+  transition: opacity var(--motion-panel) var(--ease-out);
+}
+
+.plan-decision-control:not(.is-locked) .plan-decision-locked-value {
+  position: absolute;
+  right: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.plan-decision-control.is-locked .plan-decision-interactive {
+  position: absolute;
+  right: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.plan-decision-control.is-locked .plan-decision-locked-value {
+  opacity: 1;
 }
 
 .plan-decision-interactive {
@@ -510,6 +937,13 @@ button.menu-item {
   background: var(--secondary-fill);
   border-radius: 4px;
   cursor: pointer;
+  transform: scale(1);
+  transition: transform var(--motion-press) var(--ease-out);
+}
+
+.plan-stepper-btn.is-pressed,
+.plan-stepper-btn:active:not(:disabled) {
+  transform: scale(0.94);
 }
 
 .plan-stepper-btn:disabled {
@@ -517,14 +951,59 @@ button.menu-item {
   cursor: not-allowed;
 }
 
-.plan-stepper-value {
+.plan-stepper-value-wrap {
   flex: 1 1 auto;
   min-width: 72px;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+}
+
+.plan-stepper-value {
   text-align: center;
   font-family: "Share Tech Mono", monospace;
   font-size: 15px;
   line-height: 1.2;
   color: var(--phosphor);
+  transition: opacity var(--motion-ui) var(--ease-out);
+}
+
+.plan-stepper-value.text-swap {
+  opacity: 0.35;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .plan-stepper-value.roll-up {
+    animation: plan-stepper-roll-up var(--motion-ui) var(--ease-out);
+  }
+
+  .plan-stepper-value.roll-down {
+    animation: plan-stepper-roll-down var(--motion-ui) var(--ease-out);
+  }
+}
+
+@keyframes plan-stepper-roll-up {
+  from {
+    opacity: 0.35;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes plan-stepper-roll-down {
+  from {
+    opacity: 0.35;
+    transform: translateY(-6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .crew-balancer-block {
@@ -556,6 +1035,32 @@ button.menu-item {
 
 .crew-readout.is-unassigned {
   justify-content: center;
+}
+
+.crew-readout .crew-place-prompt,
+.crew-readout .crew-balancer-end {
+  transition: opacity var(--motion-ui) var(--ease-out);
+}
+
+.crew-readout.is-unassigned .crew-place-prompt {
+  opacity: 1;
+}
+
+.crew-readout.is-unassigned .crew-balancer-end {
+  opacity: 0;
+}
+
+.crew-readout:not(.is-unassigned) .crew-place-prompt {
+  opacity: 0;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.crew-readout:not(.is-unassigned) .crew-balancer-end {
+  opacity: 1;
 }
 
 .crew-place-prompt {
@@ -590,7 +1095,11 @@ button.menu-item {
 
 .crew-split-fill {
   height: 100%;
+  width: 100%;
   background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform var(--motion-split-bar) linear;
 }
 
 .event-summaries {
@@ -598,7 +1107,7 @@ button.menu-item {
   display: flex;
   flex-direction: column;
   gap: 0;
-  margin: 2px 0 4px;
+  margin: 0;
   width: 100%;
 }
 
@@ -608,6 +1117,24 @@ button.menu-item {
   gap: 10px;
   width: 100%;
   padding: 5px 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .event-summary-row.is-entering {
+    animation: event-summary-in var(--motion-panel) var(--ease-out) forwards;
+  }
+}
+
+@keyframes event-summary-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .event-summary-row + .event-summary-row {
@@ -663,8 +1190,22 @@ button.menu-item {
   font-family: "IBM Plex Mono", monospace;
 }
 
-.plan-actions {
-  margin-top: 0;
+.plan-row.plan-actions.plan-actions-dormant {
+  display: none;
+  opacity: 0;
+  pointer-events: none;
+  height: 0;
+  min-height: 0;
+  max-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.plan-sheet.is-playback-locked {
+  padding-bottom: 0;
+  border-bottom: none;
 }
 
 .event-summary-row-locked .event-summary-text {
@@ -721,6 +1262,19 @@ button.menu-item {
   display: none;
 }
 
+.event-modal-layer.is-exiting .event-modal-backdrop {
+  opacity: 0;
+  transition: opacity var(--motion-exit) var(--ease-in);
+}
+
+.event-modal-layer.is-exiting .event-modal {
+  opacity: 0;
+  transform: scale(0.98) translateY(4px);
+  transition:
+    opacity var(--motion-exit) var(--ease-in),
+    transform var(--motion-exit) var(--ease-in);
+}
+
 .event-modal-backdrop {
   position: absolute;
   inset: 0;
@@ -739,17 +1293,30 @@ button.menu-item {
   font-size: 14px;
 }
 
+.event-modal-backdrop {
+  opacity: 1;
+  transition: opacity var(--motion-panel) var(--ease-out);
+}
+
+.event-modal {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transition:
+    opacity var(--motion-panel) var(--ease-out),
+    transform var(--motion-panel) var(--ease-out);
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .event-modal-layer:not([hidden]) {
-    animation: event-modal-fade 180ms ease;
+  .event-modal-layer:not([hidden]):not(.is-exiting) .event-modal-backdrop {
+    animation: event-modal-fade-in var(--motion-panel) var(--ease-out);
   }
 
-  .event-modal {
-    animation: event-modal-rise 180ms ease;
+  .event-modal-layer:not([hidden]):not(.is-exiting) .event-modal {
+    animation: event-modal-rise-in var(--motion-panel) var(--ease-out);
   }
 }
 
-@keyframes event-modal-fade {
+@keyframes event-modal-fade-in {
   from {
     opacity: 0;
   }
@@ -759,15 +1326,15 @@ button.menu-item {
   }
 }
 
-@keyframes event-modal-rise {
+@keyframes event-modal-rise-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: scale(0.96) translateY(8px);
   }
 
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: scale(1) translateY(0);
   }
 }
 
@@ -1054,8 +1621,41 @@ html.debug-page #app {
 }
 
 .stage[data-zoom-transition="active"] .floor,
-.stage[data-zoom-transition="active"] .week-board-placeholder {
-  transition: opacity 260ms ease;
+.stage[data-zoom-transition="active"] .week-board-placeholder,
+.stage[data-zoom-transition="active"] .schedule,
+.stage[data-zoom-transition="active"] .game-header {
+  transition: opacity var(--motion-zoom) var(--ease-out);
+}
+
+.stage[data-zoom-transition="active"] .schedule,
+.stage[data-zoom-transition="active"] .game-header {
+  opacity: 0.92;
+}
+
+.stage.zoom-phase-fade .schedule,
+.stage.zoom-phase-fade .game-header,
+.stage.zoom-phase-fade .plan-sheet-host,
+.stage.zoom-phase-fade .playback {
+  opacity: 0;
+  transition: opacity var(--motion-zoom) var(--ease-out);
+}
+
+.pace-made {
+  transition: color var(--motion-ui) var(--ease-out);
+}
+
+.pace-swap {
+  transition: opacity var(--motion-ui) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pace-swap.is-changing {
+    opacity: 0.35;
+  }
+}
+
+.sheet-committed-fade {
+  transition: opacity var(--motion-panel) var(--ease-out);
 }
 
 .week-board-placeholder {

@@ -335,6 +335,39 @@ export function timelineTotals(
   return { moldStarts, moldedGood, scrap, packed, resinUsed };
 }
 
+/** Playback position including partial progress through the current hour (0–1). */
+export function cumulativeAtPlaybackPosition(
+  timeline: DayTimeline,
+  tickIndex: number,
+  tickProgress: number,
+  startResinGrams: number,
+): { moldedGood: number; scrap: number; packed: number; resinGramsLeft: number } {
+  if (tickIndex < 0) {
+    return { moldedGood: 0, scrap: 0, packed: 0, resinGramsLeft: startResinGrams };
+  }
+  const tick = timeline.hours[tickIndex];
+  if (!tick) {
+    return cumulativeThroughTick(timeline, timeline.hours.length - 1);
+  }
+  const p = Math.max(0, Math.min(1, tickProgress));
+  if (p >= 1) {
+    return cumulativeThroughTick(timeline, tickIndex);
+  }
+  const before =
+    tickIndex > 0
+      ? cumulativeThroughTick(timeline, tickIndex - 1)
+      : { moldedGood: 0, scrap: 0, packed: 0, resinGramsLeft: startResinGrams };
+  const resinStart =
+    tickIndex > 0 ? timeline.hours[tickIndex - 1]!.resinGramsLeft : startResinGrams;
+  const resinEnd = tick.resinGramsLeft;
+  return {
+    moldedGood: before.moldedGood + tick.moldedGood * p,
+    scrap: before.scrap + tick.scrap * p,
+    packed: before.packed + tick.packed * p,
+    resinGramsLeft: resinStart + (resinEnd - resinStart) * p,
+  };
+}
+
 export function cumulativeThroughTick(
   timeline: DayTimeline,
   throughTickIndex: number,
