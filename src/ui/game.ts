@@ -192,12 +192,20 @@ export function mountGame(root: HTMLElement): void {
     return 1 - (1 - t) ** 3;
   }
 
+  function playbackCrewOverride(): { atMold: number; atPack: number } | undefined {
+    if (phase !== "playback" || !dayTimeline) {
+      return undefined;
+    }
+    return { atMold: dayTimeline.crewAtMold, atPack: dayTimeline.crewAtPack };
+  }
+
   function setFloorTarget(
     view: ReturnType<typeof projectFloor>,
     now: number,
     tick?: { status: HourTickStatus; packPileKits: number; bottleneck: FloorRenderTick["bottleneck"] },
   ): void {
     const next = floorRenderModel(view, {
+      crew: playbackCrewOverride(),
       tick: tick
         ? {
             hourStatus: tick.status,

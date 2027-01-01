@@ -101,6 +101,28 @@ describe("week plan sheet UI", () => {
     expect(canRunWeek(state)).toBe(true);
   });
 
+  it("shows committed read-only state mid-week", () => {
+    document.body.innerHTML = "";
+    const sheet = mountWeekPlanSheet();
+    document.body.append(sheet.root);
+    let state = createSim(7, "schedule-true");
+    state = setPendingCrewAtMold(state, 3);
+    state = advanceDay(state);
+    sheet.sync(state, "week-plan");
+
+    expect(
+      sheet.root.querySelector(".plan-sheet-committed:not([hidden])")?.textContent,
+    ).toBe("Committed");
+    const lockedValues = sheet.root.querySelectorAll(
+      ".plan-decision-locked-value:not([hidden])",
+    );
+    expect(lockedValues.length).toBe(4);
+    const interactive = sheet.root.querySelector<HTMLButtonElement>(
+      ".plan-stepper-btn:not([disabled])",
+    );
+    expect(interactive).toBeNull();
+  });
+
   it("hides the plan sheet entirely during playback", () => {
     document.body.innerHTML = "";
     const sheet = mountWeekPlanSheet();

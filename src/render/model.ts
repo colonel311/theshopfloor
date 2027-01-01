@@ -30,6 +30,12 @@ export interface FloorRenderTick {
   readonly hourStatus: HourTickStatus;
 }
 
+/** Playback-only: committed timeline crew counts (not day-start sim crew). */
+export interface FloorRenderCrewOverride {
+  readonly atMold: number;
+  readonly atPack: number;
+}
+
 const TAG_STATION_LABEL: Record<StationId, string> = {
   mold: "Mold",
   pack: "Pack",
@@ -47,7 +53,12 @@ export function stationTagIsBottleneck(model: FloorRenderModel, label: string): 
 
 export function floorRenderModel(
   view: FloorView,
-  opts?: { maxWarehouse?: number; hourStatus?: HourTickStatus; tick?: FloorRenderTick },
+  opts?: {
+    maxWarehouse?: number;
+    hourStatus?: HourTickStatus;
+    tick?: FloorRenderTick;
+    crew?: FloorRenderCrewOverride;
+  },
 ): FloorRenderModel {
   const maxWarehouse = opts?.maxWarehouse ?? 200;
   const hourStatus = opts?.tick?.hourStatus ?? opts?.hourStatus;
@@ -75,8 +86,8 @@ export function floorRenderModel(
     resinHopperFill: resinForcedEmpty ? 0 : Math.min(1, view.resinGrams / resinCap),
     warehouseFill: Math.min(1, view.finishedKits / maxWarehouse),
     wear: Math.min(1, view.machineWear / 10),
-    crewAtMold: view.crewAtMold,
-    crewAtPack: view.crewAtPack,
+    crewAtMold: opts?.crew?.atMold ?? view.crewAtMold,
+    crewAtPack: opts?.crew?.atPack ?? view.crewAtPack,
     downtimeFlash:
       view.maintenanceDeferred ||
       view.machineWear > 5 ||
