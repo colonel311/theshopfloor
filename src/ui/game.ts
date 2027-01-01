@@ -582,6 +582,30 @@ export function mountGame(root: HTMLElement): void {
     paint();
   }
 
+  function paintPlaybackFrame(now: number): void {
+    if (phase !== "playback" || !dayTimeline || !stateBeforeDay || tickIndex < 0) {
+      return;
+    }
+    const displayState = stateBeforeDay;
+    const tick = dayTimeline.hours[tickIndex];
+    const playbackSlice = {
+      timeline: dayTimeline,
+      throughTickIndex: tickIndex,
+      tickProgress,
+      startResinGrams: stateBeforeDay.inventory.resinGrams,
+      hourStatus: tick?.status,
+    };
+    const view = projectFloor(displayState, playbackSlice);
+    header.update(view, phase, {
+      weekMadeTarget: view.weekMade,
+      playbackTickMs: msPerHour,
+    });
+    dayClock.updateTickProgress(tickProgress);
+    schedule.updatePlaybackMotion(view);
+    setFloorTarget(view, now, tick?.status);
+    redrawCanvas(now);
+  }
+
   function paint(): void {
     const displayState =
       phase === "playback" && stateBeforeDay ? stateBeforeDay : state;
@@ -675,7 +699,7 @@ export function mountGame(root: HTMLElement): void {
       tickProgress = prefersReducedMotion()
         ? 1
         : Math.min(1, accumulator / msPerHour);
-      syncChrome();
+      paintPlaybackFrame(now);
       while (accumulator >= msPerHour && phase === "playback" && playing) {
         accumulator -= msPerHour;
         advancePlaybackHour();
@@ -683,8 +707,9 @@ export function mountGame(root: HTMLElement): void {
           ? 1
           : Math.min(1, accumulator / msPerHour);
       }
+    } else if (phase === "playback") {
+      redrawCanvas(now);
     }
-    redrawCanvas(now);
     requestAnimationFrame(loop);
   }
 

@@ -6,6 +6,8 @@ export interface ScheduleStrip {
   readonly planSheetHost: HTMLElement;
   readonly eventSummaryHost: HTMLElement;
   update(view: FloorView, phase: "week-plan" | "playback" | "week-review" | "month-complete"): void;
+  /** Pace marker and pace line during playback — no week-stack rebuild. */
+  updatePlaybackMotion(view: FloorView): void;
   setRunWeekGate(blocked: boolean, reason: string): void;
   onRunWeek(handler: () => void): void;
 }
@@ -78,6 +80,8 @@ export function mountScheduleStrip(): ScheduleStrip {
   let stacks: WeekStackNodes[] | null = null;
   let lastPaceText = "";
   let lastAhead: boolean | null = null;
+  let lastPlaybackWeekIndex = -1;
+  let lastBarHeight = 0;
 
   runBtn.addEventListener("click", () => {
     if (runBtn.disabled) {
@@ -181,6 +185,8 @@ export function mountScheduleStrip(): ScheduleStrip {
           nodes.marker!.style.bottom = `${Math.round(progress * h)}px`;
           nodes.marker!.classList.toggle("ahead", ahead);
           nodes.marker!.classList.toggle("behind", !ahead);
+          lastPlaybackWeekIndex = view.weekIndex;
+          lastBarHeight = h;
         } else {
           nodes.marker!.hidden = true;
         }
@@ -207,6 +213,37 @@ export function mountScheduleStrip(): ScheduleStrip {
           paceMade.classList.toggle("behind", !status.ahead);
           lastAhead = status.ahead;
         }
+      }
+    },
+    updatePlaybackMotion(view) {
+      if (!stacks || lastPlaybackWeekIndex < 0) {
+        return;
+      }
+      const progress = view.dueKits > 0 ? Math.min(1, view.weekMade / view.dueKits) : 0;
+      const ahead = view.aheadKits >= 0;
+      const nodes = stacks[lastPlaybackWeekIndex];
+      if (!nodes?.marker) {
+        return;
+      }
+      const h = lastBarHeight > 0 ? lastBarHeight : barHeight(view.monthSchedule[lastPlaybackWeekIndex] ?? 0);
+      nodes.marker.hidden = false;
+      nodes.marker.style.bottom = `${Math.round(progress * h)}px`;
+      nodes.marker.classList.toggle("ahead", ahead);
+      nodes.marker.classList.toggle("behind", !ahead);
+
+      const status = paceStatus(view);
+      if (status.text !== lastPaceText) {
+        paceMade.classList.add("is-changing");
+        window.setTimeout(() => {
+          paceMade.textContent = status.text;
+          paceMade.classList.remove("is-changing");
+        }, Math.min(80, MOTION_MS.ui / 2));
+        lastPaceText = status.text;
+      }
+      if (lastAhead === null || status.ahead !== lastAhead) {
+        paceMade.classList.toggle("ahead", status.ahead);
+        paceMade.classList.toggle("behind", !status.ahead);
+        lastAhead = status.ahead;
       }
     },
   };
