@@ -6,6 +6,10 @@ Short entries for builder-scope decisions not yet folded into ROADMAP. Ledger po
 
 **Decided:** The sim calendar rolls month to month without a fixed stop. A run ends **only** on (a) **insolvency** — v0.9d dignified unsavable-plant flow, not a hard game-over slap — or (b) **leadership exit/prestige** — v0.9c after a good fiscal year close when the player holds Year/Company zoom (sell / continue / prestige; multi-industry prestige lands v2.0). Data shape: `SimState.runEnd` is `'insolvent' | 'sold' | 'prestige' | null`; hooks documented in [CALENDAR.md](./CALENDAR.md). Month rollover (demand ramp, carryforward, bounded P&L history) ships ahead of months 2–12 on the old v0.5 scope so the **six-week zoom-out progression window** has room to play out. This slice leaves `runEnd` always `null`.
 
+## v0.6 rolling scorecard unlock + kaizen targets (2027-01-01, Patrick)
+
+**Decided:** Week board access uses **`boardEarned`**: rolling gate on week close only (`applyWeekCloseZoomProgress`). Store bounded `recentWeekMetrics` (`scheduleRatio`, `scrapRate`). Defaults: **N = 6** closed weeks, **4** of those weeks must each beat current-tier targets, plus full-window averages (`SCORECARD_PROGRESSION_TUNING`). **`weeklyZoomUnlocked`** = `boardEarned` && shift lead && 2 habits; burnout unchanged. Earn bumps **tier once**; stricter bar applies to next earn after zoom-in (`boardEarned` cleared, tier kept). Rolling schedule ratio uses **made/due** capped at **120%** overdrive unless forge ships cap is on. Burnout scorecard stays main week-close rules. See `docs/ZOOM_PROGRESSION.md`.
+
 ## v0.6 zoom morale, idle labor, habit recovery (2027-01-01, Patrick)
 
 **Decided:** Low crew morale applies a small deterministic throughput penalty (up to **5%** loss at morale 0; linear; see `MORALE_EFFECTS` / `moraleThroughputMultiplier`). Morale recovers toward baseline **2** points per day plus **0.5** per adopted system habit when below 100, **skipped on days in weeks with committed overtime**. System/habit/shift-lead/zoom-in crew idle minutes post as **abnormal idle** — Dr `laborEfficiencyVariance`, Cr `accruedPayroll` at standard rate (`postAbnormalIdleLaborMinutes`).

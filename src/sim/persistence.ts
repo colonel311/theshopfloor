@@ -1,8 +1,10 @@
+import { SCORECARD_ROLLING_WINDOW_WEEKS } from "../data/scorecardTargets";
 import { miniaturesIndustry, type IndustryDef } from "../data/miniatures";
 import { asCents, asUnits } from "./money";
 import type { GamePhase } from "./scene";
 import { sanitizeHabitFlags } from "../data/systemHabits";
 import type { Clock, SimState, ZoomProgressState } from "./types";
+import type { WeekMetricSample } from "./weekScorecardMetrics";
 import { emptyCrewAbsentToday } from "./absenteeism";
 import { defaultZoomProgress } from "./zoomProgress";
 
@@ -43,6 +45,26 @@ export function serializeSimState(state: SimState): PersistedSimV1 {
   };
 }
 
+function coerceWeekMetrics(value: unknown): readonly WeekMetricSample[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const rows: WeekMetricSample[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+    const row = item as Record<string, unknown>;
+    if (typeof row.scheduleRatio === "number" && typeof row.scrapRate === "number") {
+      rows.push({ scheduleRatio: row.scheduleRatio, scrapRate: row.scrapRate });
+    }
+  }
+  if (rows.length <= SCORECARD_ROLLING_WINDOW_WEEKS) {
+    return rows;
+  }
+  return rows.slice(rows.length - SCORECARD_ROLLING_WINDOW_WEEKS);
+}
+
 function coerceZoomProgress(value: unknown, clock: Clock): ZoomProgressState {
   if (value && typeof value === "object") {
     const row = value as Record<string, unknown>;
@@ -65,6 +87,10 @@ function coerceZoomProgress(value: unknown, clock: Clock): ZoomProgressState {
           ? row.shiftLeadHiredDayNumber
           : clock.dayNumber;
     }
+    const scorecardTier =
+      typeof row.scorecardTier === "number" && Number.isFinite(row.scorecardTier)
+        ? Math.max(0, Math.floor(row.scorecardTier))
+        : 0;
     return {
       shiftLeadHired,
       shiftLeadHiredMonthIndex,
@@ -72,6 +98,8 @@ function coerceZoomProgress(value: unknown, clock: Clock): ZoomProgressState {
       habits: sanitizeHabitFlags(rawHabits),
       playbackScene,
       floorBurnout,
+      recentWeekMetrics: coerceWeekMetrics(row.recentWeekMetrics),
+      scorecardTier,
     };
   }
   return defaultZoomProgress();

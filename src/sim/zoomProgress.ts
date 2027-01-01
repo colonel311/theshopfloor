@@ -1,5 +1,10 @@
 import { isMonthReviewPending } from "./calendar";
 import {
+  maxScorecardTier,
+  SCORECARD_ROLLING_WINDOW_WEEKS,
+  scorecardTargetsForTier,
+} from "../data/scorecardTargets";
+import {
   HABITS_REQUIRED_FOR_WEEKLY_ZOOM,
   SHIFT_LEAD_HIRE,
   type SystemHabitId,
@@ -12,8 +17,19 @@ import { asCents, centsToUnits } from "./money";
 import { ZOOM_PROGRESSION_COSTS } from "./moraleEffects";
 import { zoomInSeveranceCents } from "./zoomInPenalty";
 import { clampMoraleScore } from "./overtimeMorale";
-import { isMostlyRed, weekPerformanceScorecard } from "./weekScorecard";
-import type { SimState, ZoomProgressState } from "./types";
+import {
+  appendWeekMetricHistory,
+  rollingAverageUnlockSatisfied,
+  rollingMetricAverages,
+  weekCloseMetrics,
+} from "./weekScorecardMetrics";
+import {
+  isMostlyGreen,
+  isMostlyRed,
+  weekPerformanceScorecard,
+  weekScorecardFromWeekClose,
+} from "./weekScorecard";
+import type { SimState, WeekResult, ZoomProgressState } from "./types";
 
 export function defaultZoomProgress(): ZoomProgressState {
   return {
@@ -21,8 +37,10 @@ export function defaultZoomProgress(): ZoomProgressState {
     shiftLeadHiredMonthIndex: null,
     shiftLeadHiredDayNumber: null,
     habits: {},
-    playbackScene: "week",
+    playbackScene: "day",
     floorBurnout: false,
+    recentWeekMetrics: [],
+    scorecardTier: 0,
   };
 }
 
@@ -31,7 +49,11 @@ export function habitCount(progress: ZoomProgressState): number {
 }
 
 export function weeklyZoomUnlocked(progress: ZoomProgressState): boolean {
-  return progress.shiftLeadHired && habitCount(progress) >= HABITS_REQUIRED_FOR_WEEKLY_ZOOM;
+  return (
+    rollingAverageUnlockSatisfied(progress) &&
+    progress.shiftLeadHired &&
+    habitCount(progress) >= HABITS_REQUIRED_FOR_WEEKLY_ZOOM
+  );
 }
 
 /** Single guard — every path to the week board must respect this. */
@@ -60,6 +82,8 @@ function playbackSceneAfterUnlock(progress: ZoomProgressState): ZoomProgressStat
 
 export function projectZoomProgress(state: SimState) {
   const progress = state.zoomProgress;
+  const rolling = rollingMetricAverages(progress.recentWeekMetrics);
+  const targets = scorecardTargetsForTier(progress.scorecardTier);
   return {
     shiftLeadHired: progress.shiftLeadHired,
     habitCount: habitCount(progress),
@@ -72,8 +96,29 @@ export function projectZoomProgress(state: SimState) {
     systemsBlocked: state.starvation.systemsBlocked,
     habitIds: Object.keys(progress.habits) as SystemHabitId[],
     floorBurnout: progress.floorBurnout,
+    rollingWeeksCounted: progress.recentWeekMetrics.length,
+    rollingWeeksRequired: SCORECARD_ROLLING_WINDOW_WEEKS,
+    rollingAverages: rolling,
+    scorecardTier: progress.scorecardTier,
+    scorecardTargets: targets,
+    rollingAverageUnlockSatisfied: rollingAverageUnlockSatisfied(progress),
     weekPerformanceScorecard: weekPerformanceScorecard(state),
   };
+}
+
+/** Week-close history + kaizen tier; does not clear burnout (engine handles that). */
+export function applyWeekCloseZoomProgress(
+  progress: ZoomProgressState,
+  recorded: WeekResult,
+): ZoomProgressState {
+  const tierAtClose = progress.scorecardTier;
+  const sample = weekCloseMetrics(recorded);
+  const recentWeekMetrics = appendWeekMetricHistory(progress.recentWeekMetrics, sample);
+  const mostlyGreen = isMostlyGreen(weekScorecardFromWeekClose(recorded, tierAtClose));
+  const scorecardTier = mostlyGreen
+    ? Math.min(maxScorecardTier(), tierAtClose + 1)
+    : tierAtClose;
+  return { ...progress, recentWeekMetrics, scorecardTier };
 }
 
 function assertCanInvest(state: SimState): void {
@@ -215,11 +260,11 @@ export function zoomInToFloor(state: SimState): SimState {
 }
 
 export function zoomOutToBoard(state: SimState): SimState {
+  if (state.zoomProgress.floorBurnout) {
+    throw new Error("Floor burnout blocks zoom out until the week recovers");
+  }
   if (!weeklyZoomUnlocked(state.zoomProgress)) {
     throw new Error("Weekly zoom is not unlocked");
-  }
-  if (!boardSceneAllowed(state.zoomProgress)) {
-    throw new Error("Floor burnout blocks zoom out until the week recovers");
   }
   if (state.zoomProgress.playbackScene === "week") {
     return state;
@@ -241,3 +286,5 @@ export function resetPlaybackZoomForWeek(state: SimState): SimState {
 function lastHrCause(state: SimState): string | null {
   return state.actors.find((item) => item.id === "hr")?.lastDecisionId ?? null;
 }
+
+export { rollingAverageUnlockSatisfied } from "./weekScorecardMetrics";

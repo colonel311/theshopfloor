@@ -95,10 +95,22 @@ export {
   boardSceneAllowed,
   effectivePlaybackScene,
   weeklyZoomUnlocked,
+  rollingAverageUnlockSatisfied,
+  applyWeekCloseZoomProgress,
   resetPlaybackZoomForWeek,
   zoomInToFloor,
   zoomOutToBoard,
 } from "./zoomProgress";
+export {
+  SCORECARD_ROLLING_WINDOW_WEEKS,
+  SCORECARD_TARGET_ROWS,
+  scorecardTargetsForTier,
+} from "../data/scorecardTargets";
+export {
+  weekCloseMetrics,
+  rollingMetricAverages,
+  appendWeekMetricHistory,
+} from "./weekScorecardMetrics";
 export {
   MORALE_EFFECTS,
   ZOOM_PROGRESSION_COSTS,

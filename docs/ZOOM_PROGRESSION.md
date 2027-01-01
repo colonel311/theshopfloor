@@ -21,6 +21,11 @@ type SystemHabitId =
   | "cross-training"
   | "preventive-maintenance";
 
+interface WeekMetricSample {
+  scheduleRatio: number; // shippedKits / dueKits at week close (1 if due is 0)
+  scrapRate: number;     // scrapKits / madeKits at week close (0 if made is 0)
+}
+
 interface ZoomProgressState {
   shiftLeadHired: boolean;
   shiftLeadHiredMonthIndex: number | null;
@@ -28,51 +33,60 @@ interface ZoomProgressState {
   habits: Partial<Record<SystemHabitId, true>>;
   playbackScene: PlaybackZoomScene;
   floorBurnout: boolean;
+  recentWeekMetrics: WeekMetricSample[]; // bounded to rolling window N
+  scorecardTier: number;
 }
 ```
 
-Defaults via `defaultZoomProgress()`. Persisted in save v1 on `sim.zoomProgress`. Loads without `zoomProgress` get defaults (pre-v0.6 saves).
+Defaults via `defaultZoomProgress()` (`recentWeekMetrics: []`, `scorecardTier: 0`). Persisted in save v1 on `sim.zoomProgress`. Older saves → **empty** `recentWeekMetrics`, tier **0**.
+
+## Rolling average unlock (week board gate)
+
+- **Per-week samples:** on each week close (`finishWeek`), append `weekCloseMetrics(recorded)` to `recentWeekMetrics`, drop oldest past **N** (forge default **4**, `SCORECARD_ROLLING_WINDOW_WEEKS` in `src/data/scorecardTargets.ts`).
+- **Unlock averages:** for each metric, mean over **all samples currently stored** (must be **N** weeks — if `recentWeekMetrics.length < N`, unlock **not available yet**):
+  - `avg(scheduleRatio) >= scorecardTargetsForTier(tier).schedulePaceFactor`
+  - `avg(scrapRate) <= scorecardTargetsForTier(tier).maxScrapRate`
+- **Also required:** `shiftLeadHired` && `habitCount >= 2`. **`boardSceneAllowed`** still requires `!floorBurnout` (#34).
+- One bad week drags both averages until it ages out of the window and/or strong weeks lift the mean (overdrive ships harder than steady marginal play).
+
+## Scorecard targets by tier (kaizen ratchet)
+
+All numeric thresholds live in **one table** — `SCORECARD_TARGET_ROWS` in `src/data/scorecardTargets.ts`:
+
+```ts
+interface ScorecardTargetRow {
+  readonly schedulePaceFactor: number;
+  readonly maxScrapRate: number;
+}
+```
+
+- **`scorecardTargetsForTier(tier)`** — clamps to last row.
+- **Ratchet:** after a **mostly-green** week close (lines vs **tier at close**), `scorecardTier + 1` (capped). Forge default: zoom-in does **not** change tier (PR open question: demotion loosens targets).
+- Mid-week reds still use the same tier row via `weekPerformanceScorecard`.
 
 ## Crew / system progression (not RPG XP)
 
-Progression is **investments + hire**, not per-operator skill XP:
-
-| Cause (player action) | Posted / tracked effect | Floor-visible symptom |
-|----------------------|-------------------------|------------------------|
-| `investSystemHabit(id)` | Cash OpEx when `cashCents` > 0; abnormal idle → LE variance; morale −`moraleCost` | Throughput via morale only |
-| `hireShiftLead()` | Same | Same |
-| `zoomInToFloor()` | Severance; removes lead; mostly-red week → `floorBurnout` (blocks zoom out); abnormal idle; morale −6 | Pace/morale; board locked until rehire |
-
-**Morale:** `moraleThroughputMultiplier` (max **−5%** kits at morale 0). Daily recovery **+2** toward 100, **+0.5** per habit when below baseline (`applyDailyMoraleRecovery` each day).
-
-Habits gate zoom and speed morale recovery; they do not buff throughput directly.
-
-**Unlock rule:** `weeklyZoomUnlocked` = `shiftLeadHired` && `habitCount >= HABITS_REQUIRED_FOR_WEEKLY_ZOOM` (2). Data in `src/data/systemHabits.ts`.
-
-Habits do **not** buff throughput in this slice; they only gate zoom and spend resources (slow-burn metrics via morale and idle time).
+| Cause | Effect |
+|------|--------|
+| `investSystemHabit` / `hireShiftLead` | Cash, idle, morale; may satisfy habit/lead gates |
+| Week close | Append rolling metrics; optional tier ratchet |
+| `zoomInToFloor` | Severance, remove lead, possible `floorBurnout` |
 
 ## Sim location
 
-- `src/data/systemHabits.ts` — habit and shift-lead costs
-- `src/sim/zoomProgress.ts` — invest, hire, zoom in/out, projections, week reset
-- `src/sim/moraleEffects.ts`, `src/sim/abnormalIdleLabor.ts`, `src/sim/zoomInPenalty.ts` — morale, idle posting, severance formula
-- `src/sim/scene.ts` — scene + `PlayerInputId` gating with `zoomSceneForPhase(phase, progress?)`
-- `src/sim/engine.ts` — `createSim` init; `resetPlaybackZoomForWeek` in `startWeek`
+- `src/data/scorecardTargets.ts` — rolling window N, per-tier rows
+- `src/sim/weekScorecardMetrics.ts` — samples, averages, unlock check
+- `src/sim/weekScorecard.ts` — red/green lines from tier
+- `src/sim/zoomProgress.ts` — invest, hire, zoom, `applyWeekCloseZoomProgress`
+- `src/sim/engine.ts` — `finishWeek` calls `applyWeekCloseZoomProgress`
 
-`zoomSceneForPhase(phase)` without `progress` treats weekly zoom as unlocked (headless golden month and legacy tests).
+`zoomSceneForPhase(phase)` without `progress` treats weekly zoom as unlocked (headless golden month).
 
 ## Save / seed impact
 
-- New field on every new game; headless `simulateMonth` never touches zoom APIs → **golden seed 21 unchanged**.
-- Player-driven invests/zoom-in change cash, morale, idle actuals, and ledger journals deterministically from seed + action order.
+Headless `simulateMonth` never touches zoom APIs → **golden seed 21 unchanged**.
 
-## Ledger (same PR as postings)
+## Kiln hooks
 
-Dr `otherOperatingExpense`, Cr `cash` for paid habits and shift-lead hire fee. Zoom-in: Dr `severanceExpense`, Cr `cash` (`zoomInSeveranceCents`). Abnormal idle: Dr `laborEfficiencyVariance`, Cr `accruedPayroll`. See `docs/ACCOUNTING_RULES.md`.
-
-## Kiln hooks (DOM ids only)
-
-- `#zoom-progress-debug` — bare debug readout (systems PR)
-- `#zoom-progress-panel` — reserved for Kiln
-- `projectZoomProgress(state)`, `weeklyZoomUnlocked`, `boardSceneAllowed`, scene model `allowedInputs` for `zoom.*`
-- `DayTimeline` crew fields for Kiln: **`crewAbsentMold`**, **`crewAbsentPack`**, **`crewPresentMold`**, **`crewPresentPack`** (plus `crewAtMold` / `crewAtPack` as present hands)
+- `projectZoomProgress`: `rollingWeeksCounted`, `rollingWeeksRequired`, `rollingAverages`, `scorecardTargets`, `scorecardTier`, `rollingAverageUnlockSatisfied`, `weeklyZoomUnlocked`
+- `#zoom-progress-debug` — bare readout with rolling avgs vs targets
