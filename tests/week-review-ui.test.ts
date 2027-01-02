@@ -26,7 +26,6 @@ import {
   WEEK_BOARD_TILE_SLOTS,
 } from "../src/ui/weekBoardProgressTiles";
 import { blockedReasonPlainText } from "../src/ui/zoomReviewBlockedReason";
-import { HABIT_LIST_EXPAND_MS } from "../src/ui/habitListExpand";
 import type { ZoomReviewBlockedReason } from "../src/sim/zoomActionGuards";
 
 const REQUIRED_WEEK_HABITS = {
@@ -139,8 +138,7 @@ describe("week review UI", () => {
     expect(panel.root.textContent).toContain("Week 2 review");
   });
 
-  it("shows all habit rows when expanded and releases list max-height after open", async () => {
-    vi.useFakeTimers();
+  it("shows all habit rows when expanded without a px max-height clip", () => {
     const state = weekReviewStateAfterWeeks(1);
     const panel = mountWeekReviewPanel();
     document.body.append(panel.root);
@@ -149,16 +147,22 @@ describe("week review UI", () => {
       (b) => b.textContent === "Buy habit",
     );
     buyHabit?.click();
-    vi.advanceTimersByTime(HABIT_LIST_EXPAND_MS + 100);
     const rows = panel.root.querySelectorAll(".week-review-habit-row");
     expect(rows.length).toBe(SYSTEM_HABITS.length);
     for (const row of rows) {
+      expect((row as HTMLElement).hidden).toBe(false);
       expect((row as HTMLElement).offsetParent).not.toBeNull();
     }
     const list = panel.root.querySelector<HTMLElement>(".week-review-habit-list");
     expect(list?.classList.contains("habit-list-open")).toBe(true);
-    expect(list?.style.maxHeight).toBe("none");
-    vi.useRealTimers();
+    const inlineMax = list?.style.maxHeight ?? "";
+    expect(inlineMax === "" || inlineMax === "none").toBe(true);
+    const computedMax = list ? getComputedStyle(list).maxHeight : "";
+    expect(computedMax === "none" || computedMax === "").toBe(true);
+    expect(list && list.scrollHeight <= list.clientHeight + 1).toBe(true);
+    for (const habit of SYSTEM_HABITS) {
+      expect(panel.root.textContent).toContain(habit.label);
+    }
   });
 
   it("shows Owned for bought habits in the expanded list", () => {

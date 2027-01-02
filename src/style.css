@@ -1521,7 +1521,7 @@ button.menu-item {
   overflow: hidden;
 }
 
-.review-panel {
+.review-panel:not(.week-review-panel):not(.month-end-panel) {
   justify-content: center;
   align-items: center;
 }
@@ -1532,9 +1532,10 @@ button.menu-item {
   z-index: 7;
 }
 
-.panel.week-review-panel,
-.panel.month-end-panel {
+section.panel.week-review-panel,
+section.panel.month-end-panel {
   align-items: stretch;
+  justify-content: flex-start;
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -1552,21 +1553,23 @@ button.menu-item {
   flex-direction: column;
   gap: 8px;
   width: 100%;
-  max-width: 358px;
+  max-width: min(100%, 358px);
   margin: 0 auto;
   flex: 0 0 auto;
+  align-self: stretch;
+  box-sizing: border-box;
 }
 
 @media (min-width: 480px) {
-  .week-review-panel,
-  .month-end-panel {
+  section.panel.week-review-panel,
+  section.panel.month-end-panel {
     justify-content: center;
     padding-top: 48px;
   }
 
   .week-review-body {
+    width: min(100%, 480px);
     max-width: 480px;
-    width: 100%;
   }
 
   .week-board-tile {
@@ -1782,14 +1785,14 @@ button.menu-item {
 }
 
 .week-review-habit-list {
-  max-height: 0;
-  overflow: hidden;
-  transition: max-height var(--motion-forecast) var(--ease-out);
+  display: none;
   flex: 0 0 auto;
+  max-height: none;
+  overflow: visible;
 }
 
 .week-review-habit-list.habit-list-open {
-  overflow: visible;
+  display: block;
 }
 
 .week-review-habit-list-inner {
@@ -1800,10 +1803,6 @@ button.menu-item {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .week-review-habit-list {
-    transition: none;
-  }
-
   .week-board-tile.tile-fill-anim {
     animation: none;
   }

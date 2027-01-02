@@ -3,11 +3,7 @@ import type { WeekResult } from "../sim/types";
 import type { SystemHabitId } from "../data/systemHabits";
 import { blockedReasonPlainText } from "./zoomReviewBlockedReason";
 import { applyZoomReviewMutate } from "./zoomReviewActionDispatch";
-import {
-  bindExpandableHeightTransition,
-  scheduleExpandedClipRelease,
-  syncExpandableHeight,
-} from "./habitListExpand";
+import { clearHabitListInlineClip } from "./habitListExpand";
 import { mountWeekBoardProgressTiles } from "./weekBoardProgressTiles";
 
 export interface WeekReviewPanel {
@@ -122,15 +118,12 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
   let lastView: ReturnType<typeof projectZoomProgress> | null = null;
 
   cont.addEventListener("click", () => continueHandler?.());
-  bindExpandableHeightTransition(habitList);
 
-  function syncHabitListHeight(): void {
-    syncExpandableHeight(habitList, habitListInner, habitsExpanded);
-  }
-
-  function collapseHabitListStyles(): void {
-    habitListInner.replaceChildren();
-    syncExpandableHeight(habitList, habitListInner, false);
+  function setListOpenClass(open: boolean): void {
+    habitsExpanded = open;
+    habitList.classList.toggle("habit-list-open", open);
+    habitList.setAttribute("aria-hidden", open ? "false" : "true");
+    clearHabitListInlineClip(habitList);
   }
 
   function dispatch(inputType: "hireShiftLead" | "buyHabit", habitId?: SystemHabitId): void {
@@ -143,32 +136,11 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
     });
   }
 
-  function setHabitsExpanded(open: boolean, skipHeightSync = false): void {
-    habitsExpanded = open;
-    habitList.classList.toggle("habit-list-open", open);
-    habitList.setAttribute("aria-hidden", open ? "false" : "true");
+  function setHabitsExpanded(open: boolean): void {
+    setListOpenClass(open);
     if (!open) {
-      syncHabitListHeight();
-      return;
+      habitListInner.replaceChildren();
     }
-    if (!skipHeightSync) {
-      syncHabitListHeight();
-      requestAnimationFrame(() => {
-        syncHabitListHeight();
-        scheduleExpandedClipRelease(habitList);
-      });
-    }
-  }
-
-  function afterHabitListRender(): void {
-    if (!habitsExpanded) {
-      return;
-    }
-    syncHabitListHeight();
-    requestAnimationFrame(() => {
-      syncHabitListHeight();
-      scheduleExpandedClipRelease(habitList);
-    });
   }
 
   function renderLeadAction(
@@ -223,8 +195,7 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
       btn.title = hint;
     }
     btn.addEventListener("click", () => {
-      const nextOpen = !habitsExpanded;
-      setHabitsExpanded(nextOpen, true);
+      setHabitsExpanded(!habitsExpanded);
       if (lastView) {
         renderHabitList(lastView);
       }
@@ -280,7 +251,7 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
       row.append(name, action);
       habitListInner.append(row);
     }
-    afterHabitListRender();
+    clearHabitListInlineClip(habitList);
   }
 
   function show(_result: WeekResult, state: SimState): void {
@@ -360,10 +331,7 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
     show,
     hide() {
       root.hidden = true;
-      habitsExpanded = false;
-      habitList.classList.remove("habit-list-open");
-      habitList.setAttribute("aria-hidden", "true");
-      collapseHabitListStyles();
+      setHabitsExpanded(false);
       animateTiles = true;
       lastView = null;
     },

@@ -1,10 +1,10 @@
 /**
  * Capture week-review and month-end screenshots for PR evidence.
- * Requires: npm run build && npm run preview (port 4173) in another terminal, or auto-start.
+ * Run: npm run build && npx tsx scripts/screenshot-week-review.ts
  */
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Page } from "playwright";
 import {
@@ -15,7 +15,6 @@ import {
   continueToNextMonth,
   createSim,
   hireShiftLead,
-  investSystemHabit,
   serializeGame,
   setPendingCrewAtMold,
   setPendingOvertimeWeeks,
@@ -32,6 +31,7 @@ import {
 const OUT = "/opt/cursor/artifacts";
 const SAVE_KEY = "theshopfloor.save.v1";
 const PREVIEW_URL = "http://127.0.0.1:4173/";
+const DEBUG_LOG_PATH = join(OUT, "week-review-habit-list-geometry.json");
 
 mkdirSync(OUT, { recursive: true });
 
@@ -139,6 +139,72 @@ const viewports = [
   { tag: "1440x900", width: 1440, height: 900 },
 ] as const;
 
+type GeometryRow = Record<string, string | number | boolean>;
+
+async function logHabitListGeometry(page: Page, tag: string): Promise<GeometryRow[]> {
+  const rows = await page.evaluate(() => {
+    const list = document.querySelector(".week-review-habit-list");
+    if (!list) {
+      return [];
+    }
+    const chain: Element[] = [];
+    let el: Element | null = list;
+    while (el) {
+      chain.push(el);
+      if (el.classList.contains("week-review-panel")) {
+        break;
+      }
+      el = el.parentElement;
+    }
+    return chain.map((node) => {
+      const html = node as HTMLElement;
+      const rect = html.getBoundingClientRect();
+      const cs = getComputedStyle(html);
+      return {
+        class: html.className,
+        clientHeight: html.clientHeight,
+        scrollHeight: html.scrollHeight,
+        rectHeight: Math.round(rect.height * 100) / 100,
+        rectWidth: Math.round(rect.width * 100) / 100,
+        computedHeight: cs.height,
+        computedMaxHeight: cs.maxHeight,
+        computedWidth: cs.width,
+        computedMaxWidth: cs.maxWidth,
+        overflow: cs.overflow,
+        overflowY: cs.overflowY,
+        position: cs.position,
+        display: cs.display,
+        inlineMaxHeight: html.style.maxHeight,
+        clipped:
+          html.scrollHeight > html.clientHeight + 1 &&
+          (cs.overflowY === "hidden" || cs.overflow === "hidden"),
+      };
+    });
+  });
+  for (const row of rows) {
+    row.viewport = tag;
+  }
+  return rows;
+}
+
+async function expandHabitList(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Buy habit" }).click();
+  await page.waitForSelector(".week-review-habit-list.habit-list-open", { timeout: 5000 });
+  await page.waitForSelector(".week-review-habit-row:nth-child(4)", { timeout: 5000 });
+  await page.evaluate(() => {
+    const list = document.querySelector(".week-review-habit-list");
+    const inner = document.querySelector(".week-review-habit-list-inner");
+    if (!list || !list.classList.contains("habit-list-open")) {
+      throw new Error("habit list not open");
+    }
+    const rowCount = inner?.querySelectorAll(".week-review-habit-row").length ?? 0;
+    if (rowCount < 4) {
+      throw new Error(`expected 4 habit rows, got ${rowCount}`);
+    }
+  });
+  await page.waitForTimeout(600);
+}
+
 async function loadSave(page: Page, blob: ReturnType<typeof serializeGame>): Promise<void> {
   await page.goto(PREVIEW_URL);
   await page.evaluate(
@@ -159,20 +225,30 @@ async function capture(
   slug: string,
   blob: ReturnType<typeof serializeGame>,
   setup?: (page: Page) => Promise<void>,
+  logGeometry?: boolean,
 ): Promise<string[]> {
   const paths: string[] = [];
+  const geometryLog: GeometryRow[] = [];
   for (const vp of viewports) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await loadSave(page, blob);
-    if (setup) {
-      await setup(page);
-    }
     await page.waitForSelector(".week-review-panel:not([hidden]), .month-end-panel:not([hidden])", {
       timeout: 10_000,
     });
+    if (setup) {
+      await setup(page);
+    }
+    if (logGeometry) {
+      geometryLog.push(...(await logHabitListGeometry(page, vp.tag)));
+    }
     const path = join(OUT, `${slug}-${vp.tag}.png`);
     await page.screenshot({ path, fullPage: false });
     paths.push(path);
+  }
+  if (geometryLog.length > 0) {
+    writeFileSync(DEBUG_LOG_PATH, JSON.stringify(geometryLog, null, 2));
+    console.log("habit-list-geometry", DEBUG_LOG_PATH);
+    console.log(JSON.stringify(geometryLog, null, 2));
   }
   return paths;
 }
@@ -217,10 +293,13 @@ async function main(): Promise<void> {
 
   const shots: string[] = [];
   shots.push(
-    ...(await capture(page, "week-review-week2", fixtures.week2, async (p) => {
-      await p.getByRole("button", { name: "Buy habit" }).click();
-      await p.locator(".habit-buy-btn").first().waitFor({ state: "visible" });
-    })),
+    ...(await capture(
+      page,
+      "week-review-week2",
+      fixtures.week2,
+      expandHabitList,
+      true,
+    )),
   );
   shots.push(...(await capture(page, "week-review-board-unlock", fixtures.boardUnlock)));
   shots.push(...(await capture(page, "week-review-burnout", fixtures.burnout)));
