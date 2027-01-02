@@ -113,6 +113,29 @@ export {
   weekCloseMetrics,
   rollingMetricAverages,
   appendWeekMetricHistory,
+  weekBeatsTierTargets,
+  weekSavedByOverdrive,
+  uncappedWeekCloseScheduleRatio,
+} from "./weekScorecardMetrics";
+export {
+  projectRollingWindow,
+  projectLastClosedWeek,
+  projectZoomReviewActions,
+} from "./weekReviewProjection";
+export {
+  guardBuyHabit,
+  guardHireShiftLead,
+  guardZoomIn,
+  guardZoomOut,
+  ZoomActionBlockedError,
+  type RollingWindowProjection,
+  type LastClosedWeekProjection,
+  type ZoomReviewActionProjection,
+  type ZoomReviewBlockedReason,
+  type AvailableHabitProjection,
+} from "./zoomActionGuards";
+export {
+  weekMetricSampleWithoutOverdriveCredit,
 } from "./weekScorecardMetrics";
 export {
   MORALE_EFFECTS,

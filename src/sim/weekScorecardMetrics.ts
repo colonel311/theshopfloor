@@ -8,6 +8,10 @@ import type { WeekResult, ZoomProgressState } from "./types";
 export interface WeekMetricSample {
   readonly scheduleRatio: number;
   readonly scrapRate: number;
+  readonly weekIndex: number | null;
+  readonly dueKits: number | null;
+  readonly madeKits: number | null;
+  readonly shippedKits: number | null;
 }
 
 export function weekCloseMetrics(result: WeekResult): WeekMetricSample {
@@ -23,7 +27,14 @@ export function weekCloseMetrics(result: WeekResult): WeekMetricSample {
     scheduleRatio = Math.min(cap, made / due);
   }
   const scrapRate = made === 0 ? 0 : result.scrapKits / made;
-  return { scheduleRatio, scrapRate };
+  return {
+    scheduleRatio,
+    scrapRate,
+    weekIndex: result.weekIndex,
+    dueKits: due,
+    madeKits: made,
+    shippedKits: result.shippedKits,
+  };
 }
 
 export function appendWeekMetricHistory(
@@ -58,14 +69,46 @@ export function rollingMetricAverages(
   return { scheduleRatio, scrapRate, weeksCounted };
 }
 
-function weekBeatsTierTargets(
-  sample: WeekMetricSample,
-  tier: number,
-): boolean {
+export function weekBeatsTierTargets(sample: WeekMetricSample, tier: number): boolean {
   const targets = scorecardTargetsForTier(tier);
   return (
     sample.scheduleRatio >= targets.schedulePaceFactor &&
     sample.scrapRate <= targets.maxScrapRate
+  );
+}
+
+/** Schedule ratio without overdrive cap (earn rolling uses capped made/due by default). */
+export function uncappedWeekCloseScheduleRatio(result: WeekResult): number {
+  const due = result.dueKits;
+  if (due <= 0) {
+    return 1;
+  }
+  if (SCORECARD_PROGRESSION_TUNING.capRollingScheduleRatioAtShippedDue) {
+    return result.shippedKits / due;
+  }
+  const made = Math.max(0, result.madeKits);
+  return made / due;
+}
+
+/** Schedule ratio without overdrive credit: kits shipped vs kits the plan called for. */
+export function weekMetricSampleWithoutOverdriveCredit(
+  sample: WeekMetricSample,
+): WeekMetricSample {
+  if (sample.dueKits === null || sample.dueKits <= 0) {
+    return { ...sample, scheduleRatio: 1 };
+  }
+  if (SCORECARD_PROGRESSION_TUNING.capRollingScheduleRatioAtShippedDue) {
+    return sample;
+  }
+  const shipped = Math.max(0, sample.shippedKits ?? 0);
+  return { ...sample, scheduleRatio: shipped / sample.dueKits };
+}
+
+/** On target with capped rolling credit, off target without it. */
+export function weekSavedByOverdrive(sample: WeekMetricSample, tier: number): boolean {
+  const withoutCredit = weekMetricSampleWithoutOverdriveCredit(sample);
+  return (
+    weekBeatsTierTargets(sample, tier) && !weekBeatsTierTargets(withoutCredit, tier)
   );
 }
 

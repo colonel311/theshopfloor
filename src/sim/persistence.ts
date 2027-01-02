@@ -56,7 +56,14 @@ function coerceWeekMetrics(value: unknown): readonly WeekMetricSample[] {
     }
     const row = item as Record<string, unknown>;
     if (typeof row.scheduleRatio === "number" && typeof row.scrapRate === "number") {
-      rows.push({ scheduleRatio: row.scheduleRatio, scrapRate: row.scrapRate });
+      rows.push({
+        scheduleRatio: row.scheduleRatio,
+        scrapRate: row.scrapRate,
+        weekIndex: typeof row.weekIndex === "number" ? row.weekIndex : null,
+        dueKits: typeof row.dueKits === "number" ? row.dueKits : null,
+        madeKits: typeof row.madeKits === "number" ? row.madeKits : null,
+        shippedKits: typeof row.shippedKits === "number" ? row.shippedKits : null,
+      });
     }
   }
   if (rows.length <= SCORECARD_ROLLING_WINDOW_WEEKS) {

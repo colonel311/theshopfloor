@@ -175,7 +175,7 @@ describe("v0.6 burnout and absenteeism", () => {
     expect(zoomSceneForPhase("week-plan", state.zoomProgress)).toBe("day");
     const playback = zoomSceneForPhase("playback", state.zoomProgress);
     expect(isPlayerInputAllowed(state, playback, "zoom.zoomOut")).toBe(false);
-    expect(() => zoomOutToBoard(state)).toThrow(/burnout/i);
+    expect(() => zoomOutToBoard(state)).toThrow(/floor_burnout/);
   });
 
   it("resetPlaybackZoomForWeek stays on floor when burned out", () => {

@@ -1,4 +1,3 @@
-import { isMonthReviewPending } from "./calendar";
 import {
   maxScorecardTier,
   SCORECARD_PROGRESSION_TUNING,
@@ -26,7 +25,33 @@ import {
   weekCloseMetrics,
 } from "./weekScorecardMetrics";
 import { isMostlyRed, weekPerformanceScorecard } from "./weekScorecard";
+import {
+  projectLastClosedWeek,
+  projectRollingWindow,
+  projectZoomReviewActions,
+} from "./weekReviewProjection";
 import type { SimState, WeekResult, ZoomProgressState } from "./types";
+import {
+  assertZoomActionAllowed,
+  guardBuyHabit,
+  guardHireShiftLead,
+  guardZoomIn,
+  guardZoomOut,
+} from "./zoomActionGuards";
+import {
+  boardSceneAllowed,
+  effectivePlaybackScene,
+  habitCount,
+  weeklyZoomUnlocked,
+  zoomInvestReducerScene,
+} from "./zoomProgressAccess";
+
+export {
+  boardSceneAllowed,
+  effectivePlaybackScene,
+  habitCount,
+  weeklyZoomUnlocked,
+} from "./zoomProgressAccess";
 
 export function defaultZoomProgress(): ZoomProgressState {
   return {
@@ -40,32 +65,6 @@ export function defaultZoomProgress(): ZoomProgressState {
     scorecardTier: 0,
     boardEarned: false,
   };
-}
-
-export function habitCount(progress: ZoomProgressState): number {
-  return Object.keys(progress.habits).length;
-}
-
-export function weeklyZoomUnlocked(progress: ZoomProgressState): boolean {
-  return (
-    progress.boardEarned &&
-    progress.shiftLeadHired &&
-    habitCount(progress) >= HABITS_REQUIRED_FOR_WEEKLY_ZOOM
-  );
-}
-
-/** Single guard — every path to the week board must respect this. */
-export function boardSceneAllowed(progress: ZoomProgressState): boolean {
-  return weeklyZoomUnlocked(progress) && !progress.floorBurnout;
-}
-
-export function effectivePlaybackScene(
-  progress: ZoomProgressState,
-): ZoomProgressState["playbackScene"] {
-  if (progress.floorBurnout || !weeklyZoomUnlocked(progress)) {
-    return "day";
-  }
-  return progress.playbackScene;
 }
 
 function playbackSceneAfterUnlock(progress: ZoomProgressState): ZoomProgressState["playbackScene"] {
@@ -104,6 +103,19 @@ export function projectZoomProgress(state: SimState) {
     rollingWeeksAboveTarget: countWeeksAboveTarget(progress.recentWeekMetrics, progress.scorecardTier),
     rollingWeeksAboveTargetRequired: SCORECARD_PROGRESSION_TUNING.minWeeksAboveTarget,
     weekPerformanceScorecard: weekPerformanceScorecard(state),
+    rollingWindow: projectRollingWindow(state),
+    lastClosedWeek: projectLastClosedWeek(state),
+    ...(() => {
+      const review = projectZoomReviewActions(state);
+      return {
+        actions: {
+          hireShiftLead: review.hireShiftLead,
+          buyHabit: review.buyHabit,
+          zoomIn: review.zoomIn,
+        },
+        availableHabits: review.availableHabits,
+      };
+    })(),
   };
 }
 
@@ -127,15 +139,6 @@ export function applyWeekCloseZoomProgress(
     };
   }
   return next;
-}
-
-function assertCanInvest(state: SimState): void {
-  if (isMonthReviewPending(state) || state.clock.dayIndex > 0) {
-    throw new Error("Invest only at week start before the floor runs");
-  }
-  if (state.starvation.systemsBlocked) {
-    throw new Error("Cash guardrail holds new system work");
-  }
 }
 
 function postCashSpend(state: SimState, cents: number, memo: string, causeId: string): SimState {
@@ -169,10 +172,8 @@ function postSeveranceSpend(state: SimState, cents: number, causeId: string): Si
 }
 
 export function investSystemHabit(state: SimState, habitId: SystemHabitId): SimState {
-  assertCanInvest(state);
-  if (state.zoomProgress.habits[habitId]) {
-    return state;
-  }
+  const scene = zoomInvestReducerScene(state.zoomProgress);
+  assertZoomActionAllowed(guardBuyHabit(state, scene, habitId));
   const def = habitDef(habitId);
   let next = postCashSpend(
     state,
@@ -208,10 +209,8 @@ export function investSystemHabit(state: SimState, habitId: SystemHabitId): SimS
 }
 
 export function hireShiftLead(state: SimState): SimState {
-  assertCanInvest(state);
-  if (state.zoomProgress.shiftLeadHired) {
-    return state;
-  }
+  const scene = zoomInvestReducerScene(state.zoomProgress);
+  assertZoomActionAllowed(guardHireShiftLead(state, scene));
   const def = SHIFT_LEAD_HIRE;
   let next = postCashSpend(state, def.cashCents, def.label, "shift-lead-hire");
   const morale = clampMoraleScore(next.crew.morale - def.moraleCost);
@@ -238,12 +237,11 @@ export function hireShiftLead(state: SimState): SimState {
 
 /** Zoom from week board down to the floor during a running week; priced in sim + ledger. */
 export function zoomInToFloor(state: SimState): SimState {
-  if (!weeklyZoomUnlocked(state.zoomProgress)) {
-    throw new Error("Weekly zoom is not unlocked");
-  }
-  if (state.zoomProgress.playbackScene === "day") {
+  const guard = guardZoomIn(state, "week");
+  if (!guard.allowed && guard.blockedReason === "already_on_floor") {
     return state;
   }
+  assertZoomActionAllowed(guard);
   const severanceCents = zoomInSeveranceCents(state);
   const moraleHit = ZOOM_PROGRESSION_COSTS.zoomInMoraleHit;
   const idleMinutes = ZOOM_PROGRESSION_COSTS.zoomInIdleMinutes;
@@ -271,14 +269,15 @@ export function zoomInToFloor(state: SimState): SimState {
 
 export function zoomOutToBoard(state: SimState): SimState {
   if (state.zoomProgress.floorBurnout) {
-    throw new Error("Floor burnout blocks zoom out until the week recovers");
+    assertZoomActionAllowed({ allowed: false, blockedReason: "floor_burnout" });
   }
   if (!weeklyZoomUnlocked(state.zoomProgress)) {
-    throw new Error("Weekly zoom is not unlocked");
+    assertZoomActionAllowed({ allowed: false, blockedReason: "weekly_zoom_locked" });
   }
   if (state.zoomProgress.playbackScene === "week") {
     return state;
   }
+  assertZoomActionAllowed(guardZoomOut(state, "day"));
   return {
     ...state,
     zoomProgress: { ...state.zoomProgress, playbackScene: "week" },
