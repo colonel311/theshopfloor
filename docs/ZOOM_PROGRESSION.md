@@ -119,5 +119,17 @@ Headless `simulateMonth` never touches zoom APIs → **golden seed 21 unchanged*
 - `scorecardTier`, `scorecardTargets` (`schedulePaceFactor`, `maxScrapRate`)
 - `nextZoomInSeveranceCents`
 - `weekPerformanceScorecard` (mid-week burnout lines)
+- `rollingWindow.entries[]` — `{ weekNumber: number | null, label: string | null, onTarget, savedByOverdrive }` oldest→newest, max 6
+- `rollingWindow.justClosedIndex` — `number | null` (last index after a week closes: week-start `dayIndex === 0`, or month-end review while `monthClose` is set)
+- `lastClosedWeek` — `{ weekNumber: number | null, shippedKits: number | null, dueKits: number | null, onTarget } | null`  
+  `onTarget` uses the **rolling tier made-vs-plan rule** (`weekBeatsTierTargets`), not the burnout scorecard (full ship).
+- `actions.hireShiftLead` / `actions.buyHabit` / `actions.zoomIn` — `{ inputType, allowed, blockedReason }` via `src/sim/zoomActionGuards.ts` (same guards as `isPlayerInputAllowed` and reducers)
+- `availableHabits[]` — `{ id, displayName, owned, canBuy, blockedReason }`
+
+`savedByOverdrive`: week is on target with capped rolling credit and off target without it (`weekBeatsTierTargets` on sample vs `weekMetricSampleWithoutOverdriveCredit`).
+
+`blockedReason`: `run_inactive` | `month_review_pending` | `week_plan_locked` | `wrong_scene` | `systems_blocked` | `already_hired` | `habit_already_owned` | `weekly_zoom_locked` | `already_on_floor` | `floor_burnout`.
+
+`WeekMetricSample` in `recentWeekMetrics` stores `weekIndex`, `dueKits`, `madeKits`, `shippedKits` (legacy saves omit → load as `null`; rolling `weekNumber` / `label` may be null).
 
 `#zoom-progress-debug` — bare readout with earned flag, rolling avgs vs targets, weeks-above count.

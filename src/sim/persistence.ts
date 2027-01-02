@@ -59,10 +59,10 @@ function coerceWeekMetrics(value: unknown): readonly WeekMetricSample[] {
       rows.push({
         scheduleRatio: row.scheduleRatio,
         scrapRate: row.scrapRate,
-        weekIndex: typeof row.weekIndex === "number" ? row.weekIndex : 0,
-        dueKits: typeof row.dueKits === "number" ? row.dueKits : 0,
-        madeKits: typeof row.madeKits === "number" ? row.madeKits : 0,
-        shippedKits: typeof row.shippedKits === "number" ? row.shippedKits : 0,
+        weekIndex: typeof row.weekIndex === "number" ? row.weekIndex : null,
+        dueKits: typeof row.dueKits === "number" ? row.dueKits : null,
+        madeKits: typeof row.madeKits === "number" ? row.madeKits : null,
+        shippedKits: typeof row.shippedKits === "number" ? row.shippedKits : null,
       });
     }
   }

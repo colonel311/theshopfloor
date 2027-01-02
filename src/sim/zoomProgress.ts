@@ -32,6 +32,7 @@ import {
   projectZoomReviewActions,
 } from "./weekReviewProjection";
 import type { SimState, WeekResult, ZoomProgressState } from "./types";
+import { ZoomActionBlockedError } from "./zoomActionGuards";
 
 export function defaultZoomProgress(): ZoomProgressState {
   return {
@@ -148,11 +149,14 @@ export function applyWeekCloseZoomProgress(
 }
 
 function assertCanInvest(state: SimState): void {
-  if (isMonthReviewPending(state) || state.clock.dayIndex > 0) {
-    throw new Error("Invest only at week start before the floor runs");
+  if (isMonthReviewPending(state)) {
+    throw new ZoomActionBlockedError("month_review_pending");
+  }
+  if (state.clock.dayIndex > 0) {
+    throw new ZoomActionBlockedError("week_plan_locked");
   }
   if (state.starvation.systemsBlocked) {
-    throw new Error("Cash guardrail holds new system work");
+    throw new ZoomActionBlockedError("systems_blocked");
   }
 }
 
@@ -187,10 +191,10 @@ function postSeveranceSpend(state: SimState, cents: number, causeId: string): Si
 }
 
 export function investSystemHabit(state: SimState, habitId: SystemHabitId): SimState {
-  assertCanInvest(state);
   if (state.zoomProgress.habits[habitId]) {
-    return state;
+    throw new ZoomActionBlockedError("habit_already_owned");
   }
+  assertCanInvest(state);
   const def = habitDef(habitId);
   let next = postCashSpend(
     state,
@@ -226,10 +230,10 @@ export function investSystemHabit(state: SimState, habitId: SystemHabitId): SimS
 }
 
 export function hireShiftLead(state: SimState): SimState {
-  assertCanInvest(state);
   if (state.zoomProgress.shiftLeadHired) {
-    return state;
+    throw new ZoomActionBlockedError("already_hired");
   }
+  assertCanInvest(state);
   const def = SHIFT_LEAD_HIRE;
   let next = postCashSpend(state, def.cashCents, def.label, "shift-lead-hire");
   const morale = clampMoraleScore(next.crew.morale - def.moraleCost);

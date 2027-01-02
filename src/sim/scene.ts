@@ -1,8 +1,14 @@
 import { isMonthReviewPending } from "./calendar";
 import { isRunActive } from "./runLifecycle";
+import { SYSTEM_HABITS, type SystemHabitId } from "../data/systemHabits";
 import type { SimState, ZoomProgressState } from "./types";
 import { isWeekPlanLocked } from "./weekPlan";
 import { projectFloor, type FloorView } from "./views";
+import {
+  guardBuyHabit,
+  guardHireShiftLead,
+  guardZoomIn,
+} from "./zoomActionGuards";
 import {
   boardSceneAllowed,
   effectivePlaybackScene,
@@ -115,28 +121,24 @@ export function isPlayerInputAllowed(
   return false;
 }
 
+function habitIdForInvestGuard(state: SimState): SystemHabitId {
+  const unowned = SYSTEM_HABITS.find((habit) => !state.zoomProgress.habits[habit.id]);
+  return unowned?.id ?? SYSTEM_HABITS[0]!.id;
+}
+
 function zoomProgressInputsAllowed(
   state: SimState,
   scene: ZoomScene,
   input: PlayerInputId,
 ): boolean {
-  if (!isRunActive(state) || isMonthReviewPending(state)) {
-    return false;
+  if (input === "zoom.hireShiftLead") {
+    return guardHireShiftLead(state, scene).allowed;
   }
-  const atWeekStart = !isWeekPlanLocked(state);
-  if (input === "zoom.investHabit" || input === "zoom.hireShiftLead") {
-    if (!atWeekStart) {
-      return false;
-    }
-    return scene === "week" || !boardSceneAllowed(state.zoomProgress);
+  if (input === "zoom.investHabit") {
+    return guardBuyHabit(state, scene, habitIdForInvestGuard(state)).allowed;
   }
   if (input === "zoom.zoomIn") {
-    return (
-      isMidWeek(state) &&
-      weeklyZoomUnlocked(state.zoomProgress) &&
-      effectivePlaybackScene(state.zoomProgress) === "week" &&
-      scene === "week"
-    );
+    return guardZoomIn(state, scene).allowed;
   }
   if (input === "zoom.zoomOut") {
     return (

@@ -121,12 +121,21 @@ export {
   projectRollingWindow,
   projectLastClosedWeek,
   projectZoomReviewActions,
+} from "./weekReviewProjection";
+export {
+  guardBuyHabit,
+  guardHireShiftLead,
+  guardZoomIn,
+  ZoomActionBlockedError,
   type RollingWindowProjection,
   type LastClosedWeekProjection,
   type ZoomReviewActionProjection,
   type ZoomReviewBlockedReason,
   type AvailableHabitProjection,
-} from "./weekReviewProjection";
+} from "./zoomActionGuards";
+export {
+  weekMetricSampleWithoutOverdriveCredit,
+} from "./weekScorecardMetrics";
 export {
   MORALE_EFFECTS,
   ZOOM_PROGRESSION_COSTS,

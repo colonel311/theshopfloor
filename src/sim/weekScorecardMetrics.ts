@@ -8,10 +8,10 @@ import type { WeekResult, ZoomProgressState } from "./types";
 export interface WeekMetricSample {
   readonly scheduleRatio: number;
   readonly scrapRate: number;
-  readonly weekIndex: number;
-  readonly dueKits: number;
-  readonly madeKits: number;
-  readonly shippedKits: number;
+  readonly weekIndex: number | null;
+  readonly dueKits: number | null;
+  readonly madeKits: number | null;
+  readonly shippedKits: number | null;
 }
 
 export function weekCloseMetrics(result: WeekResult): WeekMetricSample {
@@ -90,18 +90,31 @@ export function uncappedWeekCloseScheduleRatio(result: WeekResult): number {
   return made / due;
 }
 
-/** True when the week's capped schedule ratio counts on-target and made/due exceeded the overdrive cap. */
-export function weekSavedByOverdrive(sample: WeekMetricSample, tier: number): boolean {
-  if (!weekBeatsTierTargets(sample, tier)) {
-    return false;
+/** Schedule ratio without overdrive credit (made pace uncapped, or shipped pace when above cap). */
+export function weekMetricSampleWithoutOverdriveCredit(
+  sample: WeekMetricSample,
+): WeekMetricSample {
+  if (sample.dueKits === null || sample.dueKits <= 0) {
+    return { ...sample, scheduleRatio: 1 };
+  }
+  if (SCORECARD_PROGRESSION_TUNING.capRollingScheduleRatioAtShippedDue) {
+    return sample;
   }
   const due = sample.dueKits;
-  if (due <= 0 || SCORECARD_PROGRESSION_TUNING.capRollingScheduleRatioAtShippedDue) {
-    return false;
-  }
-  const made = Math.max(0, sample.madeKits);
+  const made = Math.max(0, sample.madeKits ?? 0);
+  const shipped = Math.max(0, sample.shippedKits ?? 0);
   const cap = SCORECARD_PROGRESSION_TUNING.overdriveCapPct / 100;
-  return made / due > cap && sample.scheduleRatio >= scorecardTargetsForTier(tier).schedulePaceFactor;
+  const rawMade = made / due;
+  const scheduleRatio = rawMade > cap ? shipped / due : rawMade;
+  return { ...sample, scheduleRatio };
+}
+
+/** On target with capped rolling credit, off target without it. */
+export function weekSavedByOverdrive(sample: WeekMetricSample, tier: number): boolean {
+  const withoutCredit = weekMetricSampleWithoutOverdriveCredit(sample);
+  return (
+    weekBeatsTierTargets(sample, tier) && !weekBeatsTierTargets(withoutCredit, tier)
+  );
 }
 
 export function countWeeksAboveTarget(
