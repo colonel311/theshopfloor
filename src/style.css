@@ -1536,8 +1536,25 @@ button.menu-item {
 .month-end-panel {
   justify-content: flex-start;
   align-items: stretch;
-  padding: 56px 16px 16px;
+  padding: 48px 16px 16px;
   gap: 8px;
+}
+
+@media (min-width: 480px) {
+  .week-review-panel,
+  .month-end-panel {
+    justify-content: center;
+    padding-top: 48px;
+  }
+
+  .week-review-body {
+    max-width: 480px;
+  }
+
+  .week-board-tile {
+    max-height: none;
+    min-height: 56px;
+  }
 }
 
 .week-review-body {
@@ -1646,6 +1663,14 @@ button.menu-item {
   animation: week-board-tile-fill var(--motion-forecast) var(--ease-out);
 }
 
+.week-board-tile-labels {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+}
+
 .week-board-tile-label {
   font-size: 11px;
   color: var(--phosphor-muted);
@@ -1653,14 +1678,29 @@ button.menu-item {
   line-height: 1.1;
 }
 
+.week-board-tile-extra {
+  font-size: 10px;
+  color: var(--phosphor-muted);
+  line-height: 1;
+}
+
 .week-review-streak {
   margin: 0;
   font-size: 14px;
   color: var(--phosphor);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
 }
 
-.week-review-streak.status-ok {
+.week-review-streak.status-ok,
+.week-review-streak.status-ok .week-review-streak-main {
   color: var(--ok);
+}
+
+.week-review-streak-needed {
+  font-size: 13px;
 }
 
 .week-review-rows {
@@ -1671,10 +1711,16 @@ button.menu-item {
 
 .week-review-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   font-size: 14px;
+  min-height: 36px;
+}
+
+.week-review-row-label {
+  flex: 0 0 auto;
+  align-self: center;
 }
 
 .week-review-row-value {
@@ -1684,6 +1730,7 @@ button.menu-item {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  min-height: 36px;
 }
 
 .week-review-row-action {
@@ -1732,10 +1779,6 @@ button.menu-item {
   transition: max-height var(--motion-forecast) var(--ease-out);
 }
 
-.week-review-habit-list.habit-list-open {
-  max-height: 200px;
-}
-
 .week-review-habit-list-inner {
   display: flex;
   flex-direction: column;
@@ -1755,11 +1798,22 @@ button.menu-item {
 
 .week-review-habit-row {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: 1fr auto;
   gap: 8px;
   align-items: center;
-  padding: 4px 0;
+  padding: 6px 0;
   font-size: 13px;
+}
+
+.week-review-habit-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.week-review-habit-name {
+  align-self: center;
 }
 
 .habit-buy-btn {

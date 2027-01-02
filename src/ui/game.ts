@@ -17,6 +17,7 @@ import {
   floorTweaksAllowed,
   isPlayerInputAllowed,
   projectFloor,
+  projectZoomProgress,
   projectWeekBoard,
   weekPlanInputsAllowed,
   zoomSceneForPhase,
@@ -43,7 +44,7 @@ import { mountScheduleStrip } from "./schedule";
 import { canRunWeek, runWeekGateReason } from "./weekPlanEventModel";
 import { mountWeekPlanEvents } from "./weekPlanEvents";
 import { mountDayClock } from "./dayClock";
-import { mountGameHeader } from "./header";
+import { mountGameHeader, type HeaderPlaybackContext } from "./header";
 import { mountShell } from "./shell";
 import { mountStarvationStrip } from "./starvationStrip";
 import { mountWeekBoardPlaceholder } from "./weekBoardPlaceholder";
@@ -281,6 +282,21 @@ export function mountGame(root: HTMLElement): void {
 
   function simForSave(): SimState {
     return phase === "playback" && stateBeforeDay ? stateBeforeDay : state;
+  }
+
+  function headerPlaybackContext(
+    displayState: SimState,
+    currentPhase: Phase,
+    view: ReturnType<typeof projectFloor>,
+  ): HeaderPlaybackContext {
+    return {
+      weekMadeTarget: currentPhase === "playback" ? view.weekMade : undefined,
+      playbackTickMs: currentPhase === "playback" ? msPerHour : undefined,
+      closedWeekNumber:
+        currentPhase === "week-review"
+          ? (projectZoomProgress(displayState).lastClosedWeek?.weekNumber ?? null)
+          : undefined,
+    };
   }
 
   function persistSave(): void {
@@ -724,10 +740,7 @@ export function mountGame(root: HTMLElement): void {
     const playbackSlice = buildPlaybackSlice();
     const view = projectFloor(displayState, playbackSlice);
     const weekView = projectWeekBoard(displayState, sceneModel.scene);
-    header.update(view, phase, {
-      weekMadeTarget: view.weekMade,
-      playbackTickMs: msPerHour,
-    });
+    header.update(view, phase, headerPlaybackContext(displayState, phase, view));
     dayClock.updateTickProgress(tickProgress);
     schedule.updatePlaybackMotion(view);
     const playbackCrew = {
@@ -756,10 +769,7 @@ export function mountGame(root: HTMLElement): void {
     const tick = activePlaybackTick();
     const view = projectFloor(displayState, playbackSlice);
     const weekView = projectWeekBoard(displayState, sceneModel.scene);
-    header.update(view, phase, {
-      weekMadeTarget: phase === "playback" ? view.weekMade : undefined,
-      playbackTickMs: phase === "playback" ? msPerHour : undefined,
-    });
+    header.update(view, phase, headerPlaybackContext(displayState, phase, view));
     const clockPlayback =
       playbackSlice && tickIndex >= 0
         ? {

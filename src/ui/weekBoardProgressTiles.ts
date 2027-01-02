@@ -9,6 +9,7 @@ export type WeekBoardTileSlot =
       readonly label: string;
       readonly onTarget: boolean;
       readonly justClosed: boolean;
+      readonly savedByOverdrive: boolean;
     }
   | { readonly kind: "empty" };
 
@@ -30,6 +31,7 @@ export function padRollingWindowSlots(
     label: labelForRollingEntry(entry),
     onTarget: entry.onTarget,
     justClosed: rolling.justClosedIndex === index,
+    savedByOverdrive: entry.savedByOverdrive,
   }));
   while (slots.length < WEEK_BOARD_TILE_SLOTS) {
     slots.push({ kind: "empty" });
@@ -80,10 +82,20 @@ export function mountWeekBoardProgressTiles(sectionLabel: string): WeekBoardTile
       tile.classList.add("tile-fill-anim");
     }
 
+    const labels = document.createElement("div");
+    labels.className = "week-board-tile-labels";
+
     const cap = document.createElement("span");
     cap.className = "week-board-tile-label tabular";
     cap.textContent = slot.label;
-    cell.append(tile, cap);
+    labels.append(cap);
+    if (slot.savedByOverdrive) {
+      const extra = document.createElement("span");
+      extra.className = "week-board-tile-extra tabular";
+      extra.textContent = "Extra";
+      labels.append(extra);
+    }
+    cell.append(tile, labels);
     return cell;
   }
 

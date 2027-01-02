@@ -10,6 +10,7 @@ import {
   continueToNextMonth,
   createSim,
   hireShiftLead,
+  investSystemHabit,
   projectZoomProgress,
   setPendingCrewAtMold,
   setPendingOvertimeWeeks,
@@ -19,6 +20,7 @@ import type { SimState, ZoomProgressState } from "../src/sim/types";
 import { mountWeekReviewPanel } from "../src/ui/review";
 import { mountMonthEndReviewPanel } from "../src/ui/monthComplete";
 import {
+  mountWeekBoardProgressTiles,
   padRollingWindowSlots,
   WEEK_BOARD_TILE_SLOTS,
 } from "../src/ui/weekBoardProgressTiles";
@@ -90,8 +92,27 @@ describe("week review UI", () => {
       expect(slot?.kind).toBe("played");
       if (slot?.kind === "played") {
         expect(slot.onTarget).toBe(entry.onTarget);
+        expect(slot.savedByOverdrive).toBe(entry.savedByOverdrive);
       }
     });
+  });
+
+  it("renders red tiles for missed weeks and Extra under overdrive saves", () => {
+    const tiles = mountWeekBoardProgressTiles("Week board progress");
+    document.body.append(tiles.root);
+    tiles.sync(
+      {
+        entries: [
+          { weekNumber: 1, label: "W1", onTarget: true, savedByOverdrive: false },
+          { weekNumber: 2, label: "W2", onTarget: false, savedByOverdrive: false },
+          { weekNumber: 3, label: "W3", onTarget: true, savedByOverdrive: true },
+        ],
+        justClosedIndex: 2,
+      },
+      false,
+    );
+    expect(tiles.root.querySelector(".tile-miss")).toBeTruthy();
+    expect(tiles.root.querySelector(".week-board-tile-extra")?.textContent).toBe("Extra");
   });
 
   it("marks justClosedIndex on the tile slot", () => {
@@ -105,6 +126,27 @@ describe("week review UI", () => {
         expect(slots[idx].justClosed).toBe(true);
       }
     }
+  });
+
+  it("names the reviewed week in the title line", () => {
+    const state = weekReviewStateAfterWeeks(2);
+    const panel = mountWeekReviewPanel();
+    document.body.append(panel.root);
+    panel.show(state.weekResults.at(-1)!, state);
+    expect(panel.root.textContent).toContain("Week 2 review");
+  });
+
+  it("shows Owned for bought habits in the expanded list", () => {
+    let state = weekReviewStateAfterWeeks(1);
+    state = hireShiftLead(state);
+    state = investSystemHabit(state, "standard-work");
+    const panel = mountWeekReviewPanel();
+    document.body.append(panel.root);
+    panel.show(state.weekResults.at(-1)!, state);
+    const buttons = [...panel.root.querySelectorAll<HTMLButtonElement>("button")];
+    buttons.find((b) => b.textContent === "Buy habit")?.click();
+    expect(panel.root.textContent).toContain("Owned");
+    expect(panel.root.textContent).toContain("Standard work");
   });
 
   it("disables hire and habit buttons when guards disallow", () => {

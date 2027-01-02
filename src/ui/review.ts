@@ -3,6 +3,7 @@ import type { WeekResult } from "../sim/types";
 import type { SystemHabitId } from "../data/systemHabits";
 import { blockedReasonPlainText } from "./zoomReviewBlockedReason";
 import { applyZoomReviewMutate } from "./zoomReviewActionDispatch";
+import { bindExpandableHeightTransition, syncExpandableHeight } from "./habitListExpand";
 import { mountWeekBoardProgressTiles } from "./weekBoardProgressTiles";
 
 export interface WeekReviewPanel {
@@ -44,6 +45,11 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
 
   const streakLine = document.createElement("p");
   streakLine.className = "week-review-streak tabular";
+  const streakMain = document.createElement("span");
+  streakMain.className = "week-review-streak-main";
+  const streakNeeded = document.createElement("span");
+  streakNeeded.className = "week-review-streak-needed muted";
+  streakLine.append(streakMain, streakNeeded);
 
   const rows = document.createElement("div");
   rows.className = "week-review-rows";
@@ -51,6 +57,7 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
   const avgRow = document.createElement("div");
   avgRow.className = "week-review-row";
   const avgLabel = document.createElement("span");
+  avgLabel.className = "week-review-row-label";
   avgLabel.textContent = "Six-week average";
   const avgValue = document.createElement("span");
   avgValue.className = "week-review-row-value";
@@ -59,6 +66,7 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
   const leadRow = document.createElement("div");
   leadRow.className = "week-review-row";
   const leadLabel = document.createElement("span");
+  leadLabel.className = "week-review-row-label";
   leadLabel.textContent = "Shift lead";
   const leadValue = document.createElement("span");
   leadValue.className = "week-review-row-value week-review-row-action";
@@ -67,6 +75,7 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
   const habitRow = document.createElement("div");
   habitRow.className = "week-review-row";
   const habitLabel = document.createElement("span");
+  habitLabel.className = "week-review-row-label";
   habitLabel.textContent = "Habits";
   const habitValue = document.createElement("span");
   habitValue.className = "week-review-row-value week-review-row-action";
@@ -109,6 +118,11 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
   let lastView: ReturnType<typeof projectZoomProgress> | null = null;
 
   cont.addEventListener("click", () => continueHandler?.());
+  bindExpandableHeightTransition(habitList);
+
+  function syncHabitListHeight(): void {
+    syncExpandableHeight(habitList, habitListInner, habitsExpanded);
+  }
 
   function dispatch(inputType: "hireShiftLead" | "buyHabit", habitId?: SystemHabitId): void {
     if (!actionHandler) {
@@ -124,6 +138,13 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
     habitsExpanded = open;
     habitList.classList.toggle("habit-list-open", open);
     habitList.setAttribute("aria-hidden", open ? "false" : "true");
+    if (open) {
+      habitList.style.maxHeight = "0px";
+    }
+    syncHabitListHeight();
+    if (open) {
+      requestAnimationFrame(() => syncHabitListHeight());
+    }
   }
 
   function renderLeadAction(
@@ -196,30 +217,45 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
       row.className = "week-review-habit-row";
 
       const name = document.createElement("span");
+      name.className = "week-review-habit-name";
       name.textContent = habit.displayName;
 
-      const owned = document.createElement("span");
-      owned.className = habit.owned ? "status-ok" : "habit-owned-mark";
-      owned.textContent = habit.owned ? "✓" : "";
+      const action = document.createElement("div");
+      action.className = "week-review-habit-action";
 
-      const buy = document.createElement("button");
-      buy.type = "button";
-      buy.className = "btn-outlined habit-buy-btn";
-      buy.textContent = "Buy";
-      buy.disabled = !habit.canBuy;
-      const hint = blockedReasonPlainText(habit.blockedReason);
-      if (hint && !habit.canBuy) {
-        buy.title = hint;
-      }
-      buy.addEventListener("click", () => {
-        if (habit.canBuy) {
-          dispatch("buyHabit", habit.id as SystemHabitId);
+      if (habit.owned) {
+        const owned = document.createElement("span");
+        owned.className = "status-ok";
+        owned.textContent = "Owned";
+        action.append(owned);
+      } else {
+        const buy = document.createElement("button");
+        buy.type = "button";
+        buy.className = "btn-outlined habit-buy-btn";
+        buy.textContent = "Buy";
+        buy.disabled = !habit.canBuy;
+        const hint = blockedReasonPlainText(habit.blockedReason);
+        if (hint && !habit.canBuy) {
+          buy.title = hint;
         }
-      });
+        buy.addEventListener("click", () => {
+          if (habit.canBuy) {
+            dispatch("buyHabit", habit.id as SystemHabitId);
+          }
+        });
+        action.append(buy);
+        if (hint && !habit.canBuy) {
+          const line = document.createElement("span");
+          line.className = "action-blocked-hint tabular";
+          line.textContent = hint;
+          action.append(line);
+        }
+      }
 
-      row.append(name, owned, buy);
+      row.append(name, action);
       habitListInner.append(row);
     }
+    requestAnimationFrame(() => syncHabitListHeight());
   }
 
   function show(_result: WeekResult, state: SimState): void {
@@ -228,6 +264,8 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
     root.hidden = false;
 
     const closed = view.lastClosedWeek;
+    title.textContent =
+      closed?.weekNumber != null ? `Week ${closed.weekNumber} review` : "Week review";
     const showShip =
       closed &&
       closed.shippedKits !== null &&
@@ -250,9 +288,13 @@ export function mountWeekReviewPanel(): WeekReviewPanel {
     boardTiles.sync(view.rollingWindow, animateTiles);
     animateTiles = false;
 
-    const metStreak =
-      view.rollingWeeksAboveTarget >= view.rollingWeeksAboveTargetRequired;
-    streakLine.textContent = `${view.rollingWeeksAboveTarget} of ${view.rollingWeeksAboveTargetRequired} weeks on target`;
+    const counted = view.rollingWeeksCounted;
+    const above = view.rollingWeeksAboveTarget;
+    const required = view.rollingWeeksAboveTargetRequired;
+    const metStreak = above >= required;
+    streakMain.textContent = `${above} of ${counted} weeks on target`;
+    streakNeeded.textContent = metStreak ? "" : `${required} needed`;
+    streakNeeded.hidden = metStreak;
     streakLine.classList.toggle("status-ok", metStreak);
 
     if (view.rollingWeeksCounted < view.rollingWeeksRequired) {

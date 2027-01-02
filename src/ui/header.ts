@@ -4,6 +4,8 @@ import { MOTION_MS, readLeadingInt, tweenNumber, type TweenHandle } from "./moti
 export interface HeaderPlaybackContext {
   readonly weekMadeTarget?: number;
   readonly playbackTickMs?: number;
+  /** Week just closed, shown during week-review instead of the upcoming week. */
+  readonly closedWeekNumber?: number | null;
 }
 
 export interface GameHeader {
@@ -35,7 +37,11 @@ export function mountGameHeader(): GameHeader {
     root,
     update(view, phase, playback) {
       const weekNum = view.weekIndex + 1;
-      weekLine.textContent = `Week ${weekNum} of 4`;
+      const displayWeek =
+        phase === "week-review" && playback?.closedWeekNumber != null
+          ? playback.closedWeekNumber
+          : weekNum;
+      weekLine.textContent = `Week ${displayWeek} of 4`;
 
       if (phase === "playback") {
         kitsLine.hidden = false;
@@ -75,6 +81,10 @@ export function mountGameHeader(): GameHeader {
         kitsLine.textContent = `0 of ${view.dueKits} kits`;
         lastMade = 0;
         lastDue = view.dueKits;
+        madeTween?.cancel();
+        madeTween = null;
+      } else if (phase === "week-review") {
+        kitsLine.hidden = true;
         madeTween?.cancel();
         madeTween = null;
       } else {
