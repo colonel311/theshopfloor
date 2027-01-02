@@ -113,7 +113,20 @@ export {
   weekCloseMetrics,
   rollingMetricAverages,
   appendWeekMetricHistory,
+  weekBeatsTierTargets,
+  weekSavedByOverdrive,
+  uncappedWeekCloseScheduleRatio,
 } from "./weekScorecardMetrics";
+export {
+  projectRollingWindow,
+  projectLastClosedWeek,
+  projectZoomReviewActions,
+  type RollingWindowProjection,
+  type LastClosedWeekProjection,
+  type ZoomReviewActionProjection,
+  type ZoomReviewBlockedReason,
+  type AvailableHabitProjection,
+} from "./weekReviewProjection";
 export {
   MORALE_EFFECTS,
   ZOOM_PROGRESSION_COSTS,

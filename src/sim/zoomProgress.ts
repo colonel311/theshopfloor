@@ -26,6 +26,11 @@ import {
   weekCloseMetrics,
 } from "./weekScorecardMetrics";
 import { isMostlyRed, weekPerformanceScorecard } from "./weekScorecard";
+import {
+  projectLastClosedWeek,
+  projectRollingWindow,
+  projectZoomReviewActions,
+} from "./weekReviewProjection";
 import type { SimState, WeekResult, ZoomProgressState } from "./types";
 
 export function defaultZoomProgress(): ZoomProgressState {
@@ -104,6 +109,19 @@ export function projectZoomProgress(state: SimState) {
     rollingWeeksAboveTarget: countWeeksAboveTarget(progress.recentWeekMetrics, progress.scorecardTier),
     rollingWeeksAboveTargetRequired: SCORECARD_PROGRESSION_TUNING.minWeeksAboveTarget,
     weekPerformanceScorecard: weekPerformanceScorecard(state),
+    rollingWindow: projectRollingWindow(state),
+    lastClosedWeek: projectLastClosedWeek(state),
+    ...(() => {
+      const review = projectZoomReviewActions(state);
+      return {
+        actions: {
+          hireShiftLead: review.hireShiftLead,
+          buyHabit: review.buyHabit,
+          zoomIn: review.zoomIn,
+        },
+        availableHabits: review.availableHabits,
+      };
+    })(),
   };
 }
 

@@ -44,7 +44,14 @@ import type { WeekMetricSample } from "../src/sim/weekScorecardMetrics";
 import type { SimState } from "../src/sim";
 
 function weekMetricEquals(a: WeekMetricSample, b: WeekMetricSample): boolean {
-  return a.scheduleRatio === b.scheduleRatio && a.scrapRate === b.scrapRate;
+  return (
+    a.scheduleRatio === b.scheduleRatio &&
+    a.scrapRate === b.scrapRate &&
+    a.weekIndex === b.weekIndex &&
+    a.dueKits === b.dueKits &&
+    a.madeKits === b.madeKits &&
+    a.shippedKits === b.shippedKits
+  );
 }
 
 function afterMonthPause(state: SimState): SimState {
