@@ -47,7 +47,8 @@ describe("v0.5c physical month-end", () => {
     panel.show(state);
     const text = panel.root.textContent ?? "";
     expect(/\$|profit|revenue|cash|P&L|variance|payable|receivable/i.test(text)).toBe(false);
-    expect(text).toContain("Month schedule met");
+    expect(text).toContain("Month 1");
+    expect(text).toContain("On target");
     expect(text).toContain("1800 of");
   });
 

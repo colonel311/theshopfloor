@@ -508,6 +508,15 @@ export function mountGame(root: HTMLElement): void {
     );
   });
 
+  review.onAction((mutate) => {
+    state = mutate(state);
+    persistSave();
+    if (phase === "week-review" && lastReview) {
+      review.show(lastReview, state);
+    }
+    paint();
+  });
+
   review.onContinue(() => {
     review.hide();
     const weeksDone = state.weekResults.length;
@@ -800,6 +809,8 @@ export function mountGame(root: HTMLElement): void {
     const showFloorChrome = phase === "playback";
     playback.root.classList.toggle("playback-dormant", !showFloorChrome);
     shell.footer.classList.toggle("footer-dormant", !showFloorChrome);
+    shell.stage.classList.toggle("stage-week-review", phase === "week-review");
+    shell.stage.classList.toggle("stage-month-end", phase === "month-complete");
     review.root.hidden = phase !== "week-review";
     monthComplete.root.hidden = phase !== "month-complete";
   }

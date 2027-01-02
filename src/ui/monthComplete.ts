@@ -1,5 +1,10 @@
-import { projectMonthEndPhysical, type MonthEndPhysicalView } from "../sim/monthReview";
+import {
+  projectMonthEndPhysical,
+  projectZoomProgress,
+  type MonthEndPhysicalView,
+} from "../sim";
 import type { SimState } from "../sim/types";
+import { mountWeekBoardProgressTiles } from "./weekBoardProgressTiles";
 
 export interface MonthEndReviewPanel {
   readonly root: HTMLElement;
@@ -17,19 +22,22 @@ export function mountMonthEndReviewPanel(): MonthEndReviewPanel {
   root.className = "panel review-panel month-end-panel";
   root.hidden = true;
 
-  const card = document.createElement("div");
-  card.className = "review-card";
+  const body = document.createElement("div");
+  body.className = "week-review-body";
 
-  const headline = document.createElement("h2");
-  headline.className = "review-headline";
+  const title = document.createElement("p");
+  title.className = "week-review-title";
 
-  const weeksList = document.createElement("dl");
-  weeksList.className = "review-facts month-week-rows";
+  const shipLine = document.createElement("p");
+  shipLine.className = "week-review-ship-line";
 
-  const summary = document.createElement("dl");
-  summary.className = "review-facts";
+  const shipStatus = document.createElement("p");
+  shipStatus.className = "week-review-ship-status";
 
-  const readiness = document.createElement("p");
+  const boardTiles = mountWeekBoardProgressTiles("Week board progress");
+
+  const actions = document.createElement("div");
+  actions.className = "month-end-actions";
 
   const continueBtn = document.createElement("button");
   continueBtn.type = "button";
@@ -38,49 +46,27 @@ export function mountMonthEndReviewPanel(): MonthEndReviewPanel {
 
   const newGame = document.createElement("button");
   newGame.type = "button";
-  newGame.className = "btn-secondary";
+  newGame.className = "btn-outlined";
   newGame.textContent = "New seed";
 
-  card.append(headline, weeksList, summary, readiness, continueBtn, newGame);
-  root.append(card);
+  actions.append(continueBtn, newGame);
+  body.append(title, shipLine, shipStatus, boardTiles.root, actions);
+  root.append(body);
 
   let continueHandler: (() => void) | null = null;
   let newGameHandler: (() => void) | null = null;
   continueBtn.addEventListener("click", () => continueHandler?.());
   newGame.addEventListener("click", () => newGameHandler?.());
 
-  function render(view: MonthEndPhysicalView): void {
+  function renderPhysical(view: MonthEndPhysicalView): void {
+    title.textContent = `Month ${view.monthNumber}`;
     root.dataset.monthNumber = String(view.monthNumber);
     root.dataset.fiscalYear = String(view.fiscalYearNumber);
-    headline.textContent = view.monthScheduleMet
-      ? "Month schedule met"
-      : `Month missed by ${view.monthMissKits}`;
-    headline.className = view.monthScheduleMet
-      ? "review-headline ok"
-      : "review-headline miss";
-
-    weeksList.replaceChildren();
-    for (const row of view.weeks) {
-      addFact(
-        weeksList,
-        `Week ${row.weekNumber}`,
-        row.scheduleMet
-          ? `${row.shippedKits} of ${row.dueKits}`
-          : `${row.shippedKits} of ${row.dueKits}, missed ${row.missKits}`,
-      );
-    }
-
-    summary.replaceChildren();
-    addFact(summary, "Shipped", `${view.totalShippedKits} of ${view.totalDueKits}`);
-    addFact(summary, "Backlog", String(view.backlogCarried));
-    addFact(summary, "Scrap", String(view.scrapKits));
-    addFact(summary, "People", `${view.crewAtMold} mold, ${view.crewAtPack} pack`);
-    addFact(summary, "Finished on hand", String(view.finishedOnHand));
-    addFact(summary, "Resin", `${view.resinKg} kg`);
-
-    const showReadiness = view.zoomReadiness.length > 0;
-    readiness.hidden = !showReadiness;
-    readiness.textContent = showReadiness ? view.zoomReadiness : "";
+    shipLine.textContent = `Shipped ${view.totalShippedKits} of ${view.totalDueKits} kits`;
+    shipStatus.textContent = view.monthScheduleMet ? "On target" : "Missed";
+    shipStatus.className = view.monthScheduleMet
+      ? "week-review-ship-status status-ok"
+      : "week-review-ship-status status-bad";
   }
 
   return {
@@ -94,7 +80,9 @@ export function mountMonthEndReviewPanel(): MonthEndReviewPanel {
         return;
       }
       root.hidden = false;
-      render(view);
+      renderPhysical(view);
+      const progress = projectZoomProgress(state);
+      boardTiles.sync(progress.rollingWindow, false);
     },
     hide() {
       root.hidden = true;
@@ -111,11 +99,3 @@ export function mountMonthEndReviewPanel(): MonthEndReviewPanel {
 }
 
 export const mountMonthCompletePanel = mountMonthEndReviewPanel;
-
-function addFact(list: HTMLDListElement, term: string, value: string): void {
-  const dt = document.createElement("dt");
-  dt.textContent = term;
-  const dd = document.createElement("dd");
-  dd.textContent = value;
-  list.append(dt, dd);
-}

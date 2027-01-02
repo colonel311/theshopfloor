@@ -1526,6 +1526,267 @@ button.menu-item {
   align-items: center;
 }
 
+.stage-week-review .game-header,
+.stage-month-end .game-header {
+  position: relative;
+  z-index: 7;
+}
+
+.week-review-panel,
+.month-end-panel {
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: 56px 16px 16px;
+  gap: 8px;
+}
+
+.week-review-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 358px;
+  margin: 0 auto;
+  min-height: 0;
+}
+
+.week-review-title {
+  margin: 0;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 15px;
+  color: var(--phosphor-muted);
+}
+
+.week-review-ship-line {
+  margin: 0;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 22px;
+  line-height: 1.2;
+  color: var(--phosphor);
+}
+
+.week-review-ship-status {
+  margin: 0;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 18px;
+}
+
+.week-review-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--phosphor-muted);
+}
+
+.week-board-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.week-board-progress-label {
+  margin: 0;
+  font-size: 13px;
+  color: var(--phosphor-muted);
+}
+
+.week-board-tiles {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+
+.week-board-tile-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.week-board-tile {
+  width: 100%;
+  aspect-ratio: 1;
+  max-height: 48px;
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+
+.week-board-tile.tile-empty {
+  border: 1px solid var(--hairline);
+  background: transparent;
+}
+
+.week-board-tile.tile-hit {
+  background: var(--ok);
+  border: 1px solid var(--ok);
+}
+
+.week-board-tile.tile-miss {
+  background: var(--problem);
+  border: 1px solid var(--problem);
+}
+
+.week-board-tile.tile-just-closed {
+  outline: 1px solid var(--phosphor);
+  outline-offset: 0;
+}
+
+@keyframes week-board-tile-fill {
+  from {
+    transform: scale(0.6);
+    opacity: 0.35;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.week-board-tile.tile-fill-anim {
+  animation: week-board-tile-fill var(--motion-forecast) var(--ease-out);
+}
+
+.week-board-tile-label {
+  font-size: 11px;
+  color: var(--phosphor-muted);
+  text-align: center;
+  line-height: 1.1;
+}
+
+.week-review-streak {
+  margin: 0;
+  font-size: 14px;
+  color: var(--phosphor);
+}
+
+.week-review-streak.status-ok {
+  color: var(--ok);
+}
+
+.week-review-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.week-review-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.week-review-row-value {
+  text-align: right;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.week-review-row-action {
+  flex: 0 1 auto;
+  max-width: 65%;
+}
+
+.status-ok {
+  color: var(--ok);
+}
+
+.status-bad {
+  color: var(--problem);
+}
+
+.muted {
+  color: var(--phosphor-muted);
+}
+
+.btn-outlined {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--secondary-border);
+  background: transparent;
+  color: var(--phosphor);
+  font-family: "Share Tech Mono", monospace;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.btn-outlined:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.action-blocked-hint {
+  flex: 1 0 100%;
+  font-size: 12px;
+  color: var(--phosphor-muted);
+  text-align: right;
+}
+
+.week-review-habit-list {
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height var(--motion-forecast) var(--ease-out);
+}
+
+.week-review-habit-list.habit-list-open {
+  max-height: 200px;
+}
+
+.week-review-habit-list-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding-bottom: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .week-review-habit-list {
+    transition: none;
+  }
+
+  .week-board-tile.tile-fill-anim {
+    animation: none;
+  }
+}
+
+.week-review-habit-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 13px;
+}
+
+.habit-buy-btn {
+  min-width: 52px;
+}
+
+.week-review-status-line {
+  margin: 0;
+  font-size: 14px;
+}
+
+.week-review-continue {
+  margin-top: 4px;
+}
+
+.month-end-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.month-end-actions .btn-primary,
+.month-end-actions .btn-outlined {
+  width: 100%;
+}
+
 .review-card {
   width: 100%;
   max-width: 340px;
