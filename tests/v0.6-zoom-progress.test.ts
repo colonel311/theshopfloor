@@ -109,6 +109,15 @@ function steadyMakeTarget(state: SimState): number {
   return Math.max(1, Math.ceil(state.weekDue * (tier0.schedulePaceFactor + 0.03)));
 }
 
+/** Tier-0 schedule bar play after zoom-in: above tier 0, below tier 1 rolling bar. */
+function tier0OnlyMakeTarget(state: SimState): number {
+  const tier0 = scorecardTargetsForTier(0);
+  const tier1 = scorecardTargetsForTier(1);
+  const frac =
+    tier0.schedulePaceFactor + (tier1.schedulePaceFactor - tier0.schedulePaceFactor) * 0.35;
+  return makeTargetFrac(state, frac);
+}
+
 function makeTargetFrac(state: SimState, frac: number): number {
   return Math.max(1, Math.ceil(state.weekDue * frac));
 }
@@ -299,21 +308,24 @@ describe("v0.6 zoom progression (rolling earn board)", () => {
       if (!state.zoomProgress.shiftLeadHired) {
         state = hireShiftLead(state);
       }
-      state = runCommittedWeek(state, steadyMakeTarget(state), 0);
+      state = runCommittedWeek(state, tier0OnlyMakeTarget(state), 0);
     }
     expect(state.zoomProgress.boardEarned).toBe(false);
     expect(rollingAverageUnlockSatisfied(state.zoomProgress)).toBe(false);
     expect(state.zoomProgress.scorecardTier).toBe(1);
-    const tier1 = scorecardTargetsForTier(1);
-    const tier1EarnPlay = (s: SimState) =>
-      Math.max(1, Math.ceil(s.weekDue * (tier1.schedulePaceFactor + 0.08)));
     const maxWeeks = SCORECARD_ROLLING_WINDOW_WEEKS + 8;
     const materialTopUp = 50_000;
     for (let w = 0; w < maxWeeks; w += 1) {
       if (!state.zoomProgress.shiftLeadHired) {
         state = hireShiftLead(state);
       }
-      state = runCommittedWeek(state, tier1EarnPlay(state), 600, -0.3, materialTopUp);
+      state = runCommittedWeek(
+        state,
+        overdriveCapMakeTarget(state),
+        OVERDRIVE_OT_MINUTES,
+        -0.3,
+        materialTopUp,
+      );
       if (state.zoomProgress.boardEarned) {
         break;
       }

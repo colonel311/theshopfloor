@@ -14,6 +14,7 @@ import {
   guardHireShiftLead,
   guardZoomIn,
   guardZoomOut,
+  weeklyZoomUnlocked,
   hireShiftLead,
   investSystemHabit,
   isPlayerInputAllowed,
@@ -34,7 +35,7 @@ import {
 } from "../src/sim/weekScorecardMetrics";
 import type { SimState } from "../src/sim";
 import { asCents } from "../src/sim/money";
-import { miniaturesIndustry } from "../src/data/industries";
+import { miniaturesIndustry } from "../src/data/miniatures";
 
 function afterMonthPause(state: SimState): SimState {
   return state.monthClose ? continueToNextMonth(state) : state;
@@ -206,8 +207,20 @@ describe("week-review projection", () => {
   });
 
   it("blocks zoom out while month review is pending", () => {
-    const state = simulateMonth(11, "schedule-true");
+    const closed = simulateMonth(11, "schedule-true");
+    const state: SimState = {
+      ...closed,
+      zoomProgress: {
+        ...closed.zoomProgress,
+        boardEarned: true,
+        shiftLeadHired: true,
+        habits: { "standard-work": true, "visual-board": true },
+        playbackScene: "day",
+      },
+    };
+    expect(weeklyZoomUnlocked(state.zoomProgress)).toBe(true);
     const scene = sceneForPhase(state, "month-complete");
+    expect(guardZoomOut(state, scene).blockedReason).toBe("month_review_pending");
     expect(isPlayerInputAllowed(state, scene, "zoom.zoomOut")).toBe(false);
     expect(() => zoomOutToBoard(state)).toThrow(ZoomActionBlockedError);
   });
@@ -290,5 +303,8 @@ describe("week-review projection", () => {
     expect(month.actuals.shippedKits).toBe(1800);
     expect(month.monthClose?.pnl.operatingProfitCents).toBe(3_268_240);
     expect(month.cashCents).toBe(2_376_000);
+    expect(month.monthClose?.pnl.variances.find((v) => v.id === "materialUsage")?.amountCents).toBe(
+      4_720,
+    );
   });
 });
