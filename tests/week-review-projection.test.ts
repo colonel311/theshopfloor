@@ -33,7 +33,12 @@ import {
   weekCloseMetrics,
   weekSavedByOverdrive,
 } from "../src/sim/weekScorecardMetrics";
-import type { SimState } from "../src/sim";
+import type { SimState, ZoomProgressState } from "../src/sim";
+
+const REQUIRED_WEEK_HABITS = {
+  "standard-work": true,
+  "visual-board": true,
+} as const satisfies ZoomProgressState["habits"];
 import { asCents } from "../src/sim/money";
 import { miniaturesIndustry } from "../src/data/miniatures";
 
@@ -214,7 +219,7 @@ describe("week-review projection", () => {
         ...closed.zoomProgress,
         boardEarned: true,
         shiftLeadHired: true,
-        habits: { "standard-work": true, "visual-board": true },
+        habits: REQUIRED_WEEK_HABITS,
         playbackScene: "day",
       },
     };
@@ -227,26 +232,26 @@ describe("week-review projection", () => {
 
   it("zoomOutToBoard throws burnout and locked-board when stored scene is week", () => {
     const base = createSim(5, "schedule-true");
-    const onWeek = {
+    const onWeek: SimState = {
       ...base,
       zoomProgress: {
         ...base.zoomProgress,
-        playbackScene: "week" as const,
+        playbackScene: "week",
         boardEarned: true,
         shiftLeadHired: true,
-        habits: { "standard-work": true, "visual-board": true },
+        habits: REQUIRED_WEEK_HABITS,
       },
     };
-    const burnedOut = {
+    const burnedOut: SimState = {
       ...onWeek,
       zoomProgress: { ...onWeek.zoomProgress, floorBurnout: true },
     };
     expect(() => zoomOutToBoard(burnedOut)).toThrow(ZoomActionBlockedError);
     expect(() => zoomOutToBoard(burnedOut)).toThrow("floor_burnout");
 
-    const lockedWeek = {
+    const lockedWeek: SimState = {
       ...onWeek,
-      zoomProgress: { ...onWeek.zoomProgress, boardEarned: false, playbackScene: "week" as const },
+      zoomProgress: { ...onWeek.zoomProgress, boardEarned: false, playbackScene: "week" },
     };
     expect(weeklyZoomUnlocked(lockedWeek.zoomProgress)).toBe(false);
     expect(() => zoomOutToBoard(lockedWeek)).toThrow(ZoomActionBlockedError);
