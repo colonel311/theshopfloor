@@ -1,7 +1,8 @@
 /**
  * @vitest-environment happy-dom
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SYSTEM_HABITS } from "../src/data/systemHabits";
 import {
   advanceDay,
   applyWeekPlan,
@@ -25,6 +26,7 @@ import {
   WEEK_BOARD_TILE_SLOTS,
 } from "../src/ui/weekBoardProgressTiles";
 import { blockedReasonPlainText } from "../src/ui/zoomReviewBlockedReason";
+import { HABIT_LIST_EXPAND_MS } from "../src/ui/habitListExpand";
 import type { ZoomReviewBlockedReason } from "../src/sim/zoomActionGuards";
 
 const REQUIRED_WEEK_HABITS = {
@@ -72,6 +74,7 @@ function weekReviewStateAfterWeeks(weeks: number): SimState {
 
 describe("week review UI", () => {
   afterEach(() => {
+    vi.useRealTimers();
     document.body.innerHTML = "";
   });
 
@@ -134,6 +137,28 @@ describe("week review UI", () => {
     document.body.append(panel.root);
     panel.show(state.weekResults.at(-1)!, state);
     expect(panel.root.textContent).toContain("Week 2 review");
+  });
+
+  it("shows all habit rows when expanded and releases list max-height after open", async () => {
+    vi.useFakeTimers();
+    const state = weekReviewStateAfterWeeks(1);
+    const panel = mountWeekReviewPanel();
+    document.body.append(panel.root);
+    panel.show(state.weekResults.at(-1)!, state);
+    const buyHabit = [...panel.root.querySelectorAll("button")].find(
+      (b) => b.textContent === "Buy habit",
+    );
+    buyHabit?.click();
+    vi.advanceTimersByTime(HABIT_LIST_EXPAND_MS + 100);
+    const rows = panel.root.querySelectorAll(".week-review-habit-row");
+    expect(rows.length).toBe(SYSTEM_HABITS.length);
+    for (const row of rows) {
+      expect((row as HTMLElement).offsetParent).not.toBeNull();
+    }
+    const list = panel.root.querySelector<HTMLElement>(".week-review-habit-list");
+    expect(list?.classList.contains("habit-list-open")).toBe(true);
+    expect(list?.style.maxHeight).toBe("none");
+    vi.useRealTimers();
   });
 
   it("shows Owned for bought habits in the expanded list", () => {

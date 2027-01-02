@@ -99,7 +99,6 @@ function buildMixedWeekReview(): SimState {
     },
   };
   s = hireShiftLead(s);
-  s = investSystemHabit(s, "standard-work");
   return s;
 }
 
