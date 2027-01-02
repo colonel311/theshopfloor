@@ -225,6 +225,50 @@ describe("week-review projection", () => {
     expect(() => zoomOutToBoard(state)).toThrow(ZoomActionBlockedError);
   });
 
+  it("zoomOutToBoard throws burnout and locked-board when stored scene is week", () => {
+    const base = createSim(5, "schedule-true");
+    const onWeek = {
+      ...base,
+      zoomProgress: {
+        ...base.zoomProgress,
+        playbackScene: "week" as const,
+        boardEarned: true,
+        shiftLeadHired: true,
+        habits: { "standard-work": true, "visual-board": true },
+      },
+    };
+    const burnedOut = {
+      ...onWeek,
+      zoomProgress: { ...onWeek.zoomProgress, floorBurnout: true },
+    };
+    expect(() => zoomOutToBoard(burnedOut)).toThrow(ZoomActionBlockedError);
+    expect(() => zoomOutToBoard(burnedOut)).toThrow("floor_burnout");
+
+    const lockedWeek = {
+      ...onWeek,
+      zoomProgress: { ...onWeek.zoomProgress, boardEarned: false, playbackScene: "week" as const },
+    };
+    expect(weeklyZoomUnlocked(lockedWeek.zoomProgress)).toBe(false);
+    expect(() => zoomOutToBoard(lockedWeek)).toThrow(ZoomActionBlockedError);
+    expect(() => zoomOutToBoard(lockedWeek)).toThrow("weekly_zoom_locked");
+  });
+
+  it("zoomOutToBoard is a no-op when board is unlocked and stored scene is week", () => {
+    let state = createSim(5, "schedule-true");
+    state = hireShiftLead(state);
+    state = investSystemHabit(state, "standard-work");
+    state = investSystemHabit(state, "visual-board");
+    state = {
+      ...state,
+      zoomProgress: { ...state.zoomProgress, boardEarned: true, playbackScene: "week" },
+    };
+    const once = zoomOutToBoard(state);
+    const twice = zoomOutToBoard(once);
+    expect(once).toBe(state);
+    expect(twice).toBe(state);
+    expect(state.zoomProgress.playbackScene).toBe("week");
+  });
+
   it("matches projection to gate for burnout and low-cash scenarios", () => {
     let burnout = createSim(9, "schedule-true");
     burnout = hireShiftLead(burnout);

@@ -268,6 +268,12 @@ export function zoomInToFloor(state: SimState): SimState {
 }
 
 export function zoomOutToBoard(state: SimState): SimState {
+  if (state.zoomProgress.floorBurnout) {
+    assertZoomActionAllowed({ allowed: false, blockedReason: "floor_burnout" });
+  }
+  if (!weeklyZoomUnlocked(state.zoomProgress)) {
+    assertZoomActionAllowed({ allowed: false, blockedReason: "weekly_zoom_locked" });
+  }
   if (state.zoomProgress.playbackScene === "week") {
     return state;
   }
