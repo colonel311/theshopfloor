@@ -31,15 +31,9 @@ function habitIdForBuyAction(state: SimState): SystemHabitId {
 
 function rollingWeekIdentity(
   sample: WeekMetricSample,
-  state: SimState,
 ): { readonly weekNumber: number | null; readonly label: string | null } {
   if (sample.weekIndex !== null) {
     const weekNumber = sample.weekIndex + 1;
-    return { weekNumber, label: `W${weekNumber}` };
-  }
-  const last = state.weekResults.at(-1);
-  if (last) {
-    const weekNumber = last.weekIndex + 1;
     return { weekNumber, label: `W${weekNumber}` };
   }
   return { weekNumber: null, label: null };
@@ -59,7 +53,7 @@ export function projectRollingWindow(state: SimState): RollingWindowProjection {
   const tier = state.zoomProgress.scorecardTier;
   const metrics = state.zoomProgress.recentWeekMetrics;
   const entries: RollingWindowWeek[] = metrics.map((sample) => {
-    const { weekNumber, label } = rollingWeekIdentity(sample, state);
+    const { weekNumber, label } = rollingWeekIdentity(sample);
     return {
       weekNumber,
       label,
@@ -86,7 +80,7 @@ export function projectLastClosedWeek(state: SimState): LastClosedWeekProjection
   if (!sample) {
     return null;
   }
-  const { weekNumber } = rollingWeekIdentity(sample, state);
+  const { weekNumber } = rollingWeekIdentity(sample);
   return {
     weekNumber,
     shippedKits: sample.shippedKits,
@@ -126,13 +120,14 @@ export function projectZoomReviewActions(state: SimState): {
 
   const availableHabits: AvailableHabitProjection[] = SYSTEM_HABITS.map((habit) => {
     const owned = Boolean(state.zoomProgress.habits[habit.id]);
+    const ownedGuard = guardBuyHabit(state, reviewScene, habit.id);
     if (owned) {
       return {
         id: habit.id,
         displayName: habitDef(habit.id).label,
         owned: true,
         canBuy: false,
-        blockedReason: null,
+        blockedReason: ownedGuard.blockedReason,
       };
     }
     const guard = guardBuyHabit(state, reviewScene, habit.id);

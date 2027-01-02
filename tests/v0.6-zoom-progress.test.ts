@@ -283,12 +283,18 @@ describe("v0.6 zoom progression (rolling earn board)", () => {
   it("zoom-in clears earned; tier-0 play does not re-earn at tier 1, tier-1 bar does", () => {
     let state = earnBoardViaEngine(10);
     state = zoomOutToBoard(state);
+    state = applyWeekPlan(state, state.weekPlan);
+    state = commitPendingCrewAtRunWeek(setPendingCrewAtMold(state, 3));
+    state = advanceDay(state);
     state = zoomInToFloor(state);
     expect(state.zoomProgress.boardEarned).toBe(false);
     expect(state.zoomProgress.scorecardTier).toBe(1);
     expect(weeklyZoomUnlocked(state.zoomProgress)).toBe(false);
-
     expect(state.zoomProgress.recentWeekMetrics).toEqual([]);
+    const daysLeft = state.industry.calendar.daysPerWeek - state.clock.dayIndex;
+    for (let d = 0; d < daysLeft; d += 1) {
+      state = advanceDay(state);
+    }
     for (let w = 0; w < SCORECARD_ROLLING_WINDOW_WEEKS; w += 1) {
       if (!state.zoomProgress.shiftLeadHired) {
         state = hireShiftLead(state);

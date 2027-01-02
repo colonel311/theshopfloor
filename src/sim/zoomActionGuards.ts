@@ -1,37 +1,14 @@
-import {
-  HABITS_REQUIRED_FOR_WEEKLY_ZOOM,
-  type SystemHabitId,
-} from "../data/systemHabits";
+import type { SystemHabitId } from "../data/systemHabits";
 import { isMonthReviewPending } from "./calendar";
 import { isRunActive } from "./runLifecycle";
 import type { ZoomScene } from "./scene";
-import type { SimState, ZoomProgressState } from "./types";
+import type { SimState } from "./types";
 import { isWeekPlanLocked } from "./weekPlan";
-
-function habitCount(progress: ZoomProgressState): number {
-  return Object.keys(progress.habits).length;
-}
-
-function weeklyZoomUnlocked(progress: ZoomProgressState): boolean {
-  return (
-    progress.boardEarned &&
-    progress.shiftLeadHired &&
-    habitCount(progress) >= HABITS_REQUIRED_FOR_WEEKLY_ZOOM
-  );
-}
-
-function boardSceneAllowed(progress: ZoomProgressState): boolean {
-  return weeklyZoomUnlocked(progress) && !progress.floorBurnout;
-}
-
-function effectivePlaybackScene(
-  progress: ZoomProgressState,
-): ZoomProgressState["playbackScene"] {
-  if (progress.floorBurnout || !weeklyZoomUnlocked(progress)) {
-    return "day";
-  }
-  return progress.playbackScene;
-}
+import {
+  boardSceneAllowed,
+  effectivePlaybackScene,
+  weeklyZoomUnlocked,
+} from "./zoomProgressAccess";
 
 export type ZoomReviewBlockedReason =
   | "run_inactive"
@@ -151,6 +128,34 @@ export function guardBuyHabit(
     return disallowed("wrong_scene");
   }
   return allowed();
+}
+
+export function guardZoomOut(state: SimState, scene: ZoomScene): ZoomActionGuardResult {
+  if (!isRunActive(state)) {
+    return disallowed("run_inactive");
+  }
+  if (isMonthReviewPending(state)) {
+    return disallowed("month_review_pending");
+  }
+  if (state.zoomProgress.floorBurnout) {
+    return disallowed("floor_burnout");
+  }
+  if (!weeklyZoomUnlocked(state.zoomProgress)) {
+    return disallowed("weekly_zoom_locked");
+  }
+  if (effectivePlaybackScene(state.zoomProgress) !== "day") {
+    return disallowed("wrong_scene");
+  }
+  if (scene !== "day") {
+    return disallowed("wrong_scene");
+  }
+  return allowed();
+}
+
+export function assertZoomActionAllowed(result: ZoomActionGuardResult): void {
+  if (!result.allowed && result.blockedReason) {
+    throw new ZoomActionBlockedError(result.blockedReason);
+  }
 }
 
 export function guardZoomIn(state: SimState, scene: ZoomScene): ZoomActionGuardResult {

@@ -126,6 +126,7 @@ export {
   guardBuyHabit,
   guardHireShiftLead,
   guardZoomIn,
+  guardZoomOut,
   ZoomActionBlockedError,
   type RollingWindowProjection,
   type LastClosedWeekProjection,

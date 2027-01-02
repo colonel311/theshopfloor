@@ -8,12 +8,13 @@ import {
   guardBuyHabit,
   guardHireShiftLead,
   guardZoomIn,
+  guardZoomOut,
 } from "./zoomActionGuards";
 import {
   boardSceneAllowed,
   effectivePlaybackScene,
   weeklyZoomUnlocked,
-} from "./zoomProgress";
+} from "./zoomProgressAccess";
 
 /** Player-facing zoom place: floor (day) or scheduling board (week). */
 export type ZoomScene = "day" | "week";
@@ -141,11 +142,7 @@ function zoomProgressInputsAllowed(
     return guardZoomIn(state, scene).allowed;
   }
   if (input === "zoom.zoomOut") {
-    return (
-      boardSceneAllowed(state.zoomProgress) &&
-      effectivePlaybackScene(state.zoomProgress) === "day" &&
-      scene === "day"
-    );
+    return guardZoomOut(state, scene).allowed;
   }
   return false;
 }

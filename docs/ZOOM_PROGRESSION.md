@@ -126,7 +126,7 @@ Headless `simulateMonth` never touches zoom APIs → **golden seed 21 unchanged*
 - `actions.hireShiftLead` / `actions.buyHabit` / `actions.zoomIn` — `{ inputType, allowed, blockedReason }` via `src/sim/zoomActionGuards.ts` (same guards as `isPlayerInputAllowed` and reducers)
 - `availableHabits[]` — `{ id, displayName, owned, canBuy, blockedReason }`
 
-`savedByOverdrive`: week is on target with capped rolling credit and off target without it (`weekBeatsTierTargets` on sample vs `weekMetricSampleWithoutOverdriveCredit`).
+`savedByOverdrive`: on target with made-vs-plan credit in the rolling sample, off target when scored on kits shipped vs kits the plan called for (`weekMetricSampleWithoutOverdriveCredit` always uses shipped/due).
 
 `blockedReason`: `run_inactive` | `month_review_pending` | `week_plan_locked` | `wrong_scene` | `systems_blocked` | `already_hired` | `habit_already_owned` | `weekly_zoom_locked` | `already_on_floor` | `floor_burnout`.
 

@@ -90,7 +90,7 @@ export function uncappedWeekCloseScheduleRatio(result: WeekResult): number {
   return made / due;
 }
 
-/** Schedule ratio without overdrive credit (made pace uncapped, or shipped pace when above cap). */
+/** Schedule ratio without overdrive credit: kits shipped vs kits the plan called for. */
 export function weekMetricSampleWithoutOverdriveCredit(
   sample: WeekMetricSample,
 ): WeekMetricSample {
@@ -100,13 +100,8 @@ export function weekMetricSampleWithoutOverdriveCredit(
   if (SCORECARD_PROGRESSION_TUNING.capRollingScheduleRatioAtShippedDue) {
     return sample;
   }
-  const due = sample.dueKits;
-  const made = Math.max(0, sample.madeKits ?? 0);
   const shipped = Math.max(0, sample.shippedKits ?? 0);
-  const cap = SCORECARD_PROGRESSION_TUNING.overdriveCapPct / 100;
-  const rawMade = made / due;
-  const scheduleRatio = rawMade > cap ? shipped / due : rawMade;
-  return { ...sample, scheduleRatio };
+  return { ...sample, scheduleRatio: shipped / sample.dueKits };
 }
 
 /** On target with capped rolling credit, off target without it. */
